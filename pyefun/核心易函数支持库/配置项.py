@@ -11,21 +11,61 @@ __all__ = ["配置项"]
 
 
 class 配置项(ConfigParser):
-    """提供中文 INI 操作方法，沿用 ConfigParser 的插值和键名大小写规则。"""
+    """读写 INI 配置，沿用 ConfigParser 的插值和键名大小写规则。
+
+    用 `配置项()` 创建空配置。有文本时调用 `加载`，有文件路径时调用 `加载从文件`。
+    修改只在内存中生效。要写回已加载的文件，请调用 `保存()`。
+    """
 
     def __init__(self, 内容: str = "") -> None:
+        """创建一份配置。省略内容时，从空配置开始。
+
+        Args:
+            内容: 用于初始化的 INI 文本。
+        """
         super().__init__()
         self.文件路径: str | PathLike[str] = ""
         if 内容:
             self.加载(内容)
 
     def 加载(self, 内容: str) -> 配置项:
-        """合并 INI 文本并返回自身。已有同名配置项会被覆盖。"""
+        """把 INI 文本合并到当前配置。同一节中的同名项会被覆盖，其他项保留。
+
+        Args:
+            内容: 包含节名和键值对的 INI 文本。读取文件请用 `加载从文件`。
+
+        Returns:
+            当前配置对象，可继续调用 `读配置项` 等方法。
+
+        Raises:
+            MissingSectionHeaderError: 第一项前缺少节名，例如 `[窗口]`。
+            DuplicateOptionError: 本次传入的文本在同一节中重复定义了同一个键。
+
+        Examples:
+            from pyefun.数据处理 import 配置项
+
+            设置 = 配置项("[窗口]\\n宽度=800\\n高度=600")
+            设置.加载("[窗口]\\n宽度=1024")
+
+            assert 设置.读配置项("窗口", "宽度") == "1024"
+            assert 设置.读配置项("窗口", "高度") == "600"
+        """
         self.read_string(内容)
         return self
 
     def 加载从文件(self, 文件路径: str | PathLike[str]) -> 配置项:
-        """读取 UTF-8 文件并返回自身。成功后将该路径作为保存目标。"""
+        """读取 UTF-8 文件并合并配置。成功后，调用 `保存()` 会写回这个文件。
+
+        Args:
+            文件路径: INI 文件的位置，支持字符串和 `pathlib.Path`。
+
+        Returns:
+            当前配置对象。
+
+        Raises:
+            FileNotFoundError: 找不到指定的文件。
+            UnicodeDecodeError: 文件内容无法按 UTF-8 解码。
+        """
         self.加载(Path(文件路径).read_text(encoding="utf-8-sig"))
         self.文件路径 = 文件路径
         return self
@@ -48,11 +88,26 @@ class 配置项(ConfigParser):
         return self.sections()
 
     def 读配置项(self, 节名称: str, 配置项名称: str, 默认值: str = "") -> str:
-        """读取配置项，仅在节或项不存在时返回默认值。"""
+        """读取指定节中的配置项。只有节或项不存在时，才会返回默认值。
+
+        Args:
+            节名称: 方括号内的名称，例如 `窗口`。
+            配置项名称: 等号左侧的名称，例如 `宽度`。
+            默认值: 找不到配置项时返回的文本。
+
+        Returns:
+            配置值或默认值。即使内容是数字，结果也是字符串。
+        """
         return self.get(节名称, 配置项名称, fallback=默认值)
 
     def 写配置项(self, 节名称: str, 配置项名称: str, 值: str) -> None:
-        """写入字符串值，自动创建缺少的节。"""
+        """写入字符串值，自动创建缺少的节。调用 `保存()` 后才会写回文件。
+
+        Args:
+            节名称: 要更新的节名，无需方括号。
+            配置项名称: 要新增或修改的项名。
+            值: 要写入的文本。
+        """
         if 节名称 != self.default_section and not self.has_section(节名称):
             self.add_section(节名称)
         self.set(节名称, 配置项名称, 值)
@@ -76,6 +131,12 @@ class 配置项(ConfigParser):
         return {节名: dict(self.取所有项名和值(节名)) for 节名 in self.取所有节名()}
 
     def 读配置项逻辑值(self, 节名称: str, 配置项名称: str, 默认值: bool = False) -> bool:
-        """仅将文本 1 视为真。节或项不存在时返回默认值。"""
+        """读取开关，只有文本 `"1"` 表示开启。其他已存在的值均表示关闭。
+
+        Args:
+            节名称: 开关所在的节名。
+            配置项名称: 开关的项名。
+            默认值: 仅在节或项不存在时使用。
+        """
         值 = self.get(节名称, 配置项名称, fallback=None)
         return 默认值 if 值 is None else 值 == "1"

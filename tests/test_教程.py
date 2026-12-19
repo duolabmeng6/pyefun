@@ -9,6 +9,7 @@ import pytest
 文档 = [
     根目录 / "README.md",
     根目录 / "docs" / "函数手册" / "函数总索引.md",
+    根目录 / "docs" / "函数手册" / "数据处理.md",
     *sorted((根目录 / "docs" / "使用教程").glob("*.md")),
     根目录 / "docs" / "升级历史" / "第二代.md",
 ]

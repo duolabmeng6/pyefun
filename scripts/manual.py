@@ -7,9 +7,9 @@ import ast
 import html
 import re
 from collections import defaultdict
-from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
+from textwrap import dedent
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "docs" / "函数手册"
@@ -138,28 +138,187 @@ def methods(cls: ast.ClassDef) -> list[Function]:
     ]
 
 
-def signature(fn: Function) -> str:
-    """保留位置参数、仅关键字参数、变长参数和标注，任何默认值统一显示为省略号。"""
-    args = deepcopy(fn.args)
-    args.defaults = [ast.Constant(value=...) for _ in args.defaults]
-    args.kw_defaults = [None if v is None else ast.Constant(value=...) for v in args.kw_defaults]
-    prefix = "async " if isinstance(fn, ast.AsyncFunctionDef) else ""
-    result = f"{prefix}{fn.name}({ast.unparse(args)})"
-    if fn.returns:
-        result += f" -> {ast.unparse(fn.returns)}"
-    return result
+def paragraph(text: str) -> str:
+    """中文在句中换行时直接接续，英文单词间保留空格。"""
+    return re.sub(r"(?<=[\u4e00-\u9fff])\n\s*(?=[\u4e00-\u9fff])", "", text).replace("\n", " ")
 
 
-def documentation(node: ast.Module | Declaration) -> str:
-    """保留源文档的多行用法与缩进，避免 HTML 或示例文字改变手册结构。"""
-    doc = ast.get_docstring(node) or ""
-    if SENSITIVE.search(doc):
+def fields(block: str) -> dict[str, str]:
+    """读取 Args 或 Raises 中的条目，将缩进续行保留在上一条说明里。"""
+    result = {}
+    name = ""
+    for line in block.splitlines():
+        key, sep, text = line.partition(":")
+        if sep and key.isidentifier():
+            name = key
+            result[name] = text.strip()
+        elif line.strip() and name:
+            result[name] += "\n" + line.strip()
+    return {key: paragraph(value) for key, value in result.items()}
+
+
+@dataclass
+class Doc:
+    text: str
+    params: dict[str, str]
+    returns: str
+    errors: dict[str, str]
+    examples: str
+
+
+def documentation(node: ast.Module | Declaration) -> Doc:
+    """按 Google 风格拆分说明、参数、返回结果、异常和示例，不执行文档内容。"""
+    raw = ast.get_docstring(node) or ""
+    if SENSITIVE.search(raw):
         raise ValueError(f"发现疑似凭据，请检查 {getattr(node, 'name', '模块')} 的文档字符串")
-    first, _, rest = doc.partition("\n")
-    text = html.escape(first, quote=False)
-    if rest.strip():
-        text += f"\n\n````text\n{rest.strip(chr(10))}\n````"
-    return text
+    parts = re.split(r"(?m)^(Args|Returns|Raises|Examples):[ \t]*\n", raw)
+    sections = {k: dedent(v).strip() for k, v in zip(parts[1::2], parts[2::2])}
+    return Doc(
+        html.escape(parts[0].strip(), quote=False),
+        fields(sections.get("Args", "")),
+        paragraph(sections.get("Returns", "")),
+        fields(sections.get("Raises", "")),
+        sections.get("Examples", ""),
+    )
+
+
+def cell(text: str) -> str:
+    """文本中的竖线不能拆开表格。"""
+    return html.escape(text, quote=False).replace("|", "&#124;").replace("\n", " ")
+
+
+def annotation(node: ast.expr | None) -> str:
+    """联合类型用中文分隔，容器内部的竖线用 HTML 实体保护。"""
+    if node is None:
+        return "未标注"
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        return f"{annotation(node.left)} 或 {annotation(node.right)}"
+    text = ast.unparse(node)
+    if "|" in text or "`" in text:
+        return f"<code>{cell(text)}</code>"
+    return f"`{text}`"
+
+
+# 除空串外，仅展示常用的公开格式、语言和标点，其他文本可能是业务配置。
+SAFE_TEXT_DEFAULTS = {
+    "utf-8",
+    "utf8",
+    "auto",
+    "zh",
+    "zh-CHS",
+    "GET",
+    "sha1",
+    "now",
+    ".",
+    ",",
+    "\r\n",
+    "w",
+    "left",
+    "none",
+    "plain",
+    "info",
+    "Node",
+    "chromedriver",
+    "宋体",
+    "微软雅黑",
+}
+
+
+def numeric(node: ast.expr) -> bool:
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        node = node.operand
+    return isinstance(node, ast.Constant) and isinstance(node.value, (int, float))
+
+
+def requirement(arg: ast.arg, default: ast.expr | None) -> str:
+    """只列出常用字面量，不求值函数调用，不抄录账号和密钥。"""
+    if default is None:
+        return "必填"
+    if isinstance(default, ast.Constant):
+        if default.value == "":
+            return '默认 `""`'
+        if default.value is None or isinstance(default.value, bool):
+            return f"默认 `{default.value}`"
+    if re.search(r"密码|密钥|令牌|口令|账号|token|secret|password|api_key|cookie", arg.arg, re.I):
+        return "可省略"
+    if (
+        numeric(default)
+        or (isinstance(default, ast.Tuple) and all(map(numeric, default.elts)))
+        or (isinstance(default, ast.Constant) and default.value in SAFE_TEXT_DEFAULTS)
+    ):
+        return f"默认 `{ast.unparse(default)}`"
+    return "可省略"
+
+
+def parameter_table(fn: Function, owner: str, descriptions: dict[str, str]) -> str:
+    """匹配位置和关键字参数的各自默认值，隐藏绑定方法的隐式接收者。"""
+    args = fn.args
+    positional = args.posonlyargs + args.args
+    defaults = [None] * (len(positional) - len(args.defaults)) + args.defaults
+    rows: list[list[str]] = []
+
+    def add(arg: ast.arg, rule: str, prefix: str = "") -> None:
+        row = [f"`{prefix}{arg.arg}`", annotation(arg.annotation), rule]
+        if descriptions:
+            row.append(cell(descriptions.get(arg.arg, "—")))
+        rows.append(row)
+
+    for index, (arg, default) in enumerate(zip(positional, defaults)):
+        if owner and index == 0 and arg.arg in {"self", "cls"} and member_kind(fn) != "静态方法":
+            continue
+        mode = "仅限位置，" if arg in args.posonlyargs else ""
+        add(arg, mode + requirement(arg, default))
+    if args.vararg:
+        add(args.vararg, "任意个位置参数", "*")
+    for arg, default in zip(args.kwonlyargs, args.kw_defaults):
+        add(arg, "仅限关键字，" + requirement(arg, default))
+    if args.kwarg:
+        add(args.kwarg, "任意个关键字参数", "**")
+
+    if not rows:
+        return ""
+    headers = ["参数", "类型", "传入要求"]
+    if descriptions:
+        headers.append("说明")
+    return table(headers, rows)
+
+
+def table(headers: list[str], rows: list[list[str]]) -> str:
+    return "\n".join(
+        "| " + " | ".join(row) + " |" for row in [headers, ["---"] * len(headers), *rows]
+    )
+
+
+def details_for(node: Declaration, owner: str, doc: Doc, init_params: dict[str, str]) -> list[str]:
+    """先说用途，仅展示当前接口实际需要的参数、结果、异常和示例。"""
+    parts = [doc.text] if doc.text else []
+    if not isinstance(node, ast.ClassDef):
+        if node.name == "__init__":
+            if not parts:
+                parts.append(f"创建 `{owner.removesuffix('.')}` 实例。")
+            params = init_params | doc.params
+        else:
+            params = doc.params
+        if isinstance(node, ast.AsyncFunctionDef):
+            parts.append("这是异步方法，调用时使用 `await`。")
+        if params_md := parameter_table(node, owner, params):
+            parts.append(params_md)
+        if node.name != "__init__":
+            label = "属性类型" if member_kind(node) == "读属性" else "返回值"
+            result = f"**{label}**　{annotation(node.returns)}"
+            if doc.returns:
+                result += "　" + html.escape(doc.returns, quote=False)
+            parts.append(result)
+    if doc.errors:
+        parts.append(
+            table(
+                ["异常", "触发条件"], [[f"`{key}`", cell(text)] for key, text in doc.errors.items()]
+            )
+        )
+    if doc.examples:
+        language = "pycon" if doc.examples.startswith(">>>") else "python"
+        parts.extend(["**示例**", f"```{language}\n{doc.examples}\n```"])
+    return parts
 
 
 def anchor(title: str) -> str:
@@ -199,6 +358,7 @@ def module_entries(group: str, module: Module, seen: set[str]) -> tuple[list[str
     for obj in module.declarations():
         members = methods(obj) if isinstance(obj, ast.ClassDef) else []
         writable = {fn.name for fn in members if member_kind(fn) == "写属性"}
+        parent = documentation(obj)
         for node in (obj, *members):
             owner = f"{obj.name}." if node is not obj else ""
             name = owner + node.name
@@ -214,43 +374,49 @@ def module_entries(group: str, module: Module, seen: set[str]) -> tuple[list[str
             target = anchor(title)
             seen.add(target)
             details.append(("#### " if owner else "### ") + title)
-            if not isinstance(node, ast.ClassDef):
-                details.append(f"`{signature(node)}`")
-            doc = documentation(node)
-            if doc:
-                details.append(doc)
-            elif node.name != "__init__":
-                details.append("此声明尚无独立文档字符串。")
+            doc = parent if node is obj else documentation(node)
+            details.extend(details_for(node, owner, doc, parent.params))
 
             # 构造方法和属性写入保留在分册，属性只在总索引里列一次。
             if node.name.startswith("_") or kind in {"写属性", "删除属性"}:
                 continue
             if kind == "读属性":
                 kind = "读写属性" if node.name in writable else "只读属性"
-            rows.append(f"| [{name}]({group}.md#{target}) | {kind} | {brief(doc)} |")
+            rows.append(f"| [{name}]({group}.md#{target}) | {kind} | {brief(doc.text)} |")
     return details, rows
 
 
 def chapter(group: str, items: list[Module]) -> tuple[str, str]:
     """每个领域或扩展生成一卷，保留实现路径、函数、类、方法和文档字符串。"""
-    lines = [
-        STAMP,
-        f"# {LABELS.get(group, group)}",
-        "[返回函数总索引](函数总索引.md)",
-        "签名中的 `=...` 表示参数可以省略。方法保留 `self` 和 `cls`，通过实例或类调用时无需手动传入。",
-    ]
+    label = LABELS.get(group, group)
+    navigation = "[返回函数总索引](函数总索引.md)"
+    if any(not module.package or module.declarations() for module in items):
+        navigation += f" · [按名称速查](函数总索引.md#{anchor(label)})"
+    lines = [STAMP, f"# {label}", navigation]
     if group not in DOMAINS:
         lines.append(
-            "本卷记录扩展源码。部分接口需要选装库、特定平台、外部工具或服务授权，收录不代表已完成真实环境验证。"
+            "部分扩展依赖特定平台、外部工具或服务授权。"
+            "使用前请查看[安装方法和验证范围](../使用教程/扩展.md)。"
         )
+    directory = []
+    for module in items:
+        name = module.name.removeprefix("pyefun.")
+        if name.startswith((*CORE, group + ".")):
+            name = name.split(".", 1)[-1]
+        info = brief(documentation(module.tree).text)
+        if module.name == f"pyefun.{group}":
+            name = "包入口"
+            info = OVERVIEW.get(group, info)
+        directory.append([f"[{name}](#{anchor(module.name)})", info])
+    lines.append(table(["模块", "主要用途"], directory))
     defined = {obj.name for module in items for obj in module.declarations()}
     seen = {anchor(LABELS.get(group, group)), *(anchor(module.name) for module in items)}
     tables, imports = [], []
     for module in items:
         lines.append(f"## {module.name}")
         doc = documentation(module.tree)
-        if doc:
-            lines.append(doc)
+        if doc.text:
+            lines.append(doc.text)
         details, rows = module_entries(group, module, seen)
         if not details:
             exported = module.exports()
@@ -268,7 +434,7 @@ def chapter(group: str, items: list[Module]) -> tuple[str, str]:
             tables.append("\n".join(["| 名称 | 类型 | 用途 |", "| --- | --- | --- |", *rows]))
         elif not module.package:
             imports.append(
-                f"| [`{module.name}`]({group}.md#{anchor(module.name)}) | {brief(doc)} |"
+                f"| [`{module.name}`]({group}.md#{anchor(module.name)}) | {brief(doc.text)} |"
             )
     if imports:
         tables.append("\n".join(["| 模块入口 | 导入说明 |", "| --- | --- |", *imports]))
@@ -276,7 +442,7 @@ def chapter(group: str, items: list[Module]) -> tuple[str, str]:
 
 
 def index(sources: dict[str, Module], sections: dict[str, str]) -> str:
-    """按用途导航，点分类定位到速查表，点接口名称直接查看签名和说明。"""
+    """按用途导航，点分类定位到速查表，点接口名称直接查看参数和用法。"""
     lines = [
         STAMP,
         "# 函数总索引",
@@ -293,7 +459,9 @@ def index(sources: dict[str, Module], sections: dict[str, str]) -> str:
         for group in names:
             label = LABELS.get(group, group)
             package = sources.get(f"pyefun.{group}")
-            intro = OVERVIEW.get(group) or (brief(documentation(package.tree)) if package else "")
+            intro = OVERVIEW.get(group) or (
+                brief(documentation(package.tree).text) if package else ""
+            )
             target = f"#{anchor(label)}" if sections[group] else f"{group}.md"
             table.append(f"| [{label}]({target}) | {intro} | [`pyefun.{group}`]({group}.md) |")
         lines.append("\n".join(table))
@@ -321,7 +489,7 @@ def index(sources: dict[str, Module], sections: dict[str, str]) -> str:
             "新代码可按页首分类从对应子包导入，也可使用 `import pyefun as ef`。",
             f"此索引扫描了 {len(sources)} 个 Python 模块和包入口。通过 AST 读取非测试文件中的顶层公开定义，"
             "不加载扩展、不执行示例，也不展开继承成员、动态生成接口或外部库。"
-            "静态签名中的默认值统一显示为 `...`，实际值和装饰器行为请查对应版本源码与帮助。",
+            "分册列出常用默认值，其他选填参数标为“可省略”。调用实例方法时无需传入 `self`。",
             "先按[维护手册](../开发规范/维护手册.md)修改源码签名和文档字符串，再从仓库根目录运行以下命令。"
             "手册由脚本维护，请勿直接修改生成文件。不要在文档字符串中填写真实账号、配置或凭据。",
             "```bash\npython scripts/manual.py\npython scripts/manual.py --check\n```",

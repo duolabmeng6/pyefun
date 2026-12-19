@@ -15,10 +15,22 @@ def json到文本(
     斜杠转义: bool = True,
     缩进: int = 0,
 ) -> str:
-    """编码为 JSON，默认保留中文并转义 <、>、& 和正斜杠。
+    """将 Python 对象编码为 JSON 文本，默认保留中文。
 
-    设置 ascii编码=True 可转义所有非 ASCII 字符。缩进为 0 时使用紧凑格式，
-    正整数指定每级缩进的空格数。
+    Args:
+        data: 要转换的对象，例如字典或列表。
+        html编码: 是否转义小于号、大于号和 & 符号。
+        ascii编码: 是否将中文等非 ASCII 字符转义。
+        斜杠转义: 是否转义正斜杠。
+        缩进: 每级缩进的空格数。填 0 时输出紧凑格式。
+
+    Examples:
+        from pyefun.数据处理 import json到文本, json加载
+
+        订单 = {"商品": "铅笔", "数量": 3}
+        文本 = json到文本(订单)
+        assert 文本 == '{"商品":"铅笔","数量":3}'
+        assert json加载(文本) == 订单
     """
     文本 = json.dumps(
         data,
@@ -34,5 +46,15 @@ def json到文本(
 
 
 def json加载(data: str | bytes | bytearray) -> Any:
-    """解析 JSON 字符串或字节数据。格式错误时抛出 JSONDecodeError。"""
+    """解析 JSON 文本或字节数据。
+
+    Args:
+        data: 包含完整 JSON 数据的字符串或字节序列。
+
+    Returns:
+        对应的 Python 对象，例如字典、列表或数字。
+
+    Raises:
+        JSONDecodeError: 输入不符合 JSON 语法。
+    """
     return json.loads(data)

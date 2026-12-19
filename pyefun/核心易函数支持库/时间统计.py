@@ -1,80 +1,67 @@
-"""
+"""用单调时钟记录分段耗时和总耗时。"""
 
-.. Hint::
-    时间工具类 时间统计
+from __future__ import annotations
 
-
-.. literalinclude:: ../../../pyefun/时间统计_test.py
-    :language: python
-    :caption: 代码示例
-    :linenos:
-
-"""
-
-import datetime
 import time
+from datetime import datetime
+from types import TracebackType
+from typing import Self
+
+__all__ = ["时间统计", "计时器"]
 
 
-class 时间统计():
-    """
-    计时器，对于需要计时的代码进行with操作：
-    with 计时器() as timer:
-        ...
-        ...
-    print(timer.cost)
-    ...
-    """
+class 时间统计:
+    """创建时开始计时。可用于 with 语句，指定名称后会打印分段和结束信息。"""
 
-    def __init__(self, 名称=""):
-        self.开始()
+    def __init__(self, 名称: str = "") -> None:
         self.名称 = 名称
+        self.开始()
         self.zstart = self.start
-        # if self.名称:
-        #     print("时间统计: %s 开始 %s" % (self.名称, datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
 
-    def __enter__(self):
+    def __enter__(self) -> Self:
         return self
 
-    def 开始(self):
-        """
-        重新计算开始时间
-        """
+    def 开始(self) -> None:
+        """重置当前分段，保留创建时的总计时起点。"""
         self.start = time.perf_counter()
 
-    def 取耗时(self, 名称=""):
-        """
-        每次计时后重置 如果需要总耗时的话 取总耗时() 即可
-        """
+    def 取耗时(self, 名称: str = "") -> int:
+        """返回当前分段经过的整毫秒数，同时开始下一段计时。"""
         self.end = time.perf_counter()
         self.ms = int((self.end - self.start) * 1000)
-        self.开始()
-        if 名称 != "":
-            print("时间统计: %s %s %sms" % (self.名称, 名称, self.ms))
-        elif self.名称 != "":
-            print("时间统计: %s %sms" % (self.名称, self.ms))
-
+        self.start = self.end
+        if 名称:
+            print(f"时间统计: {self.名称} {名称} {self.ms}ms")
+        elif self.名称:
+            print(f"时间统计: {self.名称} {self.ms}ms")
         return self.ms
 
-    def 取总耗时(self):
-        """
-        自对象创建以来的总耗时
-        """
+    def 取总耗时(self) -> int:
+        """返回创建以来经过的整毫秒数，不重置分段起点。"""
         self.end = time.perf_counter()
         self.ms = int((self.end - self.zstart) * 1000)
         return self.ms
 
-    def 取毫秒(self):
+    def 取毫秒(self) -> int:
+        """结束当前分段，以整毫秒数返回该段耗时。"""
         return self.取耗时()
 
-    def 取秒(self):
+    def 取秒(self) -> float:
+        """结束当前分段，以秒返回该段耗时，精确到毫秒。"""
         return self.取耗时() / 1000
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        if self.名称 != "":
-            print("时间统计: %s 结束 %sms %s" % (self.名称, self.取总耗时(), datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
-        return exc_type is None
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        if self.名称:
+            print(
+                f"时间统计: {self.名称} 结束 {self.取总耗时()}ms {datetime.now():%Y-%m-%d %H:%M:%S}"
+            )
 
 
-def 计时器():
+def 计时器() -> 时间统计:
+    """创建一个不自动打印计时结果的时间统计对象。"""
     return 时间统计()
-

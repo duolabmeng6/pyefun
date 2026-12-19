@@ -1,308 +1,273 @@
-"""
-日期时间操作。
+"""日期时间的创建、格式化、日历运算和区间遍历。"""
 
-基于 pendulum 提供更贴近中文语义的日期时间类型与函数：创建时间、格式化、取时间戳、增减时间、友好时间描述等。
-"""
+from __future__ import annotations
 
 import time
-# import pendulum
-import copy
+from copy import copy
+from datetime import datetime as _datetime
+from typing import TYPE_CHECKING, Self
 
-from .公用函数 import _动态导包
-from .文本操作 import *
+__all__ = [
+    "date",
+    "now",
+    "创建日期时间",
+    "取现行时间",
+    "取现行时间2",
+    "取现行时间戳",
+    "日期到时间戳",
+    "日期时间",
+    "时间_设置语言包",
+    "时间迭代",
+]
+
+if TYPE_CHECKING:
+    from pendulum import DateTime, Interval
 
 
 def 时间_设置语言包(名称: str = "zh") -> None:
-    """
-    设置 pendulum 语言包。
-
-    Args:
-        名称 (str, 可选): 语言标识，例如 "zh"、"en"。默认 "zh"。
-
-    Returns:
-        None: 无返回值。
-    """
-    pendulum = _动态导包("pendulum")
+    """设置 Pendulum 的全局语言，影响友好时间和本地化格式。"""
+    import pendulum
 
     pendulum.set_locale(名称)
 
 
-# 文档
-# https://pendulum.eustace.io/docs/#instantiation
 class 日期时间:
+    """封装 Pendulum 时间对象，设置和增减操作会修改自身并返回自身。
+
+    Args:
+        str: ISO 日期时间文本、"now" 或 Unix 秒时间戳。文本中的时区偏移会被
+            保留，无时区文本和 "now" 使用 UTC。沿用旧版约定，整数按上海时区显示。
+
+    Examples:
+        >>> 日期时间("2024-01-31").增减日期时间(months=1).取日期()
+        '2024-02-29'
     """
-    基于 pendulum.DateTime 的日期时间封装。
 
-    支持从时间戳或日期文本构造，提供常用的读取、调整与格式化方法。
+    def __init__(self, str: str | int = "now") -> None:
+        import pendulum
 
-    示例:
-        t = 日期时间("2020-01-01 12:00:00")
-        print(t.到文本())  # 2020-01-01 12:00:00
-    """
-
-    pendulum = _动态导包("pendulum")
-
-    t = pendulum.DateTime
-
-    def __init__(self, str="now"):
-        """
-        构造日期时间对象。
-
-        Args:
-            str (Union[str, int]): "now"、可解析的日期文本或 10 位时间戳（秒）。
-        """
-        pass
-        if (type(str) == int):
-            self.t = pendulum.from_timestamp(str, tz='Asia/Shanghai')
-        elif (str != ""):
-            self.t = pendulum.parse(str)
+        if isinstance(str, int):
+            self.t = pendulum.from_timestamp(str, tz="Asia/Shanghai")
+        else:
+            时间 = pendulum.parse(str)
+            if isinstance(时间, pendulum.DateTime):
+                self.t = 时间
+            else:
+                raise ValueError("需要一个日期时间，不能使用时长或区间")
 
     def 到文本(self, format: str = "YYYY-MM-DD HH:mm:ss") -> str:
-        """按指定格式输出文本。"""
+        """使用 Pendulum 格式标记输出文本，例如 YYYY年MM月DD日。"""
         return self.t.format(format)
 
     def 取时间戳(self) -> int:
-        """返回 10 位时间戳（秒）。"""
+        """返回 Unix 时间戳，单位为秒。"""
         return self.t.int_timestamp
 
     def 取日期(self) -> str:
-        """返回日期字符串（YYYY-MM-DD）。"""
+        """返回 YYYY-MM-DD 形式的日期。"""
         return self.t.to_date_string()
 
     def 取年(self) -> int:
-        """返回年份。"""
+        """返回公历年份。"""
         return self.t.year
 
     def 取月(self) -> int:
-        """返回月份。"""
+        """返回月份，范围为 1 至 12。"""
         return self.t.month
 
     def 取日(self) -> int:
-        """返回日。"""
+        """返回当月的第几天，从 1 开始。"""
         return self.t.day
 
     def 取小时(self) -> int:
-        """返回小时。"""
+        """返回 24 小时制的小时数。"""
         return self.t.hour
 
     def 取分钟(self) -> int:
-        """返回分钟。"""
+        """返回当前小时内的分钟数。"""
         return self.t.minute
 
     def 取秒(self) -> int:
-        """返回秒。"""
+        """返回当前分钟内的秒数。"""
         return self.t.second
 
-    def 取微妙(self) -> int:
-        """返回微秒。"""
+    def 取微秒(self) -> int:
+        """返回当前秒内的微秒数。"""
         return self.t.microsecond
 
+    def 取微妙(self) -> int:
+        """兼容旧版拼写，等同于取微秒。"""
+        return self.取微秒()
+
     def 取每周的第几天(self) -> int:
-        """返回每周的第几天（0-6）。"""
-        return self.t.day_of_week
+        """沿用 1.x 的编号，星期日为 0，星期一至星期六为 1 至 6。"""
+        return self.t.isoweekday() % 7
 
     def 取每年的第几天(self) -> int:
-        """返回每年的第几天（1-366）。"""
+        """返回当年的第几天，从 1 开始。"""
         return self.t.day_of_year
 
     def 取每月的第几周(self) -> int:
-        """返回每月的第几周。"""
+        """返回当月的第几周，每周从星期一开始。"""
         return self.t.week_of_month
 
     def 取每年的第几周(self) -> int:
-        """返回每年的第几周。"""
+        """返回 ISO 周数，年初或年末可能属于相邻年份的周。"""
         return self.t.week_of_year
 
     def 取月天数(self) -> int:
-        """返回当月天数。"""
+        """返回当月总天数。"""
         return self.t.days_in_month
 
-    def 设置年月日(self, year=None, month=None, day=None):
-        """
-        设置年月日并返回自身。
-
-        Args:
-            year (int, 可选): 年。
-            month (int, 可选): 月。
-            day (int, 可选): 日。
-
-        Returns:
-            日期时间: self。
-        """
-        self.t = self.t.on(year=int(year), month=int(month), day=int(day))
+    def 设置年月日(
+        self, year: int | None = None, month: int | None = None, day: int | None = None
+    ) -> Self:
+        """设置年月日，省略的字段保持不变。无效日期抛出 ValueError。"""
+        self.t = self.t.on(
+            self.t.year if year is None else int(year),
+            self.t.month if month is None else int(month),
+            self.t.day if day is None else int(day),
+        )
         return self
 
-    def 设置时分秒(self, hour=0, minute=0, second=0):
-        """
-        设置时分秒并返回自身。
-
-        Args:
-            hour (int, 可选): 小时。
-            minute (int, 可选): 分钟。
-            second (int, 可选): 秒。
-
-        Returns:
-            日期时间: self。
-        """
+    def 设置时分秒(self, hour: int = 0, minute: int = 0, second: int = 0) -> Self:
+        """设置时分秒，省略的字段和微秒都置零。"""
         self.t = self.t.at(hour, minute, second)
         return self
 
-    def 增减日期时间(self, years=0, months=0, weeks=0, days=0, hours=0, minutes=0, seconds=0):
-        """
-        调整日期时间，支持增加或减少。
-
-        Args:
-            years (int, 可选): 年。
-            months (int, 可选): 月。
-            weeks (int, 可选): 周。
-            days (int, 可选): 天。
-            hours (int, 可选): 时。
-            minutes (int, 可选): 分。
-            seconds (int, 可选): 秒。
-
-        Returns:
-            日期时间: self。
-        """
-        self.t = self.t.add(years=years,
-                            months=months,
-                            weeks=weeks,
-                            days=days,
-                            hours=hours,
-                            minutes=minutes,
-                            seconds=seconds,
-                            )
+    def 增减日期时间(
+        self,
+        years: int = 0,
+        months: int = 0,
+        weeks: int = 0,
+        days: int = 0,
+        hours: int = 0,
+        minutes: int = 0,
+        seconds: int = 0,
+    ) -> Self:
+        """依次调整年月、周日和时分秒。负数表示向前推算，跨月会适配月末。"""
+        self.t = self.t.add(
+            years=years,
+            months=months,
+            weeks=weeks,
+            days=days,
+            hours=hours,
+            minutes=minutes,
+            seconds=seconds,
+        )
         return self
 
-    def 取时间间隔(self, datetime):
-        """
-        获取与另一个时间的间隔信息。
+    def 取时间间隔(self, datetime: _datetime | 日期时间) -> dict[str, int]:
+        """返回从自身到目标时间的有向间隔，目标较早时数值为负。
 
         Args:
-            datetime (pendulum.DateTime): 另一个时间对象。
+            datetime: 另一个日期时间对象或带时区的 Python datetime。
 
         Returns:
-            dict: 包含 years、months、days、hours、minutes、seconds、weeks 的差值。
+            分别用整年、月、日、时、分、秒、周表示的总间隔。两小时的
+            间隔对应 hours=2、minutes=120 和 seconds=7200。
         """
-
-        d = self.t.diff(datetime, abs=False)
+        目标 = datetime.t if isinstance(datetime, 日期时间) else datetime
+        间隔 = self.t.diff(目标, abs=False)
         return {
-            "years": d.in_years(),
-            "months": d.in_months(),
-            "days": d.in_days(),
-            "hours": d.in_hours(),
-            "minutes": d.in_minutes(),
-            "seconds": d.in_seconds(),
-            "weeks": d.in_weeks(),
+            "years": 间隔.in_years(),
+            "months": 间隔.in_months(),
+            "days": 间隔.in_days(),
+            "hours": 间隔.in_hours(),
+            "minutes": 间隔.in_minutes(),
+            "seconds": 间隔.in_seconds(),
+            "weeks": 间隔.in_weeks(),
         }
 
     def 取友好时间(self) -> str:
-        """返回如“3 天前”“1 小时后”的友好时间字符串。"""
-        d = self.t.diff_for_humans()
-        return d
+        """使用当前语言描述相对于现在的时间，例如“3 天前”。"""
+        return self.t.diff_for_humans()
 
-    def datetime(self):
-        """返回底层 pendulum.DateTime 对象。"""
+    def datetime(self) -> DateTime:
+        """返回底层不可变的 Pendulum DateTime 对象。"""
         return self.t
 
-    def copy(self):
-        """深拷贝当前对象。"""
-        return copy.deepcopy(self)
+    def copy(self) -> Self:
+        """创建可独立调整的副本。"""
+        return copy(self)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.到文本()
 
 
 def 取现行时间戳() -> int:
-    """返回当前时间的 10 位时间戳（秒）。"""
+    """返回当前 Unix 时间戳，单位为秒。"""
     return int(time.time())
 
 
-def 日期到时间戳(str: str = "now") -> int:
-    """将日期文本或 "now" 转换为时间戳。"""
+def 日期到时间戳(str: str | int = "now") -> int:
+    """将日期时间文本或 Unix 秒时间戳转换为整数秒，默认使用当前时间。"""
     return 日期时间(str).取时间戳()
 
 
-def 取现行时间():
-    """返回当前时间的 日期时间 对象。"""
-    t = 日期时间()
-    return t
+def 取现行时间() -> 日期时间:
+    """返回当前 UTC 日期时间。"""
+    return 日期时间()
 
 
-def 取现行时间2(格式, 自定义: bool = False):
-    """
-    以 time.strftime 风格返回当前时间文本。
+_预设格式 = {
+    1: "%Y-%m-%d %H:%M:%S",
+    2: "%Y-%m-%d",
+    3: "%H:%M:%S",
+    4: "%Y年%m月%d日%H时%M分%S秒",
+}
 
-    当自定义为 True 时，格式参数为 strftime 格式串，例如 "%Y-%m-%d %H:%M:%S"；
-    否则格式为数字：1=YYYY-MM-DD HH:mm:ss，2=YYYY-MM-DD，3=HH:mm:ss，4=YYYY年m月d日H时M分S秒。
+
+def 取现行时间2(格式: int | str, 自定义: bool = False) -> str | None:
+    """按系统本地时区返回当前时间文本。
 
     Args:
-        格式 (Union[int, str]): 数字格式或自定义格式串。
-        自定义 (bool, 可选): 是否启用自定义格式。默认 False。
+        格式: 1 表示日期和时间，2 表示日期，3 表示时间，4 表示中文年月日时分秒。
+        自定义: 为真时改用 strftime 格式串，例如 "%Y-%m-%d"。
 
     Returns:
-        str: 格式化后的时间文本。
+        格式化文本。未启用自定义且预设编号无效时返回 None。
     """
-    # strftime 常用格式说明：
-    # %Y-%m-%d %H:%M:%S 等，详见 Python 文档 time.strftime。
     if 自定义:
-        return time.strftime(格式, time.localtime())  # 2020-10-09 22:11:52
-    if 格式 == 1:
-        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())  # 2020-10-09 22:11:52
-    elif 格式 == 2:
-        return time.strftime("%Y-%m-%d", time.localtime())  # 2020-10-09
-    elif 格式 == 3:
-        return time.strftime("%H:%M:%S", time.localtime())  # 22:13:37
-    elif 格式 == 4:
-        return time.strftime("%Y{}%m{}%d{}%H{}%M{}%S{}", time.localtime()).format('年', '月', '日', '时', '分',
-                                                                                  '秒')  # 2020年10月17日18时27分40秒
+        if not isinstance(格式, str):
+            raise TypeError("自定义格式必须为字符串")
+        模板 = 格式
+    elif isinstance(格式, int) and 格式 in _预设格式:
+        模板 = _预设格式[格式]
+    else:
+        return None
+    return time.strftime(模板, time.localtime())
 
 
-def now():
-    """别名：返回当前时间的 日期时间 对象。"""
-    t = 日期时间()
-    return t
+def now() -> 日期时间:
+    """兼容旧版英文调用，等同于取现行时间。"""
+    return 取现行时间()
 
 
-def 创建日期时间(timestr):
-    """从时间文本创建 日期时间 对象。"""
-    t = 日期时间(timestr)
-    return t
+def 创建日期时间(timestr: str | int) -> 日期时间:
+    """从日期时间文本或 Unix 秒时间戳创建日期时间对象。"""
+    return 日期时间(timestr)
 
 
-def 时间迭代(start, end):
-    """
-    生成时间区间，用于遍历。
+def 时间迭代(start: str, end: str) -> Interval[DateTime]:
+    """创建时间区间。调用结果的 range("days") 可逐日遍历，包含可到达的终点。"""
+    import pendulum
 
-    需安装 pendulum，返回 period 对象，可配合 years/months/weeks/days/hours/minutes/seconds 迭代。
-
-    Args:
-        start (str): 起始时间文本。
-        end (str): 结束时间文本。
-
-    Returns:
-        pendulum.period: 时间区间。
-    """
-    return pendulum.period(pendulum.parse(start), pendulum.parse(end))
+    return pendulum.interval(日期时间(start).datetime(), 日期时间(end).datetime())
 
 
-def date(format, timestr="now"):
-    """
-    以简单占位符格式化日期。
-
-    占位符：Y 年、m 月、d 日、H 时、i 分、s 秒。
-
-    Args:
-        format (str): 格式模板，例如 "Y-m-d H:i:s"。
-        timestr (str, 可选): 源日期，默认 "now"。
-
-    Returns:
-        str: 格式化结果。
-    """
-    t = 创建日期时间(timestr)
-    format = 子文本替换(format, "Y", str(t.取年()))
-    format = 子文本替换(format, "m", str(t.取月()))
-    format = 子文本替换(format, "d", str(t.取日()))
-    format = 子文本替换(format, "H", str(t.取小时()))
-    format = 子文本替换(format, "i", str(t.取分钟()))
-    format = 子文本替换(format, "s", str(t.取秒()))
-    return format
+def date(format: str, timestr: str | int = "now") -> str:
+    """按 Y、m、d、H、i、s 依次替换年月日时分秒，各部分不补零。"""
+    时间 = 创建日期时间(timestr)
+    return format.translate(
+        str.maketrans(
+            {
+                "Y": str(时间.取年()),
+                "m": str(时间.取月()),
+                "d": str(时间.取日()),
+                "H": str(时间.取小时()),
+                "i": str(时间.取分钟()),
+                "s": str(时间.取秒()),
+            }
+        )
+    )

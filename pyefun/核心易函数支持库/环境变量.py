@@ -1,83 +1,78 @@
-"""
-环境变量工具
+"""访问当前进程的环境变量，解析 .env 文本时按需导入 python-dotenv。"""
 
-- 读取 .env 文本并解析为字典
-- 将 .env 文本加载到系统环境变量
-- 获取与设置系统环境变量
-"""
+from __future__ import annotations
 
-import io
 import os
-# import dotenv
-from pyefun.核心支持库.公用函数 import _动态导包
+from collections.abc import MutableMapping
+from io import StringIO
+from types import ModuleType
+
+__all__ = [
+    "取环境变量",
+    "取系统所有环境变量",
+    "环境变量_从文本中加载至系统",
+    "环境变量_从文本中解析",
+    "环境变量_获取",
+    "环境变量_设置",
+    "置环境变量",
+]
 
 
-def 环境变量_从文本中解析(env文件数据):
-    """从 .env 文本中解析键值对为字典。
+def _加载dotenv() -> ModuleType:
+    try:
+        import dotenv
+    except ModuleNotFoundError as error:
+        if error.name != "dotenv":
+            raise
+        raise ModuleNotFoundError(
+            "解析 .env 文本需要 python-dotenv，请执行 pip install 'pyefun[config]'",
+            name="dotenv",
+        ) from error
+    return dotenv
 
-    :param env文件数据: 字符串形式的 .env 文件内容
-    :return: dict 形式的键值对
+
+def 环境变量_从文本中解析(env文件数据: str) -> dict[str, str | None]:
+    """解析 .env 文本为字典，支持变量插值。没有赋值的键对应 None，不改变进程环境。"""
+    dotenv = _加载dotenv()
+    with StringIO(env文件数据) as 输入:
+        return dotenv.dotenv_values(stream=输入)
+
+
+def 环境变量_从文本中加载至系统(env文件数据: str, 覆盖: bool = True) -> bool:
+    """将 .env 文本载入当前进程。
+
+    Args:
+        env文件数据: .env 文件的文本内容。
+        覆盖: 是否覆盖已有变量，默认为真。
+
+    Returns:
+        python-dotenv 的加载结果，不能据此判断某个已有变量是否发生变化。
     """
-    dotenv = _动态导包("dotenv", "python-dotenv")
-    fp = io.StringIO(env文件数据)
-    config = dotenv.dotenv_values(stream=fp)
-    fp.close()
-    return config
+    dotenv = _加载dotenv()
+    with StringIO(env文件数据) as 输入:
+        return dotenv.load_dotenv(stream=输入, override=覆盖)
 
 
-def 环境变量_从文本中加载至系统(env文件数据, 覆盖=True) -> bool:
-    """将 .env 文本内容加载进系统环境变量。
-
-    :param env文件数据: 字符串形式的 .env 文件内容
-    :param 覆盖: 是否覆盖已存在的环境变量
-    :return: True/False 表示是否成功
-    """
-    dotenv = _动态导包("dotenv", "python-dotenv")
-
-    fp = io.StringIO(env文件数据)
-    config = dotenv.load_dotenv(stream=fp, override=覆盖)
-    fp.close()
-    return config
-
-
-def 取系统所有环境变量():
-    """获取系统的所有环境变量字典。"""
+def 取系统所有环境变量() -> MutableMapping[str, str]:
+    """返回当前进程的 os.environ，修改此映射会同步改变进程环境。"""
     return os.environ
 
 
-def 取环境变量(环境变量名称: str) -> str:
-    """读取系统环境变量。
-
-    :param 环境变量名称: 变量名
-    :return: 变量值，不存在时返回 None
-    """
+def 取环境变量(环境变量名称: str) -> str | None:
+    """读取环境变量，不存在时返回 None。"""
     return os.environ.get(环境变量名称)
 
 
-def 置环境变量(环境变量名称: str, 欲写入内容: str) -> bool:
-    """设置系统环境变量（若不存在则创建）。
-
-    :param 环境变量名称: 变量名
-    :param 欲写入内容: 变量值
-    :return: True 表示设置成功
-    """
+def 置环境变量(环境变量名称: str, 欲写入内容: str) -> str:
+    """仅在变量不存在时写入内容，返回写入后实际生效的字符串。"""
     return os.environ.setdefault(环境变量名称, 欲写入内容)
 
 
-def 环境变量_获取(环境变量名称: str) -> str:
-    """读取系统环境变量（别名）。
-
-    :param 环境变量名称: 变量名
-    :return: 变量值，不存在时返回 None
-    """
-    return os.environ.get(环境变量名称)
+def 环境变量_获取(环境变量名称: str) -> str | None:
+    """取环境变量的别名，不存在时返回 None。"""
+    return 取环境变量(环境变量名称)
 
 
-def 环境变量_设置(环境变量名称: str, 欲写入内容: str) -> bool:
-    """设置系统环境变量（别名）。
-
-    :param 环境变量名称: 变量名
-    :param 欲写入内容: 变量值
-    :return: True 表示设置成功
-    """
-    return os.environ.setdefault(环境变量名称, 欲写入内容)
+def 环境变量_设置(环境变量名称: str, 欲写入内容: str) -> str:
+    """置环境变量的别名，保留已存在的变量。"""
+    return 置环境变量(环境变量名称, 欲写入内容)

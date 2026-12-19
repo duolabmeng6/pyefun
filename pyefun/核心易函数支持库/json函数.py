@@ -1,36 +1,40 @@
-"""
-json 编解码高性能库封装
+"""JSON 编解码，沿用 pyefun 默认的中文输出和转义规则。"""
 
-优先使用 ultrajson(ujson)，如需其它库可在此扩展：
-- https://github.com/ijl/orjson
-- https://github.com/ultrajson/ultrajson
-"""
-from pyefun.核心支持库.公用函数 import _动态导包
+from __future__ import annotations
+
+import json
+from typing import Any
+
+__all__ = ["json到文本", "json加载"]
+
+_HTML转义表 = str.maketrans({"<": r"\u003c", ">": r"\u003e", "&": r"\u0026"})
 
 
-def json到文本(data, html编码=True, ascii编码=False, 斜杠转义=True, 缩进=0):
-    """将 Python 对象编码为 JSON 文本。
+def json到文本(
+    data: Any,
+    html编码: bool = True,
+    ascii编码: bool = False,
+    斜杠转义: bool = True,
+    缩进: int = 0,
+) -> str:
+    """编码为 JSON，默认保留中文并转义 <、>、& 和正斜杠。
 
-    :param data: 待编码的对象
-    :param html编码: 是否对 HTML 特殊字符进行编码
-    :param ascii编码: 是否仅使用 ASCII 编码（True 时非 ASCII 会被转义）
-    :param 斜杠转义: 是否转义正斜杠 '/'
-    :param 缩进: 格式化缩进空格数，0 表示紧凑模式
-    :return: JSON 字符串
+    设置 ascii编码=True 可转义所有非 ASCII 字符。缩进为 0 时使用紧凑格式，
+    正整数指定每级缩进的空格数。
     """
-    ujson = _动态导包("ujson")
-    return ujson.dumps(data,
-                       encode_html_chars=html编码,
-                       ensure_ascii=ascii编码,
-                       escape_forward_slashes=斜杠转义,
-                       indent=缩进)
+    文本 = json.dumps(
+        data,
+        ensure_ascii=ascii编码,
+        indent=缩进 or None,
+        separators=(",", ": " if 缩进 else ":"),
+    )
+    if html编码:
+        文本 = 文本.translate(_HTML转义表)
+    if 斜杠转义:
+        文本 = 文本.replace("/", r"\/")
+    return 文本
 
 
-def json加载(data):
-    """将 JSON 文本解码为 Python 对象。
-
-    :param data: JSON 字符串
-    :return: 解析后的 Python 对象
-    """
-    ujson = _动态导包("ujson")
-    return ujson.loads(data)
+def json加载(data: str | bytes | bytearray) -> Any:
+    """解析 JSON 字符串或字节数据。格式错误时抛出 JSONDecodeError。"""
+    return json.loads(data)

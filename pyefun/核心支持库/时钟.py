@@ -1,55 +1,47 @@
-"""
-时钟。
+"""在单独线程中按毫秒周期执行无参回调。"""
 
-提供基于线程定时器的简单周期任务能力，支持函数调用与装饰器两种用法。
+from __future__ import annotations
 
-示例:
-    @时钟周期事件(时钟周期=1000)
-    def 定时任务():
-        print("定时任务")
-        return False  # 返回 False 可停止继续调度
-"""
-
-
+from collections.abc import Callable
+from math import isfinite
 from threading import Timer
+from typing import TypeVar
+
+__all__ = ["时钟", "时钟周期事件"]
+
+_回调 = TypeVar("_回调", bound=Callable[[], object])
 
 
+class _周期时钟(Timer):
+    """用同一线程和取消信号执行全部轮次，避免重复创建线程。"""
 
-def 时钟(func, 时钟周期):
+    def run(self) -> None:
+        try:
+            while not self.finished.wait(self.interval):
+                if self.function() is False:
+                    break
+        finally:
+            self.finished.set()
+
+
+def 时钟(func: Callable[[], object], 时钟周期: float) -> Timer:
+    """等待指定毫秒数后调用 func，回调结束后再次等待同样的时间。
+
+    回调返回 False 或调用返回对象的 cancel() 时停止后续调度。
+    已经开始执行的回调会正常结束。周期必须是有限正数。
     """
-    启动一个定时器，按周期调用指定函数。
-
-    当被调用的函数返回 False 时，停止继续调度，否则持续按设定周期运行。
-
-    Args:
-        func (Callable[[], Any]): 待调用函数。返回 False 停止。
-        时钟周期 (int): 周期毫秒数。
-
-    Returns:
-        threading.Timer: 启动的首次定时器。
-    """
-    时钟周期 = int(时钟周期 / 1000)
-    def 自调用函数():
-        if not func() == False:
-            return Timer(时钟周期, 自调用函数).start()
-    return Timer(时钟周期, 自调用函数).start()
+    if not isfinite(时钟周期) or 时钟周期 <= 0:
+        raise ValueError("时钟周期必须是有限的正毫秒数")
+    timer = _周期时钟(时钟周期 / 1000, func)
+    timer.start()
+    return timer
 
 
-def 时钟周期事件(*args, **kwargs):
-    """
-    装饰器：为函数添加周期调用行为。
+def 时钟周期事件(时钟周期: float) -> Callable[[_回调], _回调]:
+    """装饰无参函数时启动时钟，并保留原函数。回调返回 False 即停止。"""
 
-    用法:
-        @时钟周期事件(时钟周期=1000)
-        def 定时任务():
-            print("定时任务")
+    def 注册(func: _回调) -> _回调:
+        时钟(func, 时钟周期)
+        return func
 
-    Args:
-        时钟周期 (int): 周期毫秒数。
-
-    Returns:
-        Callable: 装饰器包装函数。
-    """
-    def warpp(func):
-        时钟(func, kwargs['时钟周期'])
-    return warpp
+    return 注册

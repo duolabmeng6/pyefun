@@ -1,635 +1,457 @@
-"""
-磁盘操作。
+"""文件、目录和路径工具。
 
-封装文件与目录的常见操作：创建、删除、复制、移动、遍历、读写、权限与时间属性等。
-
-说明：涉及到文件系统的函数多返回布尔值表示成功与否，异常处理通过装饰器进行兜底，不改变原有函数行为。
+写入、复制和删除等布尔接口在失败时返回 False，可用
+`设置_异常处理_显示信息` 控制异常提示。查询和权限操作按各函数说明抛出操作系统异常。
 """
-import os
-import sys
-import stat
-import shutil
+
+from __future__ import annotations
+
 import json
-from .公用函数 import *
-from .文本操作 import *
+import os
+import shutil
+import stat
+import sys
+from collections.abc import Iterable, Iterator
+from pathlib import Path
+from typing import Literal
+
+from .公用函数 import 异常处理返回类型逻辑型
+
+__all__ = [
+    "写到文件",
+    "创建目录",
+    "删除文件",
+    "删除目录",
+    "取当前目录",
+    "取文件修改时间",
+    "取文件创建时间",
+    "取文件访问时间",
+    "取资源文件路径",
+    "取运行目录",
+    "复制文件",
+    "复制目录",
+    "改变当前进程目录",
+    "改变目录",
+    "文件_保存",
+    "文件_修改文件时间",
+    "文件_修改权限",
+    "文件_写出",
+    "文件_删除",
+    "文件_取扩展名",
+    "文件_取文件名",
+    "文件_取文件大小",
+    "文件_取父目录",
+    "文件_取目录",
+    "文件_是否为文件",
+    "文件_是否为目录",
+    "文件_是否为绝对路径",
+    "文件_更名",
+    "文件_枚举",
+    "文件_检查权限",
+    "文件_目录文件列表",
+    "文件_获取文件信息",
+    "文件_路径取扩展名",
+    "文件_追加文本",
+    "文件_递归获取所有文件",
+    "文件_遍历子目录",
+    "文件从列表中选取存在的文件路径",
+    "文件是否存在",
+    "文件更名",
+    "目录_取文件夹大小",
+    "目录_枚举",
+    "移动文件",
+    "读入文件",
+    "读入文本",
+    "路径_取目录名",
+    "路径_合并",
+    "路径优化",
+]
+
+_路径 = str | os.PathLike[str]
+_文件内容 = bytes | bytearray | memoryview | str | dict | list
 
 
-# 取磁盘总空间
-# 取磁盘剩余空间
-# 取磁盘卷标
-# 置磁盘卷标
-# 改变驱动器
-# 改变目录 -
-# 取当前目录 -
-# 创建目录 -
-# 删除目录 -
-# 复制文件 -
-# 移动文件 -
-# 删除文件 -
-# 文件更名 -
-# 文件是否存在 -
-# 寻找文件
-# 取文件时间
-# 取文件尺寸
-# 取文件属性
-# 置文件属性
-# 取临时文件名
-# 读入文件 -
-# 写到文件 -
-
-
-def 取资源文件路径(relative_path: str = "") -> str:
-    """
-    获取资源文件的绝对路径（兼容 PyInstaller 单文件模式）。
-
-    Args:
-        relative_path (str, 可选): 相对资源路径。默认空。
-
-    Returns:
-        str: 合成后的绝对路径。
-    """
-    try:
-        base_path = sys._MEIPASS
-    except Exception:
-        base_path = os.path.abspath(".")
-    return os.path.join(base_path, relative_path)
+def 取资源文件路径(relative_path: _路径 = "") -> str:
+    """拼接资源路径。PyInstaller 使用解包目录，普通程序使用当前工作目录。"""
+    基准目录 = getattr(sys, "_MEIPASS", None) or os.getcwd()
+    return os.path.join(基准目录, relative_path)
 
 
 def 取运行目录() -> str:
-    """
-    获取程序运行目录。
-
-    - 在 PyInstaller 打包后的单文件环境，返回可执行文件所在目录。
-    - 其他情况返回 sys.path[0]。
-    """
-    if getattr(sys, 'frozen', False):
+    """打包后返回入口程序所在目录，否则返回 sys.path[0]（交互环境可为空字符串）。"""
+    if getattr(sys, "frozen", False):
         return os.path.dirname(os.path.realpath(sys.argv[0]))
-    else:
-        return sys.path[0]
+    return sys.path[0]
 
 
 def 取当前目录() -> str:
-    """返回当前工作目录。"""
+    """返回当前进程工作目录的绝对路径。"""
     return os.getcwd()
 
 
-# 调用格式： 〈逻辑型〉 复制文件 （文本型 被复制的文件名，文本型 复制到的文件名） - 系统核心支持库->磁盘操作
-# 英文名称：FileCopy
-# 成功返回真，失败返回假。本命令为初级命令。
-# 参数<1>的名称为“被复制的文件名”，类型为“文本型（text）”。
-# 参数<2>的名称为“复制到的文件名”，类型为“文本型（text）”。
-#
-# 操作系统需求： Windows、Linux
 @异常处理返回类型逻辑型
-def 复制文件(被复制的文件名, 复制到的文件名):
-    """复制文件到指定位置。成功返回 True。"""
+def 复制文件(被复制的文件名: _路径, 复制到的文件名: _路径) -> bool:
+    """复制文件内容，覆盖已有目标文件。父目录不存在或复制失败时返回 False。"""
     shutil.copyfile(被复制的文件名, 复制到的文件名)
     return True
 
 
 @异常处理返回类型逻辑型
-def 复制目录(被复制的目录, 复制到的目录):
-    """递归复制目录到指定位置。成功返回 True。"""
+def 复制目录(被复制的目录: _路径, 复制到的目录: _路径) -> bool:
+    """递归复制目录。目标已存在、位于源目录内或复制失败时返回 False。"""
+    if Path(复制到的目录).resolve().is_relative_to(Path(被复制的目录).resolve()):
+        return False
     shutil.copytree(被复制的目录, 复制到的目录)
     return True
 
 
-# 调用格式： 〈逻辑型〉 移动文件 （文本型 被移动的文件，文本型 移动到的位置） - 系统核心支持库->磁盘操作
-# 英文名称：FileMove
-# 将文件从一个位置移动到另外一个位置。成功返回真，失败返回假。本命令为初级命令。
-# 参数<1>的名称为“被移动的文件”，类型为“文本型（text）”。
-# 参数<2>的名称为“移动到的位置”，类型为“文本型（text）”。
-#
-# 操作系统需求： Windows、Linux
 @异常处理返回类型逻辑型
-def 移动文件(被移动的文件, 移动到的位置):
-    """移动文件或目录到新位置。成功返回 True。"""
+def 移动文件(被移动的文件: _路径, 移动到的位置: _路径) -> bool:
+    """移动文件或目录。目标为已有目录时移入其中，失败返回 False。"""
     shutil.move(被移动的文件, 移动到的位置)
     return True
 
 
-def 文件_目录文件列表(路径: str = '.') -> list:
-    """
-    列出目录下的文件和子目录（不带路径）。
-
-    说明：'.' 为当前目录，'..' 为上级目录。
-
-    Args:
-        路径 (str, 可选): 目标目录。默认当前目录。
-
-    Returns:
-        list[str]: 名称列表。
-    """
+def 文件_目录文件列表(路径: _路径 = ".") -> list[str]:
+    """返回目录下的文件和子目录名称，不含路径。目录无法读取时抛出 OSError。"""
     return os.listdir(路径)
 
 
-def 文件_遍历子目录(路径: str = '.') -> list:
-    """
-    递归遍历目录。
-
-    Returns:
-        list[tuple]: (路径, [包含目录], [包含文件]) 列表，等价于 list(os.walk(...))。
-    """
+def 文件_遍历子目录(路径: _路径 = ".") -> list[tuple[str, list[str], list[str]]]:
+    """按 os.walk 返回目录路径、子目录名列表和文件名列表，跳过不可读目录。"""
     return list(os.walk(路径))
 
 
-def 文件_递归获取所有文件(路径: str = '.') -> list:
-    """
-    获取文件夹下所有文件的绝对路径（递归）。
-
-    Args:
-        路径 (str, 可选): 起始目录。默认当前目录。
-
-    Returns:
-        list[str]: 所有文件的绝对路径列表。
-    """
-    filess = []
-    listFiles = os.listdir(路径)
-    for i in range(0, len(listFiles)):
-        path = os.path.join(路径, listFiles[i])
-        if os.path.isdir(path):
-            filess.extend(文件_递归获取所有文件(path))
-        elif os.path.isfile(path):
-            filess.append(path)
-    return filess
+def 文件_递归获取所有文件(路径: _路径 = ".") -> list[str]:
+    """递归取得普通文件路径，保留输入的相对或绝对形式，不进入目录符号链接。"""
+    return 文件_枚举(路径, name="")
 
 
 @异常处理返回类型逻辑型
-def 创建目录(路径, 自动创建目录=True):
-    """
-    创建目录。
+def 创建目录(路径: _路径, 自动创建目录: bool = True) -> bool:
+    """按操作系统默认权限创建目录，遵守进程的 umask。
 
     Args:
-        路径 (str): 目录路径。
-        自动创建目录 (bool, 可选): 使用 makedirs 递归创建并设置权限。默认 True。
+        路径: 目标目录。
+        自动创建目录: 为 True 时创建所有缺失的父目录。
 
     Returns:
-        bool: 目录已存在或创建成功返回 True。
+        目录已存在或成功创建时返回 True。路径被文件占用或创建失败时返回 False。
     """
-    if 文件是否存在(路径):
-        return True
     if 自动创建目录:
-        try:
-            access = 0o777
-            original_umask = os.umask(000)
-            os.makedirs(路径, access)
-        finally:
-            os.umask(original_umask)
-    else:
+        os.makedirs(路径, exist_ok=True)
+    elif not os.path.isdir(路径):
         os.mkdir(路径)
     return True
 
 
-# 调用格式： 〈逻辑型〉 写到文件 （文本型 文件名，字节集 欲写入文件的数据，... ） - 系统核心支持库->磁盘操作
-# 英文名称：WriteFile
-# 本命令用作将一个或数个字节集顺序写到指定文件中，文件原有内容被覆盖。成功返回真，失败返回假。本命令为初级命令。命令参数表中最后一个参数可以被重复添加。
-# 参数<1>的名称为“文件名”，类型为“文本型（text）”。
-# 参数<2>的名称为“欲写入文件的数据”，类型为“字节集（bin）”。
-#
-# 操作系统需求： Windows、Linux
+def _编码文件内容(内容: _文件内容) -> bytes:
+    """提前完成转换，避免因类型或编码错误截断原文件。"""
+    if isinstance(内容, (dict, list)):
+        内容 = json.dumps(内容)
+    if isinstance(内容, str):
+        return 内容.encode("utf-8")
+    if isinstance(内容, (bytes, bytearray, memoryview)):
+        return bytes(内容)
+    raise TypeError("文件内容必须是字节数据、文本、字典或列表")
+
 
 @异常处理返回类型逻辑型
-def 写到文件(文件名, 欲写入文件的数据):
-    """
-    将数据写入到文件（覆盖写）。
-
-    - 当数据为 dict 或 list 时自动序列化为 JSON 文本；
-    - 当数据为 str 时以 UTF-8 编码写入；
-    - 其他类型应为 bytes。
+def 写到文件(文件名: _路径, 欲写入文件的数据: _文件内容) -> bool:
+    """覆盖写入文件，要求父目录已存在。
 
     Args:
-        文件名 (str): 目标文件。
-        欲写入文件的数据 (bytes | str | dict | list): 写入内容。
+        文件名: 目标路径。
+        欲写入文件的数据: 字节数据原样写入，文本使用 UTF-8，字典和列表转换为 JSON。
 
     Returns:
-        bool: 成功返回 True。
+        写入成功返回 True。数据无法序列化或写入失败时返回 False。
     """
-    变量类型 = type(欲写入文件的数据)
-    if (变量类型 == dict or 变量类型 == list):
-        # 解析为json文本
-        欲写入文件的数据 = json.dumps(欲写入文件的数据)
-    if (type(欲写入文件的数据) == str):
-        欲写入文件的数据 = bytes(欲写入文件的数据, encoding="utf-8")
-
-    with open(文件名, 'wb') as f:
-        f.write(欲写入文件的数据)
+    数据 = _编码文件内容(欲写入文件的数据)
+    with open(os.fspath(文件名), "wb") as 文件:
+        文件.write(数据)
     return True
 
 
-def 读入文件(文件名):
-    """
-    以二进制方式读入文件全部内容。
-
-    Args:
-        文件名 (str): 文件路径。
-
-    Returns:
-        bytes: 文件内容；若不存在返回空字节串。
-    """
-    if 文件是否存在(文件名) == False:
+def 读入文件(文件名: _路径) -> bytes:
+    """读取文件全部字节。文件不存在时返回 b""，其他读取错误抛出 OSError。"""
+    try:
+        with open(os.fspath(文件名), "rb") as 文件:
+            return 文件.read()
+    except (FileNotFoundError, NotADirectoryError):
         return b""
-    # 方式默认用r 字节集用rb 长度默认读取全部,更多模式参考https://www.runoob.com/python3/python3-func-open.html
-    with open(文件名, 'rb') as f:
-        return f.read(-1)
 
 
 @异常处理返回类型逻辑型
-def 删除文件(路径):
-    """
-    删除文件。
-
-    Args:
-        路径 (str): 文件路径。
-
-    Returns:
-        bool: 成功返回 True；若路径为目录将抛出异常。
-    """
+def 删除文件(路径: _路径) -> bool:
+    """删除单个文件或符号链接。路径不存在、是目录或无权限时返回 False。"""
     os.remove(路径)
     return True
 
 
 @异常处理返回类型逻辑型
-def 删除目录(路径, 递归删除=False):
-    """
-    删除目录。
+def 删除目录(路径: _路径, 递归删除: bool = False) -> bool:
+    """默认只删除空目录。开启递归时会永久删除目录及其内容。
 
     Args:
-        路径 (str): 目录路径。
-        递归删除 (bool, 可选): True 则删除整个目录树，False 仅删除空目录。
+        路径: 要删除的目录。
+        递归删除: 是否删除整个目录树，默认为 False。
 
     Returns:
-        bool: 成功返回 True；路径不存在返回 False。
+        成功返回 True。失败、递归删除根目录或当前工作目录及其父目录时返回 False。
     """
-    if 文件是否存在(路径) == False:
-        return False
     if 递归删除:
+        目标 = Path(路径).resolve()
+        当前目录 = Path.cwd()
+        if 目标 == 目标.parent or 当前目录.is_relative_to(目标):
+            return False
         shutil.rmtree(路径)
     else:
         os.rmdir(路径)
     return True
 
 
-@异常处理返回类型逻辑型
-def 文件更名(原文件名, 新文件名):
-    """
-    文件或目录更名/移动。
-
-    Returns:
-        bool: 成功返回 True。
-    """
-    # os.rename(原文件名, 新文件名)
-    shutil.move(原文件名, 新文件名)
-
-    return True
+def 文件更名(原文件名: _路径, 新文件名: _路径) -> bool:
+    """按移动文件的规则更名，失败返回 False。"""
+    return 移动文件(原文件名, 新文件名)
 
 
-def 文件_路径取扩展名(路径: str) -> str:
-    """返回路径的扩展名（包含点）。"""
+def 文件_路径取扩展名(路径: _路径) -> str:
+    """返回最后一段扩展名，包含点。无扩展名时返回空字符串。"""
     return os.path.splitext(路径)[1]
 
 
-def 文件_取文件名(路径: str, 是否需要拓展名: bool = True) -> str:
-    """
-    返回文件名。
-
-    Args:
-        路径 (str): 文件路径。
-        是否需要拓展名 (bool, 可选): True 返回带扩展名，False 仅文件名。默认 True。
-
-    Returns:
-        str: 文件名文本。
-    """
-    if 是否需要拓展名:
-        return os.path.basename(路径)
-    else:
-        return os.path.splitext(os.path.basename(路径))[0]
+def 文件_取文件名(路径: _路径, 是否需要拓展名: bool = True) -> str:
+    """取得文件名。是否需要拓展名为 False 时去掉最后一段扩展名。"""
+    文件名 = os.path.basename(路径)
+    return 文件名 if 是否需要拓展名 else os.path.splitext(文件名)[0]
 
 
-def 路径_取目录名(路径: str) -> str:
-    """返回路径的末级目录名称。"""
+def 路径_取目录名(路径: _路径) -> str:
+    """返回路径的最后一个分量。以分隔符结尾时返回空字符串。"""
     return os.path.basename(路径)
 
 
-def 文件_取目录(路径: str) -> str:
-    """去掉文件名，返回目录路径。"""
+def 文件_取目录(路径: _路径) -> str:
+    """返回文件所在目录。只传文件名时返回空字符串。"""
     return os.path.dirname(路径)
 
 
 @异常处理返回类型逻辑型
-def 改变目录(路径):
-    """切换当前工作目录。成功返回 True。"""
+def 改变目录(路径: _路径) -> bool:
+    """切换整个进程的工作目录，失败返回 False。"""
     os.chdir(路径)
     return True
 
 
 @异常处理返回类型逻辑型
-def 改变当前进程目录(路径):
-    """修改当前进程的根目录（chroot）。成功返回 True。"""
+def 改变当前进程目录(路径: _路径) -> bool:
+    """调用 Unix chroot 改变进程的文件系统根目录，需要相应特权。
+
+    此操作影响整个进程，通常无法恢复。切换工作目录请用“改变目录”。
+    平台不支持或权限不足时返回 False。
+    """
+    if not hasattr(os, "chroot"):
+        return False
     os.chroot(路径)
     return True
 
 
-def 文件_检查权限(路径, 权限=os.F_OK):
-    """
-    检查路径的访问权限。
+def 文件_检查权限(路径: _路径, 权限: int = os.F_OK) -> bool:
+    """按 os.access 检查路径，结果只代表检查时的状态。
 
     Args:
-        路径 (str): 文件或目录路径。
-        权限 (int, 可选): os.F_OK|os.R_OK|os.W_OK|os.X_OK。默认 os.FOK。
+        路径: 待检查的文件或目录。
+        权限: 默认 os.F_OK 检查存在性。可按位组合 os.R_OK、os.W_OK、os.X_OK。
 
     Returns:
-        bool: 是否满足权限。
+        当前进程满足指定条件时返回 True。实际读写仍需处理权限错误。
     """
-    # {0: os.F_OK, 1: os.R_OK, 2: os.W_OK, 3: os.X_OK}
     return os.access(路径, 权限)
 
 
-def 文件_是否为绝对路径(路径):
-    """判断是否为绝对路径。"""
+def 文件_是否为绝对路径(路径: _路径) -> bool:
+    """按当前操作系统的路径规则判断是否为绝对路径。"""
     return os.path.isabs(路径)
 
 
-def 文件_是否为目录(路径):
-    """判断路径是否为目录。"""
+def 文件_是否为目录(路径: _路径) -> bool:
+    """判断路径是否指向已存在的目录。"""
     return os.path.isdir(路径)
 
 
-def 文件_是否为文件(路径):
-    """判断路径是否为文件。"""
+def 文件_是否为文件(路径: _路径) -> bool:
+    """判断路径是否指向已存在的普通文件。"""
     return os.path.isfile(路径)
 
 
-def 文件是否存在(路径):
-    """判断文件或目录是否存在。"""
+def 文件是否存在(路径: _路径) -> bool:
+    """判断文件或目录是否存在。失效的符号链接返回 False。"""
     return os.path.exists(路径)
 
 
-def 文件_取文件大小(路径):
-    """返回文件大小（字节）。"""
+def 文件_取文件大小(路径: _路径) -> int:
+    """返回字节数。无法取得文件状态时抛出 OSError。"""
     return os.path.getsize(路径)
 
 
-def 文件_获取文件信息(路径):
-    """
-    获取文件信息（时间戳与大小）。
-
-    Returns:
-        tuple: (上次访问时间, 修改时间, 文件大小)。时间为时间戳（秒）。
-    """
+def 文件_获取文件信息(路径: _路径) -> tuple[float, float, int]:
+    """返回访问时间戳、修改时间戳和字节数。时间单位为秒，查询失败抛出 OSError。"""
     结果 = os.stat(路径)
-    return (结果.st_atime, 结果.st_mtime, 结果.st_size)
+    return 结果.st_atime, 结果.st_mtime, 结果.st_size
 
 
-def 文件_修改文件时间(路径, 时间):
-    """
-    修改文件的访问/修改时间。
-
-    Args:
-        路径 (str): 文件路径。
-        时间 (tuple): (访问时间戳, 修改时间戳)。
-
-    Returns:
-        bool: 成功返回 True。
-    """
+def 文件_修改文件时间(路径: _路径, 时间: tuple[float, float] | None) -> bool:
+    """按秒设置访问和修改时间戳。传入 None 使用当前时间，成功返回 True，失败抛出 OSError。"""
     os.utime(路径, 时间)
     return True
 
 
-# 调用格式： 〈日期时间型〉 取文件时间 （文本型 文件名） - 系统核心支持库->磁盘操作
-# 英文名称：FileDateTime
-# 返回指定文件被创建或最后修改后的日期和时间。如果该文件不存在，将返回100年1月1日。本命令为初级命令。
-# 参数<1>的名称为“文件名”，类型为“文本型（text）”。
-#
-# 操作系统需求： Windows、Linux
-def 取文件访问时间(路径):
-    """返回文件上次访问时间戳。"""
+def 取文件访问时间(路径: _路径) -> float:
+    """返回上次访问的时间戳，单位为秒。"""
     return os.path.getatime(路径)
 
 
-def 取文件创建时间(路径):
-    """返回文件创建时间戳。"""
+def 取文件创建时间(路径: _路径) -> float:
+    """返回 os.path.getctime 的秒级时间戳。在 Windows 通常为创建时间，Unix 为元数据变更时间。"""
     return os.path.getctime(路径)
 
 
-def 取文件修改时间(路径):
-    """返回文件修改时间戳。"""
+def 取文件修改时间(路径: _路径) -> float:
+    """返回内容上次修改的时间戳，单位为秒。"""
     return os.path.getmtime(路径)
 
 
-def 文件_修改权限(路径, 权限=stat.S_IRWXU):
+def 文件_修改权限(路径: _路径, 权限: int = stat.S_IRWXU) -> None:
+    """按 os.chmod 设置权限。Windows 主要支持只读标志，Unix 默认模式为 0o700。
+
+    Raises:
+        OSError: 文件不存在或当前用户无权修改权限。
     """
-    修改路径权限。
-
-    参考: http://www.runoob.com/python/os-chmod.html
-
-    Returns:
-        int: 返回 os.chmod 的结果。
-    """
-    # stat.S_IREAD 只读
-    # stat.S_IWRITE 取消只读
-    # stat.S_IRWXU 读写执行
-    return os.chmod(路径, 权限)
+    os.chmod(路径, 权限)
 
 
-def 文件_枚举(欲寻找的目录: str = ".", name: str = ".jpg", 递归子目录: bool = True) -> list:
-    """
-    枚举目录下指定模式的文件路径列表。
+def _枚举路径(路径: _路径, 递归: bool) -> Iterator[tuple[str, bool]]:
+    """按目录顺序返回路径及其目录标志，避免跟随目录符号链接形成循环。"""
+    for 名称 in os.listdir(路径):
+        子路径 = os.path.join(路径, 名称)
+        if os.path.isdir(子路径):
+            yield 子路径, True
+            if 递归 and not os.path.islink(子路径):
+                yield from _枚举路径(子路径, 递归)
+        elif os.path.isfile(子路径):
+            yield 子路径, False
+
+
+def 文件_枚举(欲寻找的目录: _路径 = ".", name: str = ".jpg", 递归子目录: bool = True) -> list[str]:
+    """返回文件名包含指定文本的文件路径。无法列出目录时抛出 OSError。
 
     Args:
-        欲寻找的目录 (str, 可选): 起始目录。默认当前目录。
-        name (str, 可选): 名称包含的子串（简单包含匹配）。默认 ".jpg"。
-        递归子目录 (bool, 可选): 是否递归检索。默认 True。
-
-    Returns:
-        list[str]: 文件路径列表。
+        欲寻找的目录: 起始目录，默认为当前目录。
+        name: 区分大小写的子串，空字符串匹配所有文件。
+        递归子目录: 是否进入子目录，不跟随目录符号链接。
     """
-    list = []
-    for item in os.listdir(欲寻找的目录):
-        item_path = os.path.join(欲寻找的目录, item)
-        if os.path.isdir(item_path):
-            if (递归子目录):
-                newlist = 文件_枚举(item_path, name, 递归子目录)
-                for item_path in newlist:
-                    list.append(item_path)
-        elif os.path.isfile(item_path):
-            if name in item:
-                list.append(item_path)
-    return list
+    return [
+        路径
+        for 路径, 是目录 in _枚举路径(欲寻找的目录, 递归子目录)
+        if not 是目录 and name in os.path.basename(路径)
+    ]
 
 
-def 目录_枚举(欲寻找的目录: str = ".", 递归子目录: bool = True) -> list:
-    """
-    枚举目录（返回所有目录路径）。
-
-    Args:
-        欲寻找的目录 (str, 可选): 起始目录。默认当前目录。
-        递归子目录 (bool, 可选): 是否递归检索。默认 True。
-
-    Returns:
-        list[str]: 目录路径列表。
-    """
-    list = []
-    for item in os.listdir(欲寻找的目录):
-        item_path = os.path.join(欲寻找的目录, item)
-        if os.path.isdir(item_path):
-            list.append(item_path)
-            if (递归子目录):
-                newlist = 目录_枚举(item_path, 递归子目录)
-                for item_path in newlist:
-                    list.append(item_path)
-    return list
+def 目录_枚举(欲寻找的目录: _路径 = ".", 递归子目录: bool = True) -> list[str]:
+    """列出目录路径。目录符号链接会列出，但不进入其目标。"""
+    return [路径 for 路径, 是目录 in _枚举路径(欲寻找的目录, 递归子目录) if 是目录]
 
 
-def 文件_删除(欲删除的文件名: str) -> bool:
-    """删除文件（包装 删除文件）。"""
+def 文件_删除(欲删除的文件名: _路径) -> bool:
+    """删除文件，失败时返回 False。"""
     return 删除文件(欲删除的文件名)
 
 
-def 文件_取扩展名(路径: str) -> str:
-    """返回去掉点的扩展名。"""
-    return 子文本替换(文件_路径取扩展名(路径), ".", "")
+def 文件_取扩展名(路径: _路径) -> str:
+    """取得不含点的最后一段扩展名，无扩展名时返回空字符串。"""
+    return 文件_路径取扩展名(路径).removeprefix(".")
 
 
-def 文件_更名(原文件名, 新文件名) -> bool:
-    """包装 文件更名。"""
+def 文件_更名(原文件名: _路径, 新文件名: _路径) -> bool:
+    """更名文件或目录，失败时返回 False。"""
     return 文件更名(原文件名, 新文件名)
 
 
-def 文件_取父目录(路径) -> str:
-    """返回父目录路径。"""
+def 文件_取父目录(路径: _路径) -> str:
+    """按 os.path.dirname 取得父目录路径。"""
     return os.path.dirname(路径)
 
 
-def 文件_写出(文件名: str, 欲写入文件的数据) -> bool:
-    """
-    将数据写出到文件（若目录不存在则自动创建）。
+def _准备父目录(文件名: _路径) -> None:
+    """只有路径带目录部分时才创建目录，兼容当前工作目录下的文件名。"""
+    父目录 = 文件_取父目录(文件名)
+    if 父目录:
+        os.makedirs(父目录, exist_ok=True)
 
-    Args:
-        文件名 (str): 目标文件路径。
-        欲写入文件的数据 (Any): 写入内容。
 
-    Returns:
-        bool: 成功返回 True。
-    """
-    dir = 文件_取父目录(文件名)
-    if 文件是否存在(dir) == False:
-        创建目录(dir)
+@异常处理返回类型逻辑型
+def 文件_写出(文件名: _路径, 欲写入文件的数据: _文件内容) -> bool:
+    """创建缺失的父目录后按“写到文件”的规则覆盖写入，失败返回 False。"""
+    _准备父目录(文件名)
     return 写到文件(文件名, 欲写入文件的数据)
 
 
 @异常处理返回类型逻辑型
-def 文件_追加文本(文件名: str, 欲追加的文本: str) -> bool:
-    """
-    在文件末尾追加一行文本并换行。
-
-    Args:
-        文件名 (str): 目标文件。
-        欲追加的文本 (str): 文本内容。
-
-    Returns:
-        bool: 成功返回 True。
-    """
-    dir = 文件_取父目录(文件名)
-    if 文件是否存在(dir) == False:
-        创建目录(dir)
-    with open(文件名, "a") as f:
-        f.write(str(欲追加的文本) + "\n")
+def 文件_追加文本(文件名: _路径, 欲追加的文本: str) -> bool:
+    """创建缺失的父目录，按 UTF-8 追加一行并写入系统换行符，失败返回 False。"""
+    _准备父目录(文件名)
+    with open(os.fspath(文件名), "a", encoding="utf-8") as 文件:
+        文件.write(str(欲追加的文本) + "\n")
     return True
 
 
 @异常处理返回类型逻辑型
-def 读入文本(文件名: str) -> str:
-    """以 UTF-8 解码读入文件全部文本。"""
-    return 读入文件(文件名).decode('utf-8')
+def 读入文本(文件名: _路径) -> str | Literal[False]:
+    """读取 UTF-8 文本。文件不存在时返回空字符串，其余读取或解码错误返回 False。"""
+    return 读入文件(文件名).decode("utf-8")
 
 
-def 文件_保存(文件名: str, 欲写入文件的数据: bytes) -> str:
-    """
-    若内容发生变化则写出，否则跳过以减少 IO。
-
-    Args:
-        文件名 (str): 目标文件。
-        欲写入文件的数据 (bytes): 新内容（字节串）。
-
-    Returns:
-        bool: 写出或无需写出时均返回 True。
-    """
-    dir = 文件_取父目录(文件名)
-    if 文件是否存在(dir) == False:
-        创建目录(dir)
-        return 文件_写出(文件名, 欲写入文件的数据)
-    else:
-        data = 读入文件(文件名)
-        wdata = 欲写入文件的数据
-        if (data != wdata):
-            return 文件_写出(文件名, 欲写入文件的数据)
-    return True
-
-
-def 文件从列表中选取存在的文件路径(路径列表):
-    """
-    按顺序返回第一个存在的文件路径。
+@异常处理返回类型逻辑型
+def 文件_保存(文件名: _路径, 欲写入文件的数据: _文件内容) -> bool:
+    """仅在文件不存在或内容有变化时写入，自动创建缺失的父目录。
 
     Args:
-        路径列表 (Sequence[str]): 候选路径列表。
+        文件名: 目标文件路径。
+        欲写入文件的数据: 按“写到文件”的规则编码后与已有文件比较。
 
     Returns:
-        str: 第一个存在的文件路径；若均不存在返回空字符串。
-
-    Examples:
-        labelsPath = 文件从列表中选取存在的文件路径([
-            "./model/labels.txt",
-            "/opt/labels.txt",
-            "/opt/model/labels.txt",
-        ])
+        写入成功或内容相同时返回 True。读取或写入失败时返回 False。
     """
-    for v in 路径列表:
-        if os.path.exists(v):
-            return v
-    return ''
+    数据 = _编码文件内容(欲写入文件的数据)
+    if 文件_是否为文件(文件名) and 读入文件(文件名) == 数据:
+        return True
+    return 文件_写出(文件名, 数据)
 
 
-def 路径优化(path: str) -> str:
-    """
-    规范化路径分隔符，统一为系统标准形式。
-
-    将出现的 \\ 与 // 进一步规整，再通过 os.path.normpath 处理重复分隔符与 .. 等。
-
-    Args:
-        path (str): 原始路径。
-
-    Returns:
-        str: 规整后的路径。
-    """
-    if 寻找文本(path, "\\") > -1:
-        path = 子文本替换(path, "\\", "/")
-    if 寻找文本(path, r"\\") > -1:
-        path = 子文本替换(path, r"\\", "/")
-    if 寻找文本(path, r"//") > -1:
-        path = 子文本替换(path, r"//", "/")
-    return os.path.normpath(path)
+def 文件从列表中选取存在的文件路径(路径列表: Iterable[_路径]) -> _路径:
+    """按顺序返回首个存在的路径，文件和目录均可。没有匹配项时返回空字符串。"""
+    return next((路径 for 路径 in 路径列表 if 文件是否存在(路径)), "")
 
 
-def 目录_取文件夹大小(path: str) -> str:
-    """
-    计算文件夹占用大小（MB/GB）。
-
-    Args:
-        path (str): 目录路径。
-
-    Returns:
-        str: 形如 "12.35-MB" 或 "1.23-GB" 的字符串。
-    """
-    size = 0.0
-    for root, dirs, files in os.walk(path):
-        size += sum([os.path.getsize(os.path.join(root, file)) for file in files])
-    size = round(size / 1024 / 1024, 2)
-    if size > 1000:
-        size = round(size / 1024, 2)
-        return str(size) + '-GB'
-    return str(size) + '-MB'
+def 路径优化(path: _路径) -> str:
+    """把反斜杠视为路径分隔符，按当前操作系统规则规整相对分量和重复分隔符。"""
+    return os.path.normpath(os.fspath(path).replace("\\", "/"))
 
 
-def 路径_合并(*paths) -> str:
-    """合并多个路径片段。"""
+def 目录_取文件夹大小(path: _路径) -> str:
+    """累计文件字节数并按 1024 进制换算，沿用旧版超过 1000 MB 后显示 GB 的格式。"""
+    字节数 = sum(
+        os.path.getsize(os.path.join(目录, 文件名))
+        for 目录, _, 文件列表 in os.walk(path)
+        for 文件名 in 文件列表
+    )
+    大小 = round(字节数 / 1024 / 1024, 2)
+    if 大小 > 1000:
+        return f"{round(大小 / 1024, 2)}-GB"
+    return f"{大小}-MB"
+
+
+def 路径_合并(*paths: _路径) -> str:
+    """按当前平台规则合并一个或多个路径片段，绝对路径可能替换之前的片段。"""
     return os.path.join(*paths)

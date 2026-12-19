@@ -8,7 +8,7 @@ import pytest
 def _注解(位置: str, 行号: int, 内容: str) -> None:
     if os.getenv("GITHUB_ACTIONS") == "true":
         安全内容 = 内容.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-        print(f"::error file={位置},line={行号}::{安全内容}", flush=True)
+        print(f"\n::error file={位置},line={行号}::{安全内容}", flush=True)
 
 
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:

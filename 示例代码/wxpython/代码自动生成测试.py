@@ -1,72 +1,48 @@
-"""
-用于将一个类的代码复制下来 方便将代码进行汉化
+"""从 wxPython 接口存根提取方法签名，生成可供人工翻译的包装代码。"""
 
-"""
-import pyefun as efun
-from pyefun.正则表达式 import *  # 正则表达式
-from pyefun.剪切板操作 import *  # 正则表达式
-import wx
+import ast
+from pathlib import Path
 
-print(wx.ImageList.__init__.__doc__)
-#
-# 命令 = "文档 = wx.ImageList.__init__.__doc__"
-# okok = locals()
-# exec(命令,okok)
-# print(okok['文档'])
-#
-# exit()
 
-source = efun.读入文本(
-    r"C:\Users\\AppData\Local\JetBrains\PyCharm2021.1\python_stubs\-1544258003\wx\_core\ListCtrl.py")
-str = ""
-for v in 正则表达式(r"def (.*?):", 正则.多行模式 | 正则.忽略大小写).搜索(source):
-    # print(v)
-    参数 = v
-    参数 = efun.子文本替换(参数, "self, ", "")
-    test = 正则表达式(r"[ \(]([A-Za-z].*?)[=\)]", 正则.多行模式 | 正则.忽略大小写).搜索(参数)
-    if len(test) == 0:
-        test = [efun.strCut(参数, "($)")]
-    if test[0] == 'self':
-        test = False
+def 生成包装代码(源码: str, 类名: str = "ListCtrl") -> str:
+    """静态分析普通实例方法，跳过构造方法和私有方法，不执行输入代码。"""
+    模块 = ast.parse(源码)
+    目标类 = next(
+        (项 for 项 in 模块.body if isinstance(项, ast.ClassDef) and 项.name == 类名), None
+    )
+    if 目标类 is None:
+        raise ValueError(f"未找到类 {类名}")
 
-    # print(test)
-    # print(参数)
-    函数名字 = efun.strCut(v, "$(")
-    if test == False:
-        参数 = 函数名字 + "()"
-    else:
-        参数 = 函数名字 + "(" + ", ".join(test) + ")"
-    # 参数 = efun.子文本替换(参数,"*","")
+    结果 = []
+    for 方法 in 目标类.body:
+        if not isinstance(方法, ast.FunctionDef) or 方法.name.startswith("_"):
+            continue
+        参数 = 方法.args
+        位置 = [*参数.posonlyargs, *参数.args]
+        if not 位置 or 位置[0].arg != "self":
+            continue
+        调用 = [参数项.arg for 参数项 in 位置[1:]]
+        if 参数.vararg:
+            调用.append("*" + 参数.vararg.arg)
+        调用.extend(f"{项.arg}={项.arg}" for 项 in 参数.kwonlyargs)
+        if 参数.kwarg:
+            调用.append("**" + 参数.kwarg.arg)
+        结果.append(f"def ____{方法.name}({ast.unparse(参数)}):")
+        if 文档 := ast.get_docstring(方法):
+            结果.append(f"    {文档!r}")
+        结果.append(f"    return super().{方法.name}({', '.join(调用)})\n")
+    return "\n".join(结果)
 
-    文档 = ""
-    try:
-        命令 = "文档 = wx.ListCtrl.{参数}.__doc__".format(参数=函数名字)
-        okok = locals()
-        exec(命令, okok)
-        文档 = okok['文档']
 
-        # print(命令,文档)
-    except:
-        pass
-        print("没文档", 命令)
+def 从文件生成(文件路径: Path, 复制到剪贴板: bool = False) -> str:
+    """仅在明确请求时覆盖剪贴板，不改动输入文件。"""
+    内容 = 生成包装代码(文件路径.read_text(encoding="utf-8"))
+    if 复制到剪贴板:
+        from pyefun.模块.剪切板操作 import 置剪辑板文本
 
-    v = efun.子文本替换(v, "*__args", "*args, **kw")
-    参数 = efun.子文本替换(参数, "*__args", "*args, **kw")
-    if efun.判断文本(v, "__init__"):
-        continue
+        置剪辑板文本(内容)
+    return 内容
 
-    if 文档 != "":
-        文档 = """\"\"\"
-{0}
-        \"\"\"
-""".format(文档)
 
-    str = str + """
-    def ____{0}:
-        {2}
-        return super().{1}
-            
-    """.format(v, 参数, 文档)
-
-print(str)
-置剪辑板文本(str)
+if __name__ == "__main__":
+    print(生成包装代码("class ListCtrl:\n    def InsertItem(self, index, label=''): ..."))

@@ -39,6 +39,7 @@ cloud = ["oss2", "aliyun-fc2"]
 translate = ["volcengine; python_full_version>='3.11.5'", "tencentcloud-sdk-python-tmt", "aliyun-python-sdk-core", "aliyun-python-sdk-alimt", "pyttsx3"]
 
 [dependency-groups]
+verify = ["gevent", "apscheduler>=3,<4", "qrcode", "pyzbar", "matplotlib", "numpy", "opencv-python-headless", "tqdm"]
 dev = [
     "build", "pytest>=8", "pytest-cov", "ruff", "pyright", "mkdocs-material",
     "mkdocstrings[python]", "pypinyin", "chardet", "python-dotenv", "Pillow>=13", "openpyxl",

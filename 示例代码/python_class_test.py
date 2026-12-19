@@ -1,70 +1,62 @@
+"""通过属性读写、描述符和 property 观察 Python 对象如何处理访问请求。"""
+
+
 class 人类:
-    pass
+    """在默认属性操作前打印动作，也可作为其他类的描述符。"""
+
     名字 = ""
 
-    def __getattr__(self, name):
-        print("定义当用户试图获取一个不存在的属性时的行为")
-        print(name)
+    def __getattr__(self, name: str):
+        print("未找到属性", name)
+        raise AttributeError(name)
 
-    def __getattribute__(self, name):
-        print("定义当该类的属性被访问时的行为")
-        print(name)
-        if name == "内容":
-            pass
+    def __getattribute__(self, name: str):
+        print("读取属性", name)
+        return super().__getattribute__(name)
 
-    def __setattr__(self, name, value):
-        print("定义当一个属性被设置时的行为")
-        print(name, value)
-        if name == "内容":
-            pass
+    def __setattr__(self, name: str, value: object) -> None:
+        print("设置属性", name)
+        super().__setattr__(name, value)
 
-    def __delattr__(self, name):
-        print("定义当一个属性被删除时的行为")
-        print(name)
+    def __delattr__(self, name: str) -> None:
+        print("删除属性", name)
+        super().__delattr__(name)
 
-    def __dir__(self):
-        print("被调用时的行为")
+    def __dir__(self) -> list[str]:
+        print("列出可访问的名称")
+        return super().__dir__()
 
-    def __get__(self, instance, owner):
-        print("定义当描述符的值被取得时的行为")
-        print(instance, owner)
+    def __get__(self, instance: object, owner: type):
+        return self if instance is None else vars(instance).get("主人")
 
-    def __set__(self, instance, value):
-        print("定义当描述符的值被改变时的行为")
-        print(instance, value)
+    def __set__(self, instance: object, value: object) -> None:
+        vars(instance)["主人"] = value
 
-    def __delete__(self, instance):
-        print("定义当描述符的值被删除时的行为")
-        print(instance)
+    def __delete__(self, instance: object) -> None:
+        del vars(instance)["主人"]
 
 
-# ren = 人类()
-# ren.年龄 = 10
-# ren.年龄 = 22
-# ren.名字 = "22"
-# ren.内容 = "祖国你好"
-# print(ren.aaa)
-# print(ren.内容)
+class 小猫:
+    """使用描述符管理主人属性，用 property 管理颜色。"""
 
-class 小猫():
-    颜色 = ""
+    主人 = 人类()
 
-    def __init__(self):
-        pass
+    def __init__(self) -> None:
+        self._颜色 = ""
 
-    _颜色 = None
     @property
-    def 颜色(self):
-        print("颜色")
+    def 颜色(self) -> str:
         return self._颜色
 
     @颜色.setter
-    def 颜色(self, value):
+    def 颜色(self, value: str) -> None:
         self._颜色 = value
-        print("颜色", value)
 
 
-猫猫 = 小猫()
-猫猫.颜色 = "红色"
-print(猫猫.颜色)
-
+if __name__ == "__main__":
+    猫猫 = 小猫()
+    猫猫.颜色 = "红色"
+    猫猫.主人 = 人类()
+    猫猫.主人.名字 = "小明"
+    print(猫猫.主人.名字, 猫猫.颜色)
+    del 猫猫.主人

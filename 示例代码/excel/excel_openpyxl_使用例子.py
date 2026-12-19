@@ -1,97 +1,55 @@
-from pyefun import *
-from pyefun.excel.excel_openpyxl import *
+"""用 openpyxl 生成两张成绩表，演示单元格样式、合并和插图。行列从 1 开始。"""
 
-def 创建空白的工作簿导入数据():
-    excel = Excel()
-    excel.创建空白工作簿()
-    data = excel.取所有sheet名称()
-    print(data)
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-    excel.置当前sheet名称("一班班级数据")
-    excel.置内容(1, 1, "学生名称")
-    excel.置内容(1, 2, "学号")
-    excel.置内容(1, 3, "语文成绩")
-    for x in range(1, 51):
-        excel.置内容(x + 1, 1, 文本_取随机姓氏() + 文本_取随机汉字(2))
-        excel.置内容(x + 1, 2, x)
-        excel.置内容(x + 1, 3, 取随机数(60, 100))
-
-    excel.创建Sheet("二班班级数据")
-    # excel.置当前sheet("二班班级数据")
-    print(excel.取所有sheet名称())
-
-    excel.置内容(1, 1, "学生名称")
-    excel.置内容(1, 2, "学号")
-    excel.置内容(1, 3, "语文成绩")
-    for x in range(1, 51):
-        excel.置内容(x + 1, 1, 文本_取随机姓氏() + 文本_取随机汉字(2))
-        excel.置内容(x + 1, 2, x)
-        excel.置内容(x + 1, 3, 取随机数(60, 100))
-
-    excel.保存("test.xlsx")
+from pyefun import 取随机数, 文本_取随机姓氏, 文本_取随机汉字
 
 
-def 读取excel数据():
-    excel = Excel()
-    excel.打开Excel("test.xlsx")
-    print(excel.取行数())
-    print(excel.取列数())
-    print(excel.取所有sheet名称())
-    print(excel.取当前sheet名称())
-    #
-    # for x in range(excel.取行数()):
-    #     print("%s %s %s" % (
-    #         excel.取内容(x + 1, 1),
-    #         excel.取内容(x + 1, 2),
-    #         excel.取内容(x + 1, 3),
-    #     ))
-    #
-    # excel.置当前sheet("二班班级数据")
-    # print(excel.取当前sheet名称())
-    # for x in range(excel.取行数()):
-    #     print("%s %s %s" % (
-    #         excel.取内容(x + 1, 1),
-    #         excel.取内容(x + 1, 2),
-    #         excel.取内容(x + 1, 3),
-    #     ))
+def 创建空白的工作簿导入数据(路径: Path) -> None:
+    from pyefun.excel.excel_openpyxl import Excel
 
-    excel.置当前sheet("二班班级数据")
-    print(excel.取当前sheet名称())
-    excel.置列宽("A", 50)
-    excel.置列宽("b", 50)
-    excel.置列宽("C", 50)
-    excel.合并单元格("A1:C3")
-
-    for x in range(1, excel.取行数()):
-        print(x)
-        excel.置行高(x, 200)
-
-        # excel.置单元格背景颜色(x,1,"FF0000")
-        excel.置单元格对齐方式(x, 1,
-                       对齐方式=Alignment(horizontal="center", vertical="center", wrap_text=True)
-                       )
-        excel.置单元格字体风格(x, 1, 字体名称=u"微软雅黑", 字体大小=22, 加粗=False, 斜体=False, 删除线=False, 颜色="FF0000",)
-
-        excel.置单元格字体风格(x, 2, 字体名称=u"微软雅黑", 字体大小=22, 加粗=False, 斜体=False, 删除线=False, 颜色="FF0000",)
-        excel.置单元格字体风格(x, 3, 字体名称=u"微软雅黑", 字体大小=22, 加粗=False, 斜体=False, 删除线=False, 颜色="FF0000",)
-
-        excel.置单元格边框(x, 1,
-                     left=Side(border_style="thin", color="000000"),
-                     right=Side(border_style="thin", color="000000"),
-                     top=Side(border_style="thin", color="000000"),
-                     bottom=Side(border_style="thin", color="000000"),
-                     )
-
-        excel.置图片("d%s" % x, 200, 200, "../wxefun/1.jpg")
-    excel.保存("test2.xlsx")
-
-    # for x in range(1,excel.取行数()):
-    #     print(excel.取某行的所有内容(x))
-    #
-    # for x in range(1,excel.取列数()):
-    #     print(excel.取某列的所有内容(x))
+    表 = Excel()
+    表.创建空白工作簿()
+    for 序号, 名称 in enumerate(("一班班级数据", "二班班级数据")):
+        if 序号 == 0:
+            表.置当前sheet名称(名称)
+        else:
+            表.创建Sheet(名称)
+        for 列, 表头 in enumerate(("学生名称", "学号", "语文成绩"), start=1):
+            表.置内容(1, 列, 表头)
+        for 行 in range(2, 52):
+            表.置内容(行, 1, 文本_取随机姓氏() + 文本_取随机汉字(2))
+            表.置内容(行, 2, 行 - 1)
+            表.置内容(行, 3, 取随机数(60, 100))
+    表.保存(路径)
 
 
-创建空白的工作簿导入数据()
-读取excel数据()
+def 读取excel数据(路径: Path, 输出: Path) -> None:
+    from openpyxl.styles import Alignment
 
+    from pyefun.excel.excel_openpyxl import Excel
+
+    表 = Excel()
+    表.打开Excel(路径)
+    print(表.取所有sheet名称())
+    表.置当前sheet("二班班级数据")
+    print(表.取当前sheet名称(), 表.取行数(), 表.取列数())
+    for 列 in "ABC":
+        表.置列宽(列, 24)
+    表.置行高(1, 30)
+    for 列号 in (1, 2, 3):
+        表.置单元格对齐方式(1, 列号, Alignment(horizontal="center", vertical="center"))
+        表.置单元格字体风格(1, 列号, 字体大小=14, 加粗=True, 颜色="FF0000")
+        表.置单元格边框(1, 列号)
+    表.合并单元格("E1:G1")
+    表.置内容(1, 5, "示例插图")
+    表.置图片("E2", 100, 100, str(Path(__file__).resolve().parents[1] / "wxefun" / "1.jpg"))
+    表.保存(输出)
+
+
+if __name__ == "__main__":
+    with TemporaryDirectory() as 临时目录:
+        原表 = Path(临时目录) / "成绩.xlsx"
+        创建空白的工作簿导入数据(原表)
+        读取excel数据(原表, 原表.with_name("带样式.xlsx"))

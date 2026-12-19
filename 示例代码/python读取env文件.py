@@ -1,33 +1,21 @@
-from pyefun import *
-from pyefun.环境变量 import *
+"""演示 .env 文本插值与覆盖，仅使用内存中的示例数据。"""
 
-data = """
-DOMAIN=example.org
-ADMIN_EMAIL=admin@${DOMAIN}
-ROOT_URL=${DOMAIN}/app
+import os
+from unittest.mock import patch
 
-pass=******
-a=pyefun
-b=goefun
-c=${a}-${b}
-"""
+from pyefun import 取环境变量, 环境变量_从文本中加载至系统, 环境变量_从文本中解析
 
-data2 = """
-pass=1234567890
-"""
 
-config = 环境变量_从文本中解析(data)
-print(config)
-环境变量_从文本中加载至系统(data)
-print(读环境变量("a"))
-print(读环境变量("c"))
-print(读环境变量("pass"))
-环境变量_从文本中加载至系统(data2)
-print(读环境变量("pass"))
+def main() -> None:
+    示例 = "PYEFUN_NAME=pyefun\nPYEFUN_MESSAGE=hello ${PYEFUN_NAME}"
+    更新 = "PYEFUN_NAME=goefun"
+    合并 = {**环境变量_从文本中解析(示例), **环境变量_从文本中解析(更新)}
+    with patch.dict(os.environ):
+        环境变量_从文本中加载至系统(示例)
+        print("插值符合预期", 取环境变量("PYEFUN_MESSAGE") == "hello pyefun")
+        环境变量_从文本中加载至系统(更新)
+        print("覆盖符合预期", 取环境变量("PYEFUN_NAME") == 合并["PYEFUN_NAME"])
 
-config = {
-    **环境变量_从文本中解析(data),  # 加载文件
-    **环境变量_从文本中解析(data2),  # 加密秘钥
-    # **环境变量_获取系统所有变量(),  # 加载系统环境变量
-}
-print(config)
+
+if __name__ == "__main__":
+    main()

@@ -103,6 +103,28 @@ __all__ = [
 键盘_回车 = "\ue007"
 键盘_SHIFT = "\ue008"
 
+_定位方式 = (
+    By.CSS_SELECTOR,
+    By.ID,
+    By.NAME,
+    By.LINK_TEXT,
+    By.XPATH,
+    By.CLASS_NAME,
+    By.TAG_NAME,
+    By.PARTIAL_LINK_TEXT,
+)
+
+
+def _取元素列表(驱动: WebDriver, 方式: str, 值: str) -> list[浏览器元素操作]:
+    """按驱动返回的顺序包装全部匹配项。按 ID 取首项的接口单独处理。"""
+    return [浏览器元素操作(驱动, 元素) for 元素 in 驱动.find_elements(方式, 值)]
+
+
+def _滚动到边缘(驱动: WebDriver, 属性: Literal["scrollLeft", "scrollTop"], 位置: int) -> bool:
+    """只调整指定方向的滚动位置，保留另一方向的偏移。"""
+    驱动.execute_script(f"var q=document.documentElement.{属性}={位置}")
+    return True
+
 
 def 下载文件(url: str, save_file_path: str | Path | None = None) -> str | Path | None:
     """下载到指定路径，网络失败时返回 None。省略路径则使用 URL 的文件名。"""
@@ -180,45 +202,38 @@ class 浏览器类:
     ) -> bool:
         """按指定选项创建 Chrome 会话，代理可写为主机名和端口。"""
         chrome_options = webdriver.ChromeOptions()
-        if 无痕模式:
-            chrome_options.add_argument("--incognito")
-        if 无头模式:
-            chrome_options.add_argument("--headless")
+
+        def 添加开关(启用: bool, 参数: str) -> None:
+            if 启用:
+                chrome_options.add_argument(参数)
+
+        添加开关(无痕模式, "--incognito")
+        添加开关(无头模式, "--headless")
         if 隐藏自动化提示:
             chrome_options.add_experimental_option("excludeSwitches", ["enable-automation"])
-        if 隐藏滚动条:
-            chrome_options.add_argument("--hide-scrollbars")
-        if 禁止加载图片:
-            chrome_options.add_argument("blink-settings=imagesEnabled=false")
-        if 禁用插件:
-            chrome_options.add_argument("--disable-plugins")
-        if 禁止Javascript:
-            chrome_options.add_argument("--disable-javascript")
+        添加开关(隐藏滚动条, "--hide-scrollbars")
+        添加开关(禁止加载图片, "blink-settings=imagesEnabled=false")
+        添加开关(禁用插件, "--disable-plugins")
+        添加开关(禁止Javascript, "--disable-javascript")
         if 禁止密码保存提示:
-            prefs = {}
-            prefs["credentials_enable_service"] = False
-            prefs["profile.password_manager_enabled"] = False
-            chrome_options.add_experimental_option("prefs", prefs)
-        if 禁止策略化:
-            chrome_options.add_argument("--disable-infobars")
-        if 禁用弹窗:
-            chrome_options.add_argument("--disable-popup-blocking")
-        if 禁用JAVA:
-            chrome_options.add_argument("–disable-java")
-        if not 沙盒运行:
-            chrome_options.add_argument("--no-sandbox")
+            chrome_options.add_experimental_option(
+                "prefs",
+                {"credentials_enable_service": False, "profile.password_manager_enabled": False},
+            )
+        添加开关(禁止策略化, "--disable-infobars")
+        添加开关(禁用弹窗, "--disable-popup-blocking")
+        添加开关(禁用JAVA, "–disable-java")
+        添加开关(not 沙盒运行, "--no-sandbox")
         if user_agent:
             chrome_options.add_argument("User-Agent=" + user_agent)
         if 编码:
             chrome_options.add_argument(编码)
-        if 禁止使用GPU:
-            chrome_options.add_argument("--disable-gpu")
+        添加开关(禁止使用GPU, "--disable-gpu")
         if 代理:
             chrome_options.add_argument("--proxy-server=http://" + 代理)
         if 谷歌浏览器路径:
             chrome_options.binary_location = 谷歌浏览器路径
-        if 初始运行:
-            chrome_options.add_argument("–first run")
+        添加开关(初始运行, "–first run")
         if 谷歌浏览器数据目录:
             chrome_options.add_argument("--user-data-dir=" + 谷歌浏览器数据目录)
         self.获取本地chrome(驱动路径, chrome_options)
@@ -250,27 +265,15 @@ class 浏览器类:
 
     def 等待元素加载(self, By元素类型: int = 0, 元素名称: str = "", 等待秒数: float = 60) -> bool:
         """成功返回真,失败返回假 ,By元素类型参数0是css_selector 谷歌直接复制 1 是id属性 2是name属性, 3 是链接名称 4是xpath属性 5是class_name属性 6是tag_name属性 7,模糊 链接名称"""
-        if By元素类型 == 0:
-            a = By.CSS_SELECTOR
-        elif By元素类型 == 1:
-            a = By.ID
-        elif By元素类型 == 2:
-            a = By.NAME
-        elif By元素类型 == 3:
-            a = By.LINK_TEXT
-        elif By元素类型 == 4:
-            a = By.XPATH
-        elif By元素类型 == 5:
-            a = By.CLASS_NAME
-        elif By元素类型 == 6:
-            a = By.TAG_NAME
-        elif By元素类型 == 7:
-            a = By.PARTIAL_LINK_TEXT
+        # 按值匹配编号，避免负数被解释为从末尾倒数的下标。
+        for 编号, 方式 in enumerate(_定位方式):
+            if By元素类型 == 编号:
+                break
         else:
             raise ValueError("元素类型应在 0 到 7 之间")
         try:
             WebDriverWait(self.浏览器, 等待秒数).until(
-                EC.presence_of_element_located((a, 元素名称))
+                EC.presence_of_element_located((方式, 元素名称))
             )
             return True
         except TimeoutException:
@@ -396,42 +399,31 @@ class 浏览器类:
 
     def 取元素从name(self, name: str) -> list[浏览器元素操作]:
         """通过元素name定位,匹配多个则返回对象列表"""
-        return [浏览器元素操作(self.浏览器, x) for x in self.浏览器.find_elements(By.NAME, name)]
+        return _取元素列表(self.浏览器, By.NAME, name)
 
     def 取元素从xpath(self, xpath: str) -> list[浏览器元素操作]:
         """通过xpath表达式定位,匹配多个则返回对象列表"""
-        return [浏览器元素操作(self.浏览器, x) for x in self.浏览器.find_elements(By.XPATH, xpath)]
+        return _取元素列表(self.浏览器, By.XPATH, xpath)
 
     def 取元素从link_text(self, text: str) -> list[浏览器元素操作]:
         """通过完整超链接定位,匹配多个则返回对象列表"""
-        return [
-            浏览器元素操作(self.浏览器, x) for x in self.浏览器.find_elements(By.LINK_TEXT, text)
-        ]
+        return _取元素列表(self.浏览器, By.LINK_TEXT, text)
 
     def 取元素从partial_link_text(self, text: str) -> list[浏览器元素操作]:
         """通过部分链接定位,匹配多个则返回对象列表"""
-        return [
-            浏览器元素操作(self.浏览器, x)
-            for x in self.浏览器.find_elements(By.PARTIAL_LINK_TEXT, text)
-        ]
+        return _取元素列表(self.浏览器, By.PARTIAL_LINK_TEXT, text)
 
     def 取元素从tag_name(self, tagname: str) -> list[浏览器元素操作]:
         """通过标签定位,匹配多个则返回对象列表"""
-        return [
-            浏览器元素操作(self.浏览器, x) for x in self.浏览器.find_elements(By.TAG_NAME, tagname)
-        ]
+        return _取元素列表(self.浏览器, By.TAG_NAME, tagname)
 
     def 取元素从class_name(self, name: str) -> list[浏览器元素操作]:
         """通过类名进行定位,匹配多个则返回对象列表"""
-        return [
-            浏览器元素操作(self.浏览器, x) for x in self.浏览器.find_elements(By.CLASS_NAME, name)
-        ]
+        return _取元素列表(self.浏览器, By.CLASS_NAME, name)
 
     def 取元素从css_selector(self, css: str) -> list[浏览器元素操作]:
         """通过css选择器进行定位,匹配多个则返回对象列表"""
-        return [
-            浏览器元素操作(self.浏览器, x) for x in self.浏览器.find_elements(By.CSS_SELECTOR, css)
-        ]
+        return _取元素列表(self.浏览器, By.CSS_SELECTOR, css)
 
     def 最大化(self) -> bool:
         """浏览器窗口最大化"""
@@ -502,27 +494,19 @@ class 浏览器类:
 
     def 滚动条靠左(self) -> bool:
         """通过javascript设置浏览器窗口的滚动条位置"""
-        js = "var q=document.documentElement.scrollLeft=0"
-        self.浏览器.execute_script(js)
-        return True
+        return _滚动到边缘(self.浏览器, "scrollLeft", 0)
 
     def 滚动条靠右(self) -> bool:
         """通过javascript设置浏览器窗口的滚动条位置"""
-        js = "var q=document.documentElement.scrollLeft=10000"
-        self.浏览器.execute_script(js)
-        return True
+        return _滚动到边缘(self.浏览器, "scrollLeft", 10000)
 
     def 滚动条靠顶(self) -> bool:
         """通过javascript设置浏览器窗口的滚动条位置"""
-        js = "var q=document.documentElement.scrollTop=0"
-        self.浏览器.execute_script(js)
-        return True
+        return _滚动到边缘(self.浏览器, "scrollTop", 0)
 
     def 滚动条靠底(self) -> bool:
         """通过javascript设置浏览器窗口的滚动条位置"""
-        js = "var q=document.documentElement.scrollTop=10000"
-        self.浏览器.execute_script(js)
-        return True
+        return _滚动到边缘(self.浏览器, "scrollTop", 10000)
 
     def 窗口截图保存(self, 保存地址: str) -> bool:
         """将当前窗口的屏幕快照保存到PNG图像文件中"""

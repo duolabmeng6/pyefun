@@ -22,10 +22,12 @@ from pyefun.核心支持库 import 公用函数, 磁盘操作, 系统处理
 @given(st.one_of(文本, st.binary(max_size=512), 结构), st.lists(片段, max_size=3))
 @example(b"", [])
 @example("", ["子目录"])
+@example("中文\n", [])
 @example({"文件": [None, "甲\n乙"]}, ["中文"])
 @example([], [])
-def test_保存缺失文件并按序列化后字节判断是否重写(内容, 目录):
-    """1a72ea1、e375fb3 和 9fa6ab1：空文件也要创建，等值 JSON、文本和字节不能重写。"""
+@example(["中文", 3], [])
+def test_创建和覆盖保留全部内容且等值保存不重写(内容, 目录):
+    """647271e、1a72ea1、e375fb3 先转为字节再覆盖，9fa6ab1 处理空文件与重复保存。"""
     with TemporaryDirectory() as 临时:
         路径 = Path(临时, *目录, "记录")
         assert 磁盘操作.文件_保存(路径, 内容)
@@ -35,6 +37,11 @@ def test_保存缺失文件并按序列化后字节判断是否重写(内容, �
             预期 = json.dumps(内容).encode()
         else:
             预期 = 内容.encode() if isinstance(内容, str) else 内容
+        assert 路径.read_bytes() == 预期
+
+        # 旧版直接把非字节数据交给二进制文件，报错时原有内容已被截断。
+        路径.write_bytes(预期 + b"old")
+        assert 磁盘操作.写到文件(路径, 内容) is True
         assert 路径.read_bytes() == 预期
         os.utime(路径, (1600000000, 1600000000))
         原时间 = 路径.stat().st_mtime_ns

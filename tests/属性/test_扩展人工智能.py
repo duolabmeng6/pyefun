@@ -140,3 +140,39 @@ def test_对话历史只保存最近成功的完整问答(上限, 步骤):
                 for 问答 in 历史
                 for 角色, 文本 in zip(("user", "assistant"), 问答, strict=True)
             ]
+
+
+@given(st.lists(st.tuples(st.integers(0, 3), st.integers(0, 6)), min_size=1, max_size=24))
+@example([(0, 0), (0, 1), (1, 0), (0, 1)])
+@example([(0, i) for i in range(129)] + [(0, 0)])
+@settings(max_examples=40, deadline=None)
+def test_同企业会话按发送者独立保存并按创建顺序淘汰(步骤):
+    """a396e8f 将会话键从企业换为发送者。只调用本地的自定义提示分支。"""
+    from collections import OrderedDict
+
+    from pyefun.人工智能 import aiserver as 服务
+
+    会话 = OrderedDict()
+    预期 = {}
+    with (
+        服务.app.app_context(),
+        patch.dict(服务.os.environ, openai_api_key="local-test"),
+        patch.object(服务, "全局机器人", 会话),
+        patch.object(服务, "_读取消息") as 读取,
+    ):
+        for i, (企业, 人) in enumerate(步骤):
+            发送者 = f"用户{人}"
+            提示 = f"第{i}次设定"
+            读取.return_value = (
+                {"senderCorpId": f"企业{企业}", "senderId": 发送者},
+                f"自定义,{提示}",
+            )
+            原对象 = 会话.get(发送者)
+            assert 服务.aichat().status_code == 200
+            if 原对象 is not None:
+                assert 会话[发送者] is 原对象
+            预期[发送者] = 提示
+            if len(预期) > 128:
+                del 预期[next(iter(预期))]
+            assert list(会话) == list(预期)
+            assert {键: 对象.聊天内容 for 键, 对象 in 会话.items()} == 预期

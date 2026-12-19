@@ -34,6 +34,43 @@ def _文件树(根):
     }
 
 
+def _清除单文件归档的UTF8标志(包):
+    """仅处理本测试创建的单成员、无注释 ZIP，保留实际的 UTF-8 名称字节。"""
+    数据 = bytearray(包.read_bytes())
+    assert 数据[-22:-18] == b"PK\x05\x06"
+    目录 = int.from_bytes(数据[-6:-2], "little")
+    assert 数据[:4] == b"PK\x03\x04" and 数据[目录 : 目录 + 4] == b"PK\x01\x02"
+    # 通用标志第 11 位在本地文件头和中央目录中各有一份。
+    for 高字节 in (7, 目录 + 9):
+        assert 数据[高字节] & 0x08
+        数据[高字节] &= ~0x08
+    包.write_bytes(数据)
+
+
+@given(片段, 目录名, st.booleans(), st.sampled_from(["├⌐", "├▒", "├ƒ"]))
+@example(b"first", "子目录", True, "├⌐")
+@example(b"second", "子目录", False, "├⌐")
+@settings(max_examples=25)
+def test_仅对漏标的UTF8名称进行恢复并按原名前缀选择(内容, 目录, 漏标, 特殊名称):
+    """dd2c4ad 恢复旧归档名称，99b86f6 先恢复再过滤，并避免二次解码。"""
+    with TemporaryDirectory() as 临时:
+        根 = Path(临时)
+        包 = 根 / "示例.zip"
+        # 已标记时，合法的“├⌐”若被强行按 CP437 重解码会变成“é”。
+        名称 = f"{目录}/中文.txt" if 漏标 else f"files/{特殊名称}.txt"
+        with ZipFile(包, "w") as 归档:
+            归档.writestr(名称, 内容)
+        if 漏标:
+            _清除单文件归档的UTF8标志(包)
+        with ZipFile(包) as 归档:
+            assert 归档.namelist() == [名称.encode().decode("cp437") if 漏标 else 名称]
+
+        for 编号, 前缀 in enumerate([[], [名称.split("/")[0] + "/"], ["未选中/"]]):
+            目标 = 根 / str(编号)
+            assert zip解压2(包, 目标, 前缀)
+            assert _文件树(目标) == ({} if 编号 == 2 else {名称: 内容})
+
+
 @given(片段, st.sampled_from(["w", "a", "x"]))
 @example("原始内容".encode(), "w")
 @settings(max_examples=25)

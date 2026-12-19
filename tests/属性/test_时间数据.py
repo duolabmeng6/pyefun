@@ -14,6 +14,17 @@ from hypothesis import strategies as st
 import pyefun as ef
 
 
+@given(st.integers(0, 4_102_444_800), st.integers(0, 999))
+@example(1_700_000_000, 750)
+@example(0, 999)
+def test_现行时间戳可直接作为日期时间的整数秒输入(秒, 毫秒):
+    """d2d8978 将无参返回值改为秒，避免把毫秒数传给整数秒构造器。"""
+    with patch.object(time, "time", return_value=秒 + 毫秒 / 1000):
+        时间戳 = ef.取现行时间戳()
+    assert type(时间戳) is int
+    assert 时间戳 == 秒 == ef.日期时间(时间戳).取时间戳()
+
+
 @given(st.integers(-62_135_596_800, 253_402_271_999))
 @example(-62_135_596_800)
 @example(253_402_271_999)

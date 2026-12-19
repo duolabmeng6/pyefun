@@ -66,6 +66,27 @@ def cases(root: Path):
     yield "文件_枚举", "4000 项命中 400", (root, ".jpg")
     yield "目录_枚举", "4000 项", (root,)
     yield "延时", "5 毫秒", (0.005,)
+    network = "".join(
+        f"2026-12-19 12:00:00 INFO order={i:010d} endpoint="
+        + ("192.0.2.10:8080" if i % 1000 == 500 else "local")
+        + "\n"
+        for i in range(25000)
+    )
+    for name in ("文本_取IP地址", "文本_取IP跟端口"):
+        yield name, "25000 行含 25 地址", (network,)
+        yield name, "连续 1000 地址", ("192.0.2.10:8080 " * 1000,)
+        yield name, "含小数无匹配", ("duration=0.27 " * 1000,)
+    yield "正则匹配IP地址", "合法地址", ("192.0.2.10",)
+    yield "正则匹配IP地址", "前导零", ("192.0.02.10",)
+    yield "文本_取手机号码", "短文本", ("tel 13900000000",)
+    yield "文本_取手机号码", "数字密集日志", (network,)
+    yield "文本_取网址", "带时间戳无网址", (network,)
+    yield (
+        "文本_取网址",
+        "25000 行含 25 网址",
+        (network.replace("192.0.2.10:8080", "https://example.org"),),
+    )
+    yield "文本_取网址", "连续 1000 网址", ("https://example.org " * 1000,)
 
 
 def measure(fn, args):

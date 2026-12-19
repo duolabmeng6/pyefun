@@ -124,3 +124,40 @@ def test_仅在兼容库本身缺失时允许回退():
                 with pytest.raises(ModuleNotFoundError) as 错误:
                     日期._兼容库.__wrapped__()
                 assert 错误.value is 缺失
+
+
+@given(st.datetimes(), st.integers(-1439, 1439), st.sampled_from([" ", "T"]))
+@example(datetime(1969, 12, 31, 23, 59, 59, 999999), 0, "T")
+@example(datetime(1, 1, 1), 330, "T")
+@example(datetime(9999, 12, 31, 23, 59, 59), -420, " ")
+def test_标准时间文本按分钟偏移精确取整(时间, 分钟, 分隔):
+    from datetime import UTC, timedelta, timezone
+
+    时刻 = 时间.replace(tzinfo=timezone(timedelta(minutes=分钟)))
+    文本 = 时刻.isoformat(分隔)
+    期望 = (时刻 - datetime(1970, 1, 1, tzinfo=UTC)) // timedelta(seconds=1)
+    assert (
+        日期.日期到时间戳(文本)
+        == _时刻.创建(文本).int_timestamp
+        == 日期.日期时间(文本).取时间戳()
+        == 期望
+    )
+    if 分钟 == 0:
+        assert 日期.日期到时间戳(文本[:-6] + "Z") == 期望
+
+
+@given(st.dates(), st.integers(-3600, 3600))
+@example(datetime(2023, 1, 31).date(), 1)
+@example(datetime(2024, 2, 29).date(), -12)
+def test_整月移动只在月末截短时丢失日期(日期值, 偏移):
+    from calendar import monthrange
+    from datetime import UTC
+
+    目标年, 零基月 = divmod(12 * 日期值.year + 日期值.month - 1 + 偏移, 12)
+    if not 1 <= 目标年 <= 9999:
+        return
+    原值 = _时刻(日期值.year, 日期值.month, 日期值.day, tzinfo=UTC)
+    目标月长 = monthrange(目标年, 零基月 + 1)[1]
+    结果 = 原值.add(months=偏移)
+    assert (结果.year, 结果.month, 结果.day) == (目标年, 零基月 + 1, min(原值.day, 目标月长))
+    assert (结果.subtract(months=偏移) == 原值) == (原值.day <= 目标月长)

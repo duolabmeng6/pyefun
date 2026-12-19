@@ -14,6 +14,7 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Self
 
 from ._日历 import _区间, _时刻, _设置语言
+from ._日历 import _纪元 as _UTC纪元
 
 __all__ = [
     "date",
@@ -232,7 +233,9 @@ def 取现行时间戳() -> int:
 _纪元 = _datetime(1970, 1, 1)
 # Python 3.14 的 fromisoformat 接受 24:00:00，旧接口把它交给 Pendulum 处理。
 _标准日期 = re.compile(
-    r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[ T](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9])?"
+    r"\d{4}-\d\d-\d\d(?:[ T](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d"
+    r"(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?",
+    re.ASCII,
 )
 
 
@@ -241,9 +244,10 @@ def 日期到时间戳(str: str | int = "now") -> int:
     # 仅处理 UTC 和上海本地时间都能表示的整数秒，保留越界和子类行为。
     if type(str) is int and -62_135_596_800 <= str <= 253_402_271_999:
         return str
-    if type(str) is _str and len(str) in (10, 19) and _标准日期.fullmatch(str):
+    if type(str) is _str and 10 <= len(str) <= 32 and _标准日期.fullmatch(str):
         try:
-            差值 = _datetime.fromisoformat(str) - _纪元
+            时刻 = _datetime.fromisoformat(str)
+            差值 = 时刻 - (_UTC纪元 if 时刻.tzinfo else _纪元)
         except ValueError:
             pass  # 让原解析器决定是否接受及抛出哪种异常。
         else:

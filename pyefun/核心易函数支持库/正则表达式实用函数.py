@@ -4,6 +4,9 @@ import re
 from ipaddress import IPv4Address
 
 _基本区汉字 = re.compile(r"[\u4e00-\u9fff]+")
+# 按十进制位数覆盖 0 至 255，只有单独的 0 可以零开头。
+_IPv4段 = r"(?:[0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])"
+_IPv4格式 = re.compile(rf"{_IPv4段}(?:\.{_IPv4段}){{3}}")
 
 
 def _整串匹配(表达式: str, 内容: str) -> str | None:
@@ -55,6 +58,9 @@ def 正则匹配邮政编码(邮政编码: str) -> str | None:
 
 def 正则匹配IP地址(IP地址: str) -> str | None:
     """检查点分十进制 IPv4 地址，各段取值为 0 至 255。"""
+    if type(IP地址) is str:
+        return IP地址 if _IPv4格式.fullmatch(IP地址) else None
+    # 沿用标准库对字符串子类、四字节地址和整数的处理。
     try:
         IPv4Address(IP地址)
     except ValueError:

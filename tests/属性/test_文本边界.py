@@ -150,3 +150,24 @@ def test_拼音连接符位于每个读音之间(原文, 符号, 多音):
     读音 = 库.pinyin(原文, style=库.Style.NORMAL, heteronym=多音, strict=False)
     预期 = 符号.join(音 for 组 in 读音 for 音 in 组)
     assert 文本.文本_汉字转拼音(原文, 符号, 遍历多音=多音) == 预期
+
+
+@given(st.one_of(st.text("0123456789.٠４ +\n%/x_", max_size=24), st.ip_addresses(v=4).map(str)))
+@example("001.2.3.4")
+@example("1.2.3.4\n")
+@example("1.2.3.４")
+@example("1234.0.0.1")
+def test_IP匹配保留传入对象和标准库边界(原文):
+    from ipaddress import IPv4Address
+
+    class 替代文本(str):
+        def __str__(self):
+            return "127.0.0.1"
+
+    for 输入 in (原文, 替代文本(原文), 原文.encode(), 0, -1):
+        try:
+            IPv4Address(输入)
+        except ValueError:
+            assert 文本.正则匹配IP地址(输入) is None
+        else:
+            assert 文本.正则匹配IP地址(输入) is 输入

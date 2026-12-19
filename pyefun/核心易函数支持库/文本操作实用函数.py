@@ -96,7 +96,11 @@ _邮箱域名 = (
 )
 _英文字母 = {0: re.compile(r"[a-zA-Z]+"), 1: re.compile(r"[A-Z]+"), 2: re.compile(r"[a-z]+")}
 _邮箱格式 = re.compile(r"[a-zA-Z0-9_.+-]{1,64}@[a-zA-Z0-9.-]+\.[a-zA-Z]{1,63}")
-_地址格式 = r"(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])"
+_网址格式 = re.compile(r"(?<![a-zA-Z0-9+.-])[a-zA-Z][a-zA-Z0-9+.-]*://\S+")
+_地址格式 = re.compile(r"(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])")
+_端点格式 = re.compile(rf"{_地址格式.pattern}:[0-9]{{1,5}}(?!\d)")
+# 先定位号段，便于正则引擎跳到 1。回看中的两位为已匹配的号段，仍排除前一个 Unicode 数字。
+_手机格式 = re.compile(r"1[3-9](?<!\d..)[0-9]{9}(?!\d)")
 
 
 def strCut(内容: str, 表达式: str) -> str:
@@ -247,12 +251,14 @@ def 判断文本s(文本: str, 关键字: str | Iterable[str]) -> str:
 
 def 文本_取手机号码(欲处理文本: str) -> list[str] | None:
     """提取完整的 11 位大陆手机号，无匹配时返回 None。"""
-    return re.findall(r"(?<!\d)1[3-9][0-9]{9}(?!\d)", 欲处理文本) or None
+    return _手机格式.findall(欲处理文本) or None
 
 
 def 文本_取IP地址(欲处理文本: str) -> list[str] | None:
     """提取合法的点分十进制 IPv4 地址，无匹配时返回 None。"""
-    return [地址 for 地址 in re.findall(_地址格式, 欲处理文本) if 正则匹配IP地址(地址)] or None
+    return [
+        地址 for 地址 in _按标记查找(欲处理文本, _地址格式, ".", 3) if 正则匹配IP地址(地址)
+    ] or None
 
 
 def 文本_取电话号码(欲处理文本: str) -> list[str] | None:
@@ -286,41 +292,47 @@ def 文本_取网址(欲处理文本: str) -> list[str] | None:
     """提取带协议的网址，遇到空白结束，无匹配时返回 None。"""
     if type(欲处理文本) is str and ":" not in 欲处理文本:
         return None
-    return re.findall(r"(?<![a-zA-Z0-9+.-])[a-zA-Z][a-zA-Z0-9+.-]*://\S+", 欲处理文本) or None
+    return _按标记查找(欲处理文本, _网址格式, "/", None) or None
 
 
 def 文本_取IP跟端口(欲处理文本: str) -> list[str] | None:
     """提取 IPv4 地址和 0 至 65535 的端口，无匹配时返回 None。"""
-    候选 = re.findall(rf"({_地址格式}):([0-9]{{1,5}})(?!\d)", 欲处理文本)
-    return [
-        f"{地址}:{端口}" for 地址, 端口 in 候选 if 正则匹配IP地址(地址) and int(端口) <= 65535
-    ] or None
+    结果 = []
+    for 项 in _按标记查找(欲处理文本, _端点格式, ".", 3):
+        地址, _, 端口 = 项.partition(":")
+        if 正则匹配IP地址(地址) and int(端口) <= 65535:
+            结果.append(项)
+    return 结果 or None
 
 
 def 文本_取邮箱号码(欲处理文本: str) -> list[str] | None:
     """提取常见的 ASCII 邮箱地址，无匹配时返回 None。"""
-    位置 = str.find(欲处理文本, "@")
-    if 位置 < 0:
-        return None
-    # 短文本或首批地址密集时，一次 findall 能省去逐项匹配的开销。
-    if (
-        type(欲处理文本) is not str
-        or len(欲处理文本) <= 256
-        or 欲处理文本.find("@", 位置 + 1, 位置 + 256) >= 0
-    ):
-        return _邮箱格式.findall(欲处理文本) or None
+    return _按标记查找(欲处理文本, _邮箱格式, "@", 64) or None
 
+
+def _按标记查找(文本: str, 格式: re.Pattern[str], 标记: str, 前缀上限: int | None) -> list[str]:
+    """IPv4 首段最多三位，邮箱用户名最多 64 位，网址协议名不限长度但不含空格。"""
+    位置 = str.find(文本, 标记)
+    if 位置 < 0:
+        return []
+    # 短文和密集记录直接批量查找。跳过首地址自身可能包含的其他点。
+    if type(文本) is not str or len(文本) <= 256 or 文本.find(标记, 位置 + 12, 位置 + 256) >= 0:
+        return 格式.findall(文本)
     结果 = []
     起点 = 0
     while 位置 >= 0:
-        # 用户名至多 64 个字符，跳过更早的起点，同时保留域名的完整搜索范围。
-        匹配 = _邮箱格式.search(欲处理文本, max(起点, 位置 - 64))
+        if 前缀上限 is None:
+            # 协议名无法跨过空格。区间内找不到空格时仍从上一匹配的末尾开始。
+            候选 = 文本.rfind(" ", 起点, 位置) + 1
+        else:
+            候选 = 位置 - 前缀上限
+        匹配 = 格式.search(文本, max(起点, 候选))
         if not 匹配:
             break
         结果.append(匹配[0])
         起点 = 匹配.end()
-        位置 = 欲处理文本.find("@", 起点)
-    return 结果 or None
+        位置 = 文本.find(标记, 起点)
+    return 结果
 
 
 def 文本_大小写翻转(欲处理文本: str) -> str:

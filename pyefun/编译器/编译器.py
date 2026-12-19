@@ -14,6 +14,7 @@ import sys
 import sysconfig
 from collections.abc import Callable, Sequence
 from importlib.machinery import PathFinder
+from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 from threading import Lock
 from typing import Literal
@@ -253,11 +254,26 @@ def 解压7z(压缩包: _路径, 文件路径: _路径) -> None:
         raise OSError("7z 解压失败")
 
 
+def _发行元数据参数(选项: str) -> list[str]:
+    """打包后没有源码目录的 pyproject.toml，须随产物附上已安装的发行版本信息。"""
+    try:
+        distribution("pyefun")
+    except PackageNotFoundError:
+        # 直接从源码调用时仍允许打包不依赖 PyEfun 的脚本。
+        return []
+    return [f"{选项}=pyefun"]
+
+
 def 编译_pyinstaller(文件路径: _路径) -> _结果:
-    """在脚本目录调用 PyInstaller 单文件打包。成功返回输出，失败或超时返回 False。"""
+    """在脚本目录用 PyInstaller 单文件打包。成功返回输出，失败或超时返回 False。
+
+    打包引用 PyEfun 的脚本时，请先在编译环境安装本包，供产物读取发行版本。
+    """
     脚本 = Path(文件路径).resolve()
+    参数 = [取python执行路径(), "-m", "PyInstaller", "-F"]
+    参数.extend(_发行元数据参数("--copy-metadata"))
     return _执行(
-        [取python执行路径(), "-m", "PyInstaller", "-F", str(脚本)],
+        [*参数, str(脚本)],
         输出=True,
         cwd=脚本.parent,
         检查退出码=True,
@@ -324,13 +340,17 @@ def cmd回显模式(cmd: _命令) -> _结果:
 
 
 def 编译_nuitka(文件路径: _路径, 编译目录: _路径, 编译器目录: _路径) -> None | Literal[False]:
-    """用 Nuitka 独立目录模式编译脚本。成功沿用 None，失败或超时返回 False。"""
+    """用 Nuitka 独立目录模式编译脚本。成功沿用 None，失败或超时返回 False。
+
+    编译最多等待 20 分钟。引用 PyEfun 的脚本需先在编译环境安装本包。
+    """
     脚本 = Path(文件路径).resolve()
     参数 = [取python执行路径(), "-m", "nuitka", "--standalone", "--show-memory", "--show-progress"]
+    参数.extend(_发行元数据参数("--include-distribution-metadata"))
     if sys.platform == "win32":
         参数.append("--mingw64")
     参数.extend([f"--output-dir={Path(编译目录).resolve()}", str(脚本)])
-    if _执行(参数, True, 编译器目录, cwd=脚本.parent, 检查退出码=True) is False:
+    if _执行(参数, True, 编译器目录, timeout=1200, cwd=脚本.parent, 检查退出码=True) is False:
         return False
     return None
 

@@ -191,9 +191,20 @@ def test_打包环境使用外部解释器(tmp_path, monkeypatch):
     assert 编译.定位模块所在路径("../模块") == ""
 
 
-def test_脚本和编译参数不会拼接进命令行(tmp_path, 假进程):
+def test_未安装发行包时也能打包其他脚本(tmp_path, 假进程, monkeypatch):
+    启动, _ = 假进程
+    monkeypatch.setattr(编译, "distribution", Mock(side_effect=编译.PackageNotFoundError))
+    文件 = tmp_path / "无依赖.py"
+    assert 编译.编译_pyinstaller(文件) is not False
+    assert 启动.call_args.args[0] == [sys.executable, "-m", "PyInstaller", "-F", str(文件)]
+    assert 编译.编译_nuitka(文件, tmp_path, "") is None
+    assert "--include-distribution-metadata=pyefun" not in 启动.call_args.args[0]
+
+
+def test_脚本和编译参数不会拼接进命令行(tmp_path, 假进程, monkeypatch):
     启动, 进程 = 假进程
     文件 = tmp_path / "带空格 & 符号.py"
+    monkeypatch.setattr(编译, "distribution", Mock())
     编译.运行设计好的文件(文件)
     assert 启动.call_args.args[0] == [sys.executable, str(文件.resolve())]
     assert 启动.call_args.kwargs["cwd"] == 文件.parent.resolve()
@@ -203,10 +214,13 @@ def test_脚本和编译参数不会拼接进命令行(tmp_path, 假进程):
         "-m",
         "PyInstaller",
         "-F",
+        "--copy-metadata=pyefun",
         str(文件.resolve()),
     ]
     assert not (tmp_path / "编译.bat").exists()
     assert 编译.编译_nuitka(文件, tmp_path, "") is None
+    assert "--include-distribution-metadata=pyefun" in 启动.call_args.args[0]
+    进程.communicate.assert_called_with(timeout=1200)
     assert 启动.call_args.args[0][-1] == str(文件.resolve())
     assert 启动.call_args.kwargs["shell"] is False
     编译.解压7z("本地归档.7z", tmp_path)

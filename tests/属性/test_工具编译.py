@@ -41,6 +41,7 @@ def test_编译参数保留路径边界和失败状态(脚本名, 输出名, 失
         输出 = 根 / f"输出{输出名}目录"
         with (
             patch.object(编译, "取python执行路径", return_value="模拟 Python"),
+            patch.object(编译, "distribution"),
             patch.object(编译, "_执行", return_value=False if 失败 else "成功") as 执行,
         ):
             pyinstaller结果 = 编译.编译_pyinstaller(脚本)
@@ -48,7 +49,15 @@ def test_编译参数保留路径边界和失败状态(脚本名, 输出名, 失
         assert pyinstaller结果 == (False if 失败 else "成功")
         assert nuitka结果 is (False if 失败 else None)
         第一次, 第二次 = 执行.call_args_list
-        assert 第一次.args[0] == ["模拟 Python", "-m", "PyInstaller", "-F", str(脚本)]
+        assert 第一次.args[0] == [
+            "模拟 Python",
+            "-m",
+            "PyInstaller",
+            "-F",
+            "--copy-metadata=pyefun",
+            str(脚本),
+        ]
+        assert "--include-distribution-metadata=pyefun" in 第二次.args[0]
         assert 第二次.args[0][-2:] == [f"--output-dir={输出}", str(脚本)]
         for 调用 in 执行.call_args_list:
             assert 调用.kwargs["cwd"] == 根 and 调用.kwargs["检查退出码"]

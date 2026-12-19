@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{name = "duolabmeng6"}]
-dependencies = ["requests>=2.32", "pendulum>=3,<4"]
+dependencies = ["requests>=2.32", "tzdata; sys_platform=='win32'"]
 
 [project.urls]
 Repository = "https://github.com/duolabmeng6/pyefun"
@@ -19,6 +19,7 @@ Documentation = "https://github.com/duolabmeng6/pyefun/blob/master/docs/文档�
 Issues = "https://github.com/duolabmeng6/pyefun/issues"
 
 [project.optional-dependencies]
+time = ["pendulum>=3,<4"]
 text = ["pypinyin", "chardet"]
 config = ["python-dotenv>=1"]
 excel = ["openpyxl>=3.1", "Pillow>=13", "xlwt", "xlrd", "xlutils"]
@@ -39,7 +40,7 @@ cloud = ["oss2", "aliyun-fc2"]
 translate = ["volcengine; python_full_version>='3.11.5'", "tencentcloud-sdk-python-tmt", "aliyun-python-sdk-core", "aliyun-python-sdk-alimt", "pyttsx3"]
 
 [dependency-groups]
-verify = ["mongoengine", "peewee", "gevent", "apscheduler>=3,<4", "qrcode", "pyzbar", "matplotlib", "numpy", "opencv-python-headless", "tqdm"]
+verify = ["pendulum>=3,<4", "mongoengine", "peewee", "gevent", "apscheduler>=3,<4", "qrcode", "pyzbar", "matplotlib", "numpy", "opencv-python-headless", "tqdm"]
 dev = [
     "build", "pytest>=8", "pytest-cov", "ruff", "pyright", "mkdocs-material",
     "mkdocstrings[python]", "pypinyin", "chardet", "python-dotenv", "Pillow>=13", "openpyxl",

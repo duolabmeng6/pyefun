@@ -95,6 +95,8 @@ def group_modules(sources: dict[str, Module]) -> dict[str, list[Module]]:
     for name, module in sources.items():
         if name == "pyefun" or name in {f"pyefun.{p}" for p in CORE}:
             continue
+        if name.rsplit(".", 1)[-1].startswith("_"):
+            continue  # 私有实现仍扫描计数，不为其生成可供导入的公开入口。
         group = owners.get(name, name.split(".")[1])
         groups[group].append(module)
     return groups

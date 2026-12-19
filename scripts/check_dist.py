@@ -69,9 +69,12 @@ from pyefun import *
 from pyefun.文件 import 写到文件
 assert ef.__version__ == sys.argv[1]
 assert Path(ef.__file__).is_relative_to(sys.prefix)
-assert not any(find_spec(name) for name in ('selenium', 'cv2', 'PIL', 'dotenv', 'ujson'))
+assert not any(find_spec(name) for name in ('selenium', 'cv2', 'PIL', 'dotenv', 'ujson', 'pendulum'))
 assert 取文本中间("甲A乙", 1, 2) == "A乙"
 assert 创建日期时间("2024-02-29").取日期() == "2024-02-29"
+assert 日期时间(0).到文本() == "1970-01-01 08:00:00"
+assert 日期时间("2024-01-31").增减日期时间(months=1).取日期() == "2024-02-29"
+assert [d.day for d in 时间迭代("2024-02-28", "2024-03-01").range("days")] == [28, 29, 1]
 assert 写到文件("验证.json", {"值": 3})
 assert json加载(读入文本("验证.json")) == {"值": 3}
 with eRequests() as client:

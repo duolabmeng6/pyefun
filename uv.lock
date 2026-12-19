@@ -3073,8 +3073,8 @@ name = "pyefun"
 version = "2.0.0rc1"
 source = { editable = "." }
 dependencies = [
-    { name = "pendulum" },
     { name = "requests" },
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
 ]
 
 [package.optional-dependencies]
@@ -3150,6 +3150,9 @@ text = [
     { name = "chardet" },
     { name = "pypinyin" },
 ]
+time = [
+    { name = "pendulum" },
+]
 tools = [
     { name = "apscheduler" },
     { name = "gevent" },
@@ -3209,6 +3212,7 @@ verify = [
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "opencv-python-headless" },
     { name = "peewee" },
+    { name = "pendulum" },
     { name = "pyzbar" },
     { name = "qrcode" },
     { name = "tqdm" },
@@ -3238,7 +3242,7 @@ requires-dist = [
     { name = "openpyxl", marker = "extra == 'excel'", specifier = ">=3.1" },
     { name = "oss2", marker = "extra == 'cloud'" },
     { name = "peewee", marker = "extra == 'orm'" },
-    { name = "pendulum", specifier = ">=3,<4" },
+    { name = "pendulum", marker = "extra == 'time'", specifier = ">=3,<4" },
     { name = "pillow", marker = "extra == 'automation'", specifier = ">=13" },
     { name = "pillow", marker = "extra == 'excel'", specifier = ">=13" },
     { name = "pillow", marker = "extra == 'image'", specifier = ">=13" },
@@ -3260,6 +3264,7 @@ requires-dist = [
     { name = "selenium", marker = "extra == 'automation'", specifier = ">=4.11" },
     { name = "tencentcloud-sdk-python-tmt", marker = "extra == 'translate'" },
     { name = "tqdm", marker = "extra == 'tools'" },
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
     { name = "ubelt", marker = "extra == 'devtools'" },
     { name = "ubelt", marker = "extra == 'tools'", specifier = ">=1.4,<2" },
     { name = "ujson", marker = "extra == 'devtools'" },
@@ -3270,7 +3275,7 @@ requires-dist = [
     { name = "xlwt", marker = "extra == 'excel'" },
     { name = "zmail", marker = "extra == 'mail'" },
 ]
-provides-extras = ["text", "config", "excel", "mysql", "redis", "orm", "mongo", "image", "automation", "ai", "ocr", "onnx", "video", "mail", "tools", "devtools", "cloud", "translate"]
+provides-extras = ["time", "text", "config", "excel", "mysql", "redis", "orm", "mongo", "image", "automation", "ai", "ocr", "onnx", "video", "mail", "tools", "devtools", "cloud", "translate"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -3312,6 +3317,7 @@ verify = [
     { name = "numpy" },
     { name = "opencv-python-headless" },
     { name = "peewee" },
+    { name = "pendulum", specifier = ">=3,<4" },
     { name = "pyzbar" },
     { name = "qrcode" },
     { name = "tqdm" },

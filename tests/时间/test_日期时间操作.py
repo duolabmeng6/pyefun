@@ -2,7 +2,6 @@
 
 import time
 
-import pendulum
 import pytest
 
 from pyefun.核心支持库.日期时间操作 import (
@@ -110,7 +109,10 @@ def test_现行本地格式(monkeypatch):
 
 
 def test_语言包和相对时间():
-    原语言 = pendulum.get_locale()
+    from pyefun.核心支持库.日期时间操作 import _兼容库
+
+    pendulum = _兼容库()
+    原语言 = pendulum.get_locale() if pendulum else "en"
     try:
         时间_设置语言包()
         assert "前" in 取现行时间().增减日期时间(days=-3).取友好时间()

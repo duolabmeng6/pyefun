@@ -15,6 +15,8 @@
 python -m pip install .
 ```
 
+日期计算和中英文格式化默认使用 Python 标准库。需要继续使用 Pendulum 对象或其他语言时，运行 `python -m pip install ".[time]"`。详见[时间兼容说明](docs/使用教程/快速开始.md)。
+
 从一条取件短信中提取门店和取件码，保留前导零。
 
 ```python

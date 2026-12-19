@@ -1,0 +1,96 @@
+"""固定样例不需要 Pendulum，安装时间扩展时另与旧格式逐项比较。"""
+
+from datetime import UTC, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from pyefun.核心支持库._时间格式 import _格式化
+
+
+def test_闰日与微秒不舍入():
+    时间 = datetime(2024, 2, 29, 13, 2, 3, 45009)
+    assert _格式化(时间, "YYYY-MM-DD HH:mm:ss", "zh") == "2024-02-29 13:02:03"
+    assert _格式化(时间, "YYYY-MM-DD", "en") == "2024-02-29"
+    assert _格式化(时间, "HH:mm:ss", "zh") == "13:02:03"
+    assert _格式化(时间, "Y年M月D日 第Q季 DDD DDDD", "zh") == "2024年2月29日 第1季 60 060"
+    assert _格式化(时间, "YY/M/D h:mm:ss A", "en") == "24/2/29 1:02:03 PM"
+    assert _格式化(时间, "S SS SSS SSSS SSSSS SSSSSS", "zh") == "0 04 045 0450 04500 045009"
+
+
+def test_中英文星期与序数():
+    周日 = datetime(2021, 1, 3)
+    模板 = "Q Qo MMM MMMM Do DDDo d do dd ddd dddd e eo E wo"
+    assert _格式化(周日, 模板, "zh") == "1 1 1月 一月 3 3 0 0 周日 周日 星期日 6 7 7 53"
+    assert _格式化(周日, 模板, "en") == "1 1st Jan January 3rd 3rd 0 0th Su Sun Sunday 0 1st 7 53rd"
+    for 日, 后缀 in [(11, "th"), (12, "th"), (13, "th"), (21, "st"), (22, "nd"), (23, "rd")]:
+        assert _格式化(datetime(2024, 1, 日), "Do", "en") == f"{日}{后缀}"
+
+
+def test_本地格式与午夜正午():
+    午夜 = datetime(2024, 6, 7, 0, 9, 5)
+    assert _格式化(午夜, "L LT LTS", "zh") == "2024-06-07 上午12点09分 上午12点9分5秒"
+    assert _格式化(午夜, "LLLL", "zh") == "2024年6月7日星期五上午12点09分"
+    assert _格式化(午夜, "L LT LTS", "en") == "06/07/2024 12:09 AM 12:09:05 AM"
+    正午 = 午夜.replace(hour=12)
+    assert _格式化(正午, "LLLL", "en") == "Friday, June 7, 2024 12:09 PM"
+    assert _格式化(正午, "HH:mm A hh:m:s", "zh") == "12:09 下午 12:9:5"
+
+
+def test_转义仅处理一次并保留不支持的标记():
+    时间 = datetime(2024, 1, 1)
+    assert _格式化(时间, "", "en") == ""
+    assert _格式化(时间, r"[YYYY] YYYY \M \D \[X\]", "zh") == "YYYY 2024 M D [1704067200]"
+    assert _格式化(时间, r"[[D]] [LT] [] \\A", "en") == r"[D] LT  \AM"
+    assert _格式化(时间, "a EEEE W ww SSSSSSS", "zh") == "a EEEE W ww SSSSSSS"
+    assert _格式化(时间, "YYYYMMDD[T]HHmmss[Z]", "zh") == "20240101T000000Z"
+
+
+def test_无时区按UTC计算负时间戳():
+    时间 = datetime(1969, 12, 31, 23, 59, 59, 123456)
+    assert _格式化(时间, "X", "en") == "-1"
+    assert _格式化(时间, "x", "zh") == "-877"
+    模板 = "X x z zz Z ZZ"
+    for 时区 in (None, UTC):
+        assert _格式化(时间.replace(tzinfo=时区), 模板, "zh") == "-1 -877 UTC UTC +00:00 +0000"
+    assert _格式化(datetime.max, "X x", "en") == "253402300799 253402300799999"
+    assert _格式化(datetime.min, "X x", "en") == "-62135596800 -62135596800000"
+
+
+@pytest.mark.parametrize(
+    ("时区", "结果"),
+    [
+        (timezone(timedelta(0), "+00:00"), "+00:00 +00:00 +00:00 +0000 0"),
+        (timezone(timedelta(hours=5, minutes=45)), "+05:45 +05:45 +05:45 +0545 -20700"),
+        (timezone(timedelta(minutes=-30)), "-00:30 -00:30 -00:30 -0030 1800"),
+        (ZoneInfo("Asia/Shanghai"), "Asia/Shanghai CST +08:00 +0800 -28800"),
+    ],
+)
+def test_固定偏移和具名时区(时区, 结果):
+    assert _格式化(datetime(1970, 1, 1, tzinfo=时区), "z zz Z ZZ X", "en") == 结果
+
+
+def test_夏令时结束时同一钟面有两种偏移():
+    时间 = datetime(2024, 11, 3, 1, 30, tzinfo=ZoneInfo("America/New_York"))
+    assert _格式化(时间, "zz Z X", "zh") == "EDT -04:00 1730611800"
+    assert _格式化(时间.replace(fold=1), "zz Z X", "zh") == "EST -05:00 1730615400"
+
+
+def test_与可选的旧版格式逐项对照():
+    旧库 = pytest.importorskip("pendulum")
+    模板 = (
+        "Y YY YYYY Q Qo M MM MMM MMMM Mo D DD DDD DDDD Do DDDo d do dd ddd dddd e eo E wo "
+        "H HH h hh m mm s ss A S SS SSS SSSS SSSSS SSSSSS z zz Z ZZ X x LT LTS L LL LLL LLLL "
+        r"[YYYY-MM-DD] \H YYYYMMDD[T]HHmmss.SSS[Z]"
+    )
+    for 月 in range(1, 13):
+        字段 = (1969 if 月 % 2 else 2024, 月, 10 + 月, 月 * 2 - 1, 月, 0, 31415 * 月)
+        for 区, 时区 in [
+            ("UTC", UTC),
+            ("Asia/Shanghai", ZoneInfo("Asia/Shanghai")),
+            (-3.5, timezone(timedelta(hours=-3.5))),
+        ]:
+            参考 = 旧库.datetime(*字段, tz=区)
+            时间 = datetime(*字段, tzinfo=时区)
+            for 语言 in ("en", "zh"):
+                assert _格式化(时间, 模板, 语言) == 参考.format(模板, locale=语言)

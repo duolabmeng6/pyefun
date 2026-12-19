@@ -5,9 +5,15 @@ from __future__ import annotations
 import re
 import time
 from builtins import str as _str
+from collections.abc import Iterable as Interval
 from copy import copy
 from datetime import datetime as _datetime
+from functools import cache
+from importlib import import_module
+from types import ModuleType
 from typing import TYPE_CHECKING, Self
+
+from ._日历 import _区间, _时刻, _设置语言
 
 __all__ = [
     "date",
@@ -23,23 +29,33 @@ __all__ = [
 ]
 
 if TYPE_CHECKING:
-    from pendulum import DateTime, Interval
+    from ._日历 import _时刻 as DateTime
 else:
     # 运行时提供可解析的抽象标注，不因查看签名而导入 Pendulum。
-    from collections.abc import Iterable as Interval
-
     DateTime = _datetime
 
 
-def 时间_设置语言包(名称: str = "zh") -> None:
-    """设置 Pendulum 的全局语言，影响友好时间和本地化格式。"""
-    import pendulum
+@cache
+def _兼容库() -> ModuleType | None:
+    """保留已安装 Pendulum 的应用依赖的对象类型及扩展方法。"""
+    try:
+        return import_module("pendulum")
+    except ModuleNotFoundError as 错误:
+        if 错误.name != "pendulum":
+            raise
+        return None
 
-    pendulum.set_locale(名称)
+
+def 时间_设置语言包(名称: str = "zh") -> None:
+    """设置友好时间和格式化语言。内置 zh、en，安装 pyefun[time] 后可用其他语言。"""
+    if (pendulum := _兼容库()) is None:
+        _设置语言(名称)
+    else:
+        pendulum.set_locale(名称)
 
 
 class 日期时间:
-    """封装 Pendulum 时间对象，设置和增减操作会修改自身并返回自身。
+    """封装带时区的时间对象，设置和增减操作会修改自身并返回自身。
 
     Args:
         str: ISO 日期时间文本、"now" 或 Unix 秒时间戳。文本中的时区偏移会被
@@ -51,9 +67,10 @@ class 日期时间:
     """
 
     def __init__(self, str: str | int = "now") -> None:
-        import pendulum
-
-        if isinstance(str, int):
+        pendulum = _兼容库()
+        if pendulum is None:
+            self.t = _时刻.创建(str)
+        elif isinstance(str, int):
             起点 = pendulum.datetime(1970, 1, 1, tz="UTC")
             self.t = 起点.add(seconds=str).in_timezone("Asia/Shanghai")
         else:
@@ -64,7 +81,7 @@ class 日期时间:
                 raise ValueError("需要一个日期时间，不能使用时长或区间")
 
     def 到文本(self, format: str = "YYYY-MM-DD HH:mm:ss") -> str:
-        """使用 Pendulum 格式标记输出文本，例如 YYYY年MM月DD日。"""
+        """使用日期标记输出文本，例如 YYYY年MM月DD日。方括号中的文字原样保留。"""
         return self.t.format(format)
 
     def 取时间戳(self) -> int:
@@ -176,6 +193,10 @@ class 日期时间:
             间隔对应 hours=2、minutes=120 和 seconds=7200。
         """
         目标 = datetime.t if isinstance(datetime, 日期时间) else datetime
+        if isinstance(self.t, _时刻):
+            from ._时间间隔 import _间隔
+
+            return _间隔(self.t, 目标)
         间隔 = self.t.diff(目标, abs=False)
         return {
             "years": 间隔.in_years(),
@@ -192,7 +213,7 @@ class 日期时间:
         return self.t.diff_for_humans()
 
     def datetime(self) -> DateTime:
-        """返回底层不可变的 Pendulum DateTime 对象。"""
+        """返回 datetime 子类实例。装有 Pendulum 时仍为其 DateTime 类型。"""
         return self.t
 
     def copy(self) -> Self:
@@ -285,9 +306,10 @@ def 创建日期时间(timestr: str | int) -> 日期时间:
 
 def 时间迭代(start: str, end: str) -> Interval[DateTime]:
     """创建时间区间。调用结果的 range("days") 可逐日遍历，包含可到达的终点。"""
-    import pendulum
-
-    return pendulum.interval(日期时间(start).datetime(), 日期时间(end).datetime())
+    起点, 终点 = 日期时间(start).t, 日期时间(end).t
+    if (pendulum := _兼容库()) is None:
+        return _区间(起点, 终点)
+    return pendulum.interval(起点, 终点)
 
 
 def date(format: str, timestr: str | int = "now") -> str:

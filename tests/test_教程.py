@@ -17,7 +17,6 @@ import pytest
 def test_教程示例(文件, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     示例 = re.findall(r"^```python\n(.*?)^```", 文件.read_text(encoding="utf-8"), re.M | re.S)
-    if 文件.stem != "常见问题与AI协作":
-        assert 示例, f"{文件.name} 缺少可执行的示例"
+    assert 示例, f"{文件.name} 缺少可执行的示例"
     for 源码 in 示例:
         exec(compile(源码, str(文件), "exec"), {})

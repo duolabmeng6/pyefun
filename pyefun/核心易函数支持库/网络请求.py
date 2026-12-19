@@ -15,7 +15,9 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 if TYPE_CHECKING:
-    import requests
+    from requests import Response
+else:
+    Response = Any
 
 _头信息 = str | Mapping[str, str]
 _请求数据 = str | bytes | Mapping[str, Any]
@@ -24,7 +26,7 @@ _请求数据 = str | bytes | Mapping[str, Any]
 class ehttp响应类:
     """包装 HTTP 响应，原始 requests.Response 仍可通过 Response 属性读取。"""
 
-    def __init__(self, obj: requests.Response) -> None:
+    def __init__(self, obj: Response) -> None:
         """保留原始响应对象，按需读取属性。"""
         self.Response = obj
 

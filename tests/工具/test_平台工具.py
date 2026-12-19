@@ -1,0 +1,291 @@
+"""验证第三方工具的参数、缓存和状态管理。"""
+
+import asyncio
+import ctypes
+import sys
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+from pyefun.模块.协程池 import 协程池
+from pyefun.模块.终端类 import 终端类
+
+
+def test_文件事件(capsys):
+    pytest.importorskip("watchdog")
+    from watchdog.events import DirCreatedEvent, FileDeletedEvent, FileModifiedEvent
+
+    from pyefun.模块.文件监控 import FileEventHandler
+
+    处理器 = FileEventHandler()
+    for 事件 in (DirCreatedEvent("a"), FileDeletedEvent("b"), FileModifiedEvent("c")):
+        处理器.dispatch(事件)
+    assert capsys.readouterr().out.splitlines() == [
+        "directory created:a",
+        "file deleted:b",
+        "file modified:c",
+    ]
+
+
+def test_扩展池非阻塞模式():
+    pytest.importorskip("gevent")
+    from pyefun.模块.协程池Gevent import 协程池 as 扩展池
+
+    with pytest.raises(ValueError):
+        扩展池(0)
+    池 = 扩展池(2, 投递任务时阻塞=False)
+    try:
+        结果 = 池.投递任务(str, 3)
+        assert 结果.get(timeout=3) == "3"
+        池.等待()
+        assert 池.已投递任务数量 == 0
+    finally:
+        池.关闭()
+
+
+def test_协程边界():
+    循环 = asyncio.new_event_loop()
+    循环.close()
+    with pytest.raises(ValueError):
+        协程池(loop=循环)
+    池 = 协程池(2)
+    try:
+        with pytest.raises(ValueError):
+            池.task_progress(0)
+        任务 = asyncio.run_coroutine_threadsafe(
+            池.async_semaphore_func(asyncio.sleep(0, result="值")), 池._loop
+        )
+        assert 任务.result(timeout=5) == "值"
+
+        async def 池内关闭():
+            池.等待()
+
+        非法关闭 = 池.投递任务(池内关闭)
+        with pytest.raises(RuntimeError):
+            非法关闭.result(timeout=5)
+    finally:
+        池.等待()
+
+
+def test_终端边界(monkeypatch):
+    终端 = 终端类()
+    with pytest.raises(RuntimeError):
+        终端.标准输入(b"test")
+    模拟 = Mock()
+    模拟.return_value.poll.return_value = None
+    monkeypatch.setattr("subprocess.Popen", 模拟)
+    终端.运行(["test"])
+    with pytest.raises(RuntimeError):
+        终端.运行(["test2"])
+    assert 模拟.call_count == 1 and 模拟.call_args.kwargs["shell"] is False
+
+
+def test_通用命令与下载(monkeypatch, tmp_path):
+    库 = pytest.importorskip("ubelt")
+    from pyefun.模块 import 通用实用函数 as 工具
+
+    目标 = str(tmp_path / "文件")
+    命令 = Mock(return_value={"out": "结果"})
+    monkeypatch.setattr(库, "cmd", 命令)
+    assert 工具.运行命令(["命令", "参数"], 运行目录=str(tmp_path)) == "结果"
+    assert not 命令.call_args.kwargs["shell"]
+    for 方法, 底层 in [(工具.下载文件, "download"), (工具.下载文件缓存, "grabdata")]:
+        模拟 = Mock(return_value=目标)
+        monkeypatch.setattr(库, 底层, 模拟)
+        assert 方法("源", 目标) == 库.shrinkuser(目标)
+        模拟.assert_called_once_with("源", fpath=目标, verbose=0)
+    链接 = Mock(return_value=目标)
+    monkeypatch.setattr(库, "symlink", 链接)
+    assert 工具.创建连接("来源", 目标) == 目标
+    链接.assert_called_once_with("来源", 目标, False, 0)
+    依赖 = Mock()
+    monkeypatch.setattr(ctypes, "windll", 依赖, raising=False)
+    工具.cmd禁止快速编辑()
+    调用 = 依赖.kernel32
+    调用.SetConsoleMode.assert_called_once_with(调用.GetStdHandle.return_value, 128)
+
+
+def test_缓存与导入(tmp_path):
+    pytest.importorskip("ubelt")
+    from pyefun.模块 import 通用实用函数 as 工具
+
+    模块文件 = tmp_path / "测试导入示例.py"
+    模块文件.write_text("常量=10", encoding="utf-8")
+    assert 工具.导入包_从路径(str(模块文件)).常量 == 10
+    assert 工具.取sha1("abc") == 工具.取哈希("abc")
+    assert 工具.取文件哈希(模块文件) == 工具.取文件哈希(str(模块文件))
+    assert 工具.查找可执行文件(sys.executable)
+
+    @工具.内存缓存
+    def 创建(名):
+        return [名]
+
+    class 演示:
+        @工具.内存缓存方法
+        def 创建(self, 名):
+            return [名]
+
+        @工具.内存缓存属性
+        def 值(self):
+            return object()
+
+    对象 = 演示()
+    assert 创建(1) is 创建(1)
+    assert 对象.创建(2) is 对象.创建(2)
+    assert 对象.值 is 对象.值
+    assert 对象.值 is not 演示().值
+
+
+def test_通用目录(monkeypatch, tmp_path):
+    库 = pytest.importorskip("ubelt")
+    from pyefun.模块 import 通用实用函数 as 工具
+
+    assert 工具.系统_取用户数据目录()
+    assert 工具.系统_取配置目录()
+    assert 工具.系统_缓存目录()
+    assert Path(工具.系统_取应用配置目录("示例")).name == "示例"
+    assert Path(工具.系统_取应用缓存目录("示例")).name == "示例"
+    monkeypatch.setattr(
+        库.Path, "appdir", lambda 名称, *参数, type: 库.Path(tmp_path, type, 名称, *参数)
+    )
+    for 方法, 类型 in [
+        (工具.系统_设置应用数据目录, "data"),
+        (工具.系统_设置应用配置目录, "config"),
+        (工具.系统_设置应用缓存目录, "cache"),
+    ]:
+        目录 = tmp_path / 类型 / "项目" / "子目录"
+        assert 方法("项目", "子目录") == str(目录)
+        assert 目录.is_dir()
+    assert 工具.取缓存目录("项目") == 库.shrinkuser(str(tmp_path / "cache" / "项目"))
+
+
+def test_显示与捕获(capsys):
+    pytest.importorskip("ubelt")
+    from pyefun.模块.进度显示 import 调试输出, 进度显示
+    from pyefun.模块.通用实用函数 import 控制台
+
+    终端 = 控制台()
+    终端.开始()
+    print("捕获")
+    终端.停止()
+    assert 终端.获取内容() == "捕获"
+    assert 控制台(是否启用=False).获取内容() == ""
+    调试输出({"结果": 1})
+    进度 = 进度显示(总数=1)
+    进度.开始()
+    进度.附加输出("附加")
+    进度.下一步()
+    assert "附加" in 进度.取进度()
+    进度.换行()
+    进度.输出("换行")
+    进度.完成()
+    输出 = capsys.readouterr().out
+    assert "结果" in 输出 and "换行" in 输出
+
+
+def test_拒绝非模块文件(monkeypatch, tmp_path):
+    from pyefun.模块.动态导包 import 导入模块
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "文本.txt").write_text("内容", encoding="utf8")
+    assert 导入模块("*") == {}
+
+
+def test_拒绝配置链接(monkeypatch, tmp_path):
+    from pyefun.模块 import 苹果系统操作
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setattr(Path, "is_symlink", lambda self: True)
+    with pytest.raises(ValueError, match="符号链接"):
+        苹果系统操作._配置路径("测试")
+
+
+def test_协程池任务清理():
+    from threading import Event
+
+    完成 = Event()
+
+    async def 等待():
+        try:
+            await asyncio.Event().wait()
+        finally:
+            完成.set()
+
+    async def 异步任务():
+        后台 = asyncio.create_task(等待())
+        await asyncio.sleep(0)
+        return 后台
+
+    池 = 协程池()
+    try:
+        后台 = 池.投递任务(异步任务).result(timeout=5)
+    finally:
+        池.等待()
+    assert 后台.cancelled()
+    assert 完成.is_set()
+
+
+def test_提交异常不占槽位(monkeypatch):
+    池 = 协程池()
+    try:
+        with monkeypatch.context() as 临时:
+            临时.setattr(池, "async_thread_pool_func", Mock(side_effect=RuntimeError("提交失败")))
+            with pytest.raises(RuntimeError, match="提交失败"):
+                池.投递任务2(str, 1)
+            assert 池.running == 0
+        assert 池.投递任务2(str, 2).result(timeout=5) == "2"
+    finally:
+        池.等待()
+
+
+def test_扩展池提交异常():
+    pytest.importorskip("gevent")
+    from pyefun.模块.协程池Gevent import 协程池 as 扩展池
+
+    池 = 扩展池(1)
+    池.关闭()
+    池.pool = Mock()
+    池.pool.spawn.side_effect = RuntimeError("提交失败")
+    with pytest.raises(RuntimeError, match="提交失败"):
+        池.投递任务(str, 5)
+    assert not 池.锁.locked()
+
+
+def test_图表文件与显示分离(monkeypatch, tmp_path):
+    monkeypatch.setenv("MPLBACKEND", "Agg")
+    monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path))
+    pytest.importorskip("matplotlib")
+    from pyefun.模块 import 图表
+
+    显示 = Mock()
+    monkeypatch.setattr(图表.plt, "show", 显示)
+    配色 = ["red", "blue"]
+    图例 = {"名称列表": ["A", "B"], "颜色列表": 配色}
+    for 实例 in (
+        图表.柱状图(**图例),
+        图表.重叠柱状图(柱宽=0.5, **图例),
+        图表.折线图(**图例),
+        图表.横向柱状图(),
+        图表.圆饼图(标签列表=["A", "B"], 数值列表=[1, 3], 颜色列表=配色),
+    ):
+        路径 = tmp_path / (type(实例).__name__ + ".png")
+        返回 = 实例.生成(保存地址=str(路径))
+        数据 = 返回[0] if isinstance(返回, tuple) else 返回
+        assert 路径.read_bytes().startswith(b"\x89PNG") and 数据.startswith(b"\x89PNG")
+    assert 显示.call_count == 5
+
+
+def test_圆饼图默认数据(monkeypatch, tmp_path):
+    """只核对默认标签和数值的传递，不要求系统提供特定中文字体。"""
+    monkeypatch.setenv("MPLBACKEND", "Agg")
+    monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path))
+    pytest.importorskip("matplotlib")
+    from pyefun.模块 import 图表
+
+    绘制 = Mock(return_value=([], [], []))
+    monkeypatch.setattr(图表.plt, "pie", 绘制)
+    图像, _, _ = 图表.圆饼图(显示图例=False).生成(显示=False)
+    assert 图像.startswith(b"\x89PNG")
+    assert 绘制.call_args.args == ([111, 222, 333],)
+    assert 绘制.call_args.kwargs["labels"] == ["张三", "李四", "王五"]

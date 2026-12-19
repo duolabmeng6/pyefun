@@ -23,6 +23,11 @@ __all__ = [
 
 if TYPE_CHECKING:
     from pendulum import DateTime, Interval
+else:
+    # 运行时提供可解析的抽象标注，不因查看签名而导入 Pendulum。
+    from collections.abc import Iterable as Interval
+
+    DateTime = _datetime
 
 
 def 时间_设置语言包(名称: str = "zh") -> None:

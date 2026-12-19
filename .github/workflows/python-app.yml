@@ -4,9 +4,15 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 仅在选中已审核的同版本标签时发布到 PyPI
+        type: boolean
+        default: false
 
 env:
   PYTHONUTF8: "1"
+  UV_LOCKED: "1"
 
 permissions:
   contents: read
@@ -25,4 +31,51 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked
-      - run: uv run --locked python -m pytest
+      - run: uv run --no-sync python -m pytest -ra
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.11"
+      - run: uv sync --locked --group verify
+      - run: uv run --no-sync ruff check pyefun tests scripts 示例代码
+      - run: uv run --no-sync ruff format --check pyefun tests scripts 示例代码
+      - run: uv run --no-sync pyright
+      - run: uv run --no-sync python scripts/manual.py --check
+      - run: uv run --no-sync mkdocs build --strict
+      - run: uv run --no-sync python -m pytest -ra --cov=pyefun
+      - run: uv run --no-sync python -m build --no-isolation
+      - run: uv run --no-sync python -m twine check --strict dist/*
+      - run: uv run --no-sync python scripts/check_dist.py
+      - name: 核对发布标签
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        run: |
+          uv run --no-sync python - <<'PY'
+          import os, tomllib
+          with open("pyproject.toml", "rb") as f:
+              version = tomllib.load(f)["project"]["version"]
+          if os.environ["GITHUB_REF"] != "refs/tags/" + version:
+              raise SystemExit("请在对应版本标签上执行，禁止从分支上传")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pyefun-dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_type == 'tag'
+    needs: [test, package]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: pyefun-dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

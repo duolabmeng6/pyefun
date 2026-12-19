@@ -101,9 +101,11 @@ class Aria2Rpc(object):
         """移除指定任务的下载记录。"""
         return self.call("aria2.removeDownloadResult", gid)
 
-    def purge_result(self, gid: str) -> str:
-        """清空下载记录。"""
-        return self.call("aria2.purgeDownloadResult", gid)
+    def purge_result(self, gid: str | None = None) -> str:
+        """省略 gid 时清空下载记录。兼容旧调用，指定 gid 时仅移除该条记录。"""
+        if gid is not None:
+            return self.remove_result(gid)
+        return self.call("aria2.purgeDownloadResult")
 
     def get_version(self) -> dict:
         """返回服务版本信息。"""

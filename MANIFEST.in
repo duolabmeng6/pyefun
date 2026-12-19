@@ -1,0 +1,6 @@
+include CHANGELOG.md CONTRIBUTING.md AGENTS.md mkdocs.yml uv.lock requirements.txt
+recursive-include docs *.md *.json
+recursive-include tests *.py
+recursive-include scripts *.py
+recursive-include 示例代码 *.py *.md
+global-exclude *.cookie .env *.py[cod]

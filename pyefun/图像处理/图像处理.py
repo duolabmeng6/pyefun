@@ -100,7 +100,7 @@ class 图像操作类(object):
     ) -> Self:
         """按 RGB 颜色在指定坐标绘制点。"""
         color = (color[2], color[1], color[0])
-        cv2.circle(self.img, (x, y), 1, color, 粗细)
+        cv2.circle(self.img, (x, y), 0, color, 粗细)
         return self
 
     def 剪裁(self, x1: int, y1: int, x2: int, y2: int) -> 图像操作类:
@@ -224,11 +224,10 @@ class 图像操作类(object):
         color: tuple[int, int, int] = (255, 0, 0),
         transparency: float = 0.5,
     ) -> Self:
-        """按对角顶点绘制带填充的矩形。"""
-        blk = np.zeros(self.img.shape, np.uint8)
-        cv2.rectangle(blk, (x1, y1), (x2, y2), color, -1)
-        blk = cv2.cvtColor(blk, cv2.COLOR_RGB2BGR)
-        self.img = cv2.addWeighted(self.img, 1.0, blk, transparency, 1)
+        """按对角顶点填充矩形，transparency 为填充色占比，0 保留原图，1 完全覆盖。"""
+        图层 = self.img.copy()
+        cv2.rectangle(图层, (x1, y1), (x2, y2), color[::-1], -1)
+        self.img = cv2.addWeighted(self.img, 1.0 - transparency, 图层, transparency, 0)
         return self
 
     def 绘制填充多边形(
@@ -237,9 +236,8 @@ class 图像操作类(object):
         color: tuple[int, int, int] = (255, 0, 0),
         transparency: float = 0.5,
     ) -> Self:
-        """按顶点序列绘制带填充的多边形。"""
-        blk = np.zeros(self.img.shape, np.uint8)
-        cv2.fillPoly(blk, [np.array(points, dtype=np.int32)], color)
-        blk = cv2.cvtColor(blk, cv2.COLOR_RGB2BGR)
-        self.img = cv2.addWeighted(self.img, 1.0, blk, transparency, 1)
+        """按顶点序列填充多边形，transparency 为填充色占比，0 保留原图，1 完全覆盖。"""
+        图层 = self.img.copy()
+        cv2.fillPoly(图层, [np.array(points, dtype=np.int32)], color[::-1])
+        self.img = cv2.addWeighted(self.img, 1.0 - transparency, 图层, transparency, 0)
         return self

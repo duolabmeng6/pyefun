@@ -1,5 +1,5 @@
-"""数据库扩展。SQLite 使用标准库，其他驱动通过对应子模块加载。"""
+"""SQLite 使用标准库，其他驱动按需选装。保留同名子模块路径。"""
 
-from .sqlite工具类 import sqlite工具类 as sqlite工具类
+from .sqlite工具类 import sqlite工具类 as SQLite数据库
 
-__all__ = ["sqlite工具类"]
+__all__ = ["SQLite数据库"]

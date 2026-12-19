@@ -43,7 +43,7 @@ def 运行命令(
 
 def 取缓存目录(name: str) -> str:
     """创建并返回应用缓存目录，将用户目录缩写为 ~。"""
-    return ub.shrinkuser(ub.ensure_app_cache_dir(name))
+    return ub.shrinkuser(系统_设置应用缓存目录(name))
 
 
 def 下载文件(url: str, 保存文件路径: str | None = None) -> str:
@@ -330,27 +330,27 @@ def 系统_缓存目录() -> str:
 
 def 系统_设置应用数据目录(appname: str, *args: Any) -> str:
     """创建应用数据子目录并返回路径。"""
-    return ub.ensure_app_data_dir(appname, *args)
+    return str(ub.Path.appdir(appname, *args, type="data").ensuredir())
 
 
 def 系统_取应用配置目录(appname: str, *args: Any) -> str:
     """返回应用配置子目录路径。"""
-    return ub.get_app_config_dir(appname, *args)
+    return str(ub.Path.appdir(appname, *args, type="config"))
 
 
 def 系统_设置应用配置目录(appname: str, *args: Any) -> str:
     """创建应用配置子目录并返回路径。"""
-    return ub.ensure_app_config_dir(appname, *args)
+    return str(ub.Path.appdir(appname, *args, type="config").ensuredir())
 
 
 def 系统_取应用缓存目录(appname: str, *args: Any) -> str:
     """返回应用缓存子目录路径。"""
-    return ub.get_app_cache_dir(appname, *args)
+    return str(ub.Path.appdir(appname, *args, type="cache"))
 
 
 def 系统_设置应用缓存目录(appname: str, *args: Any) -> str:
     """创建应用缓存子目录并返回路径。"""
-    return ub.ensure_app_cache_dir(appname, *args)
+    return str(ub.Path.appdir(appname, *args, type="cache").ensuredir())
 
 
 def 查找可执行文件(
@@ -397,8 +397,13 @@ class 控制台(ub.CaptureStdout):
         super().__init__(suppress=获取内容, enabled=是否启用)
 
     def 停止(self) -> None:
-        """恢复原来的标准输出。"""
-        self.stop()
+        """保存本次捕获的文本并恢复原来的标准输出。"""
+        if self.started:
+            try:
+                self.text = self.cap_stdout.getvalue()
+            finally:
+                self.stop()
+                self.close()
 
     def 开始(self) -> None:
         """开始捕获标准输出。"""
@@ -406,7 +411,7 @@ class 控制台(ub.CaptureStdout):
 
     def 获取内容(self) -> str:
         """返回上一次捕获的内容，去掉首尾空白。"""
-        return self.text.strip()
+        return (self.text or "").strip()
 
 
 class 分块(ub.chunks):

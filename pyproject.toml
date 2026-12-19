@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyefun"
-version = "2.0.0a1"
+version = "2.0.0rc1"
 description = "用中文命令处理 Python 文本、文件、日期、网络和数据"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -27,7 +27,7 @@ redis = ["redis"]
 orm = ["peewee"]
 mongo = ["mongoengine"]
 image = ["Pillow>=13", "numpy", "opencv-python", "qrcode", "pyzbar", "matplotlib"]
-automation = ["selenium>=4.11", "PyAutoGUI", "PyGetWindow", "pywin32; sys_platform=='win32'", "pyperclip", "PyExecJS"]
+automation = ["Pillow>=13", "selenium>=4.11", "PyAutoGUI", "PyGetWindow", "pywin32; sys_platform=='win32'", "pyperclip", "PyExecJS"]
 ai = ["openai>=1", "Flask>=3", "Markdown"]
 ocr = ["rapidocr-onnxruntime"]
 onnx = ["onnxruntime", "numpy", "opencv-python"]
@@ -39,7 +39,7 @@ cloud = ["oss2", "aliyun-fc2"]
 translate = ["volcengine; python_full_version>='3.11.5'", "tencentcloud-sdk-python-tmt", "aliyun-python-sdk-core", "aliyun-python-sdk-alimt", "pyttsx3"]
 
 [dependency-groups]
-verify = ["gevent", "apscheduler>=3,<4", "qrcode", "pyzbar", "matplotlib", "numpy", "opencv-python-headless", "tqdm"]
+verify = ["mongoengine", "peewee", "gevent", "apscheduler>=3,<4", "qrcode", "pyzbar", "matplotlib", "numpy", "opencv-python-headless", "tqdm"]
 dev = [
     "build", "pytest>=8", "pytest-cov", "ruff", "pyright", "mkdocs-material",
     "mkdocstrings[python]", "pypinyin", "chardet", "python-dotenv", "Pillow>=13", "openpyxl",
@@ -65,7 +65,7 @@ line-length = 100
 extend-exclude = ["venv"]
 
 [tool.pyright]
-include = ["pyefun/核心支持库", "pyefun/核心易函数支持库"]
+include = ["pyefun/核心支持库", "pyefun/核心易函数支持库", "pyefun/__init__.py", "pyefun/基础", "pyefun/文本", "pyefun/文件", "pyefun/系统", "pyefun/时间", "pyefun/网络", "pyefun/数据处理", "pyefun/并发", "scripts"]
 pythonVersion = "3.11"
 typeCheckingMode = "basic"
 venvPath = "."

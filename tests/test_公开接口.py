@@ -64,3 +64,24 @@ def test_文件关键字与中文文档(tmp_path):
     assert 写到文件(文件名=文件, 欲写入文件的数据="甲乙")
     assert 取文本左边(ef.读入文本(文件), 1) == "甲"
     assert ef.json到文本({"汉": 1}) == '{"汉":1}'
+
+
+def test_历史数据库模块导入():
+    import pyefun.数据库.sqlite工具类 as 原模块
+    from pyefun.数据库 import SQLite数据库
+
+    assert inspect.ismodule(原模块)
+    assert SQLite数据库 is 原模块.sqlite工具类
+
+
+def test_运行时类型可解析():
+    from typing import get_type_hints
+
+    for 名称 in ef.__all__:
+        对象 = getattr(ef, 名称)
+        if inspect.isfunction(对象):
+            get_type_hints(对象)
+        if inspect.isclass(对象):
+            for 方法 in vars(对象).values():
+                if inspect.isfunction(方法):
+                    get_type_hints(方法)

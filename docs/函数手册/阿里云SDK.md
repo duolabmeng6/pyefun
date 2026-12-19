@@ -4,7 +4,7 @@
 
 [返回函数总索引](函数总索引.md) · [按名称速查](函数总索引.md#阿里云服务)
 
-部分扩展依赖特定平台、外部工具或服务授权。使用前请查看[安装方法和验证范围](../使用教程/扩展.md)。
+安装 `pyefun[cloud]` 后再导入客户端。访问云资源需要相应的授权，操作可能产生费用。[安装方法和验证范围](../使用教程/扩展.md)
 
 | 模块 | 主要用途 |
 | --- | --- |
@@ -28,7 +28,7 @@
 
 ## pyefun.阿里云SDK.fc.fc
 
-函数计算客户端。保留 fc2.Client 的原生接口，中文方法返回 SDK 响应对象。
+函数计算客户端。保留 fc2.Client 的原生接口。事件调用和 HTTP 调用的响应类型不同。
 
 ### 类 阿里云函数计算
 
@@ -38,12 +38,12 @@
 
 初始化客户端，Timeout 为请求超时秒数。
 
-| 参数 | 类型 | 传入要求 |
-| --- | --- | --- |
-| `endpoint` | `str` | 必填 |
-| `accessKeyID` | `str` | 必填 |
-| `accessKeySecret` | `str` | 必填 |
-| `Timeout` | `float` | 默认 `60` |
+| 参数 | 类型 | 传入要求 | 说明 |
+| --- | --- | --- | --- |
+| `endpoint` | `str` | 必填 | 目标账号及地域的函数计算服务端点。 |
+| `accessKeyID` | `str` | 必填 | 阿里云访问密钥的 ID，需具备相应资源的操作权限。 |
+| `accessKeySecret` | `str` | 必填 | 与该 ID 配对的访问密钥，请从安全配置读取。 |
+| `Timeout` | `float` | 默认 `60` | 请求超时秒数，传给 fc2 客户端。 |
 
 #### 阿里云函数计算.调用事件函数
 
@@ -64,14 +64,14 @@
 
 按前缀、标签和分页参数查询一页服务，返回 SDK 响应。
 
-| 参数 | 类型 | 传入要求 |
-| --- | --- | --- |
-| `limit` | `int` 或 `None` | 默认 `None` |
-| `nextToken` | `str` 或 `None` | 默认 `None` |
-| `prefix` | `str` 或 `None` | 默认 `None` |
-| `startKey` | `str` 或 `None` | 默认 `None` |
-| `headers` | `_请求头` | 默认 `None` |
-| `tags` | `Mapping[str, str]` 或 `None` | 默认 `None` |
+| 参数 | 类型 | 传入要求 | 说明 |
+| --- | --- | --- | --- |
+| `limit` | `int` 或 `None` | 默认 `None` | 本页最多请求的记录数。 |
+| `nextToken` | `str` 或 `None` | 默认 `None` | 上一页响应中的分页令牌，首次查询时省略。 |
+| `prefix` | `str` 或 `None` | 默认 `None` | 只匹配名称以该文本开头的记录。 |
+| `startKey` | `str` 或 `None` | 默认 `None` | 开始列举的位置，按名称定位。 |
+| `headers` | `_请求头` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
+| `tags` | `Mapping[str, str]` 或 `None` | 默认 `None` | 筛选服务的标签键值对。 |
 
 **返回值**　`Any`
 
@@ -79,33 +79,37 @@
 
 列出指定服务下的一页函数，可用 qualifier 选择版本或别名。
 
-| 参数 | 类型 | 传入要求 |
-| --- | --- | --- |
-| `serviceName` | `str` | 必填 |
-| `limit` | `int` 或 `None` | 默认 `None` |
-| `nextToken` | `str` 或 `None` | 默认 `None` |
-| `prefix` | `str` 或 `None` | 默认 `None` |
-| `startKey` | `str` 或 `None` | 默认 `None` |
-| `headers` | `_请求头` | 默认 `None` |
-| `qualifier` | `str` 或 `None` | 默认 `None` |
+| 参数 | 类型 | 传入要求 | 说明 |
+| --- | --- | --- | --- |
+| `serviceName` | `str` | 必填 | 目标函数所在的服务名。 |
+| `limit` | `int` 或 `None` | 默认 `None` | 本页最多请求的记录数。 |
+| `nextToken` | `str` 或 `None` | 默认 `None` | 上一页响应中的分页令牌，首次查询时省略。 |
+| `prefix` | `str` 或 `None` | 默认 `None` | 只匹配名称以该文本开头的记录。 |
+| `startKey` | `str` 或 `None` | 默认 `None` | 开始列举的位置，按名称定位。 |
+| `headers` | `_请求头` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
+| `qualifier` | `str` 或 `None` | 默认 `None` | 要查询的服务版本号或别名。 |
 
 **返回值**　`Any`
 
 #### 阿里云函数计算.调用http函数
 
-按指定 HTTP 方法、路径、查询参数和正文调用函数，返回 SDK 响应。
+通过函数的 HTTP 触发器发送请求。
 
-| 参数 | 类型 | 传入要求 |
-| --- | --- | --- |
-| `方法名称` | `str` | 必填 |
-| `服务名称` | `str` | 必填 |
-| `函数名称` | `str` | 必填 |
-| `path` | `str` | 必填 |
-| `headers` | `_请求头` | 默认 `None` |
-| `params` | `Mapping[str, Any]` 或 `None` | 默认 `None` |
-| `body` | `bytes` 或 `str` 或 `None` | 默认 `None` |
+| 参数 | 类型 | 传入要求 | 说明 |
+| --- | --- | --- | --- |
+| `方法名称` | `str` | 必填 | HTTP 请求方法，例如 `GET` 或 `POST`。 |
+| `服务名称` | `str` | 必填 | 目标函数所属的服务名。 |
+| `函数名称` | `str` | 必填 | 已配置 HTTP 触发器的函数名。 |
+| `path` | `str` | 必填 | 追加到函数名后的路径。非空路径应以 `/` 开头，例如 `/orders`。 |
+| `headers` | `_请求头` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
+| `params` | `Mapping[str, Any]` 或 `None` | 默认 `None` | URL 查询参数，请传入字典或 `None`。 |
+| `body` | `bytes` 或 `str` 或 `None` | 默认 `None` | 原样交给 SDK 的请求正文。 |
 
-**返回值**　`Any`
+**返回值**　`Any`　fc2 2.5.2 返回 `requests.Response`，可用 `status_code` 和 `content` 读取状态码与响应体。
+
+| 异常 | 触发条件 |
+| --- | --- |
+| `TypeError` | fc2 2.5.2 收到的 `params` 既不是字典也不是 `None`。 |
 
 ## pyefun.阿里云SDK.oss
 
@@ -125,10 +129,10 @@
 
 创建授权对象，不读取本地配置。
 
-| 参数 | 类型 | 传入要求 |
-| --- | --- | --- |
-| `access_key_id` | `str` | 必填 |
-| `access_key_secret` | `str` | 必填 |
+| 参数 | 类型 | 传入要求 | 说明 |
+| --- | --- | --- | --- |
+| `access_key_id` | `str` | 必填 | 阿里云访问密钥的 ID，需具备相应资源的操作权限。 |
+| `access_key_secret` | `str` | 必填 | 与该 ID 配对的访问密钥，请从安全配置读取。 |
 
 ### 类 初始化Bucket
 
@@ -138,27 +142,27 @@
 
 用授权对象、服务端点和存储桶名称初始化客户端，连接超时以秒为单位。
 
-| 参数 | 类型 | 传入要求 |
-| --- | --- | --- |
-| `auth` | `Any` | 必填 |
-| `endpoint` | `str` | 必填 |
-| `bucket_name` | `str` | 必填 |
-| `is_cname` | `bool` | 默认 `False` |
-| `session` | `Any` | 默认 `None` |
-| `connect_timeout` | `float` 或 `None` | 默认 `None` |
-| `app_name` | `str` | 默认 `""` |
-| `enable_crc` | `bool` | 默认 `True` |
+| 参数 | 类型 | 传入要求 | 说明 |
+| --- | --- | --- | --- |
+| `auth` | `Any` | 必填 | 授权对象，可由 `获取授权` 创建。 |
+| `endpoint` | `str` | 必填 | 目标地域的 OSS 访问端点或绑定的自定义域名。 |
+| `bucket_name` | `str` | 必填 | 已创建的存储桶名称。 |
+| `is_cname` | `bool` | 默认 `False` | 使用已绑定到该桶的自定义域名时设为 `True`。 |
+| `session` | `Any` | 默认 `None` | 可复用的 oss2 请求会话，省略时由 SDK 创建。 |
+| `connect_timeout` | `float` 或 `None` | 默认 `None` | 建立连接的超时秒数，省略时沿用 SDK 默认值。 |
+| `app_name` | `str` | 默认 `""` | 加入请求 User-Agent 的应用标识。 |
+| `enable_crc` | `bool` | 默认 `True` | 是否让 SDK 执行 CRC 数据完整性校验。 |
 
 #### 初始化Bucket.上传文件
 
 将数据上传到指定对象键，同名对象可能被覆盖。回调参数为已传字节和总字节。
 
-| 参数 | 类型 | 传入要求 |
-| --- | --- | --- |
-| `key` | `str` | 必填 |
-| `data` | `Any` | 必填 |
-| `headers` | `_请求头` | 默认 `None` |
-| `progress_callback` | `_进度回调` | 默认 `None` |
+| 参数 | 类型 | 传入要求 | 说明 |
+| --- | --- | --- | --- |
+| `key` | `str` | 必填 | 桶内的对象键，包含完整前缀，例如 `images/logo.png`。 |
+| `data` | `Any` | 必填 | 直接上传的内容，可传字节串或可读的二进制流。传文件路径请用 `上传文件从文件路径`。 |
+| `headers` | `_请求头` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
+| `progress_callback` | `_进度回调` | 默认 `None` | 回调接收已传字节数和总字节数。总大小未知时第二个参数可能为 `None`。 |
 
 **返回值**　`Any`
 
@@ -166,26 +170,30 @@
 
 返回可读取的对象响应，byte_range 的起止字节位置均包含在内。
 
-| 参数 | 类型 | 传入要求 |
-| --- | --- | --- |
-| `key` | `str` | 必填 |
-| `byte_range` | `_字节范围` | 默认 `None` |
-| `headers` | `_请求头` | 默认 `None` |
-| `progress_callback` | `_进度回调` | 默认 `None` |
-| `process` | `str` 或 `None` | 默认 `None` |
-| `params` | `_查询参数` | 默认 `None` |
+| 参数 | 类型 | 传入要求 | 说明 |
+| --- | --- | --- | --- |
+| `key` | `str` | 必填 | 桶内的对象键，包含完整前缀，例如 `images/logo.png`。 |
+| `byte_range` | `_字节范围` | 默认 `None` | 从 0 开始的字节区间，两端均包含。`(0, 99)` 表示前 100 字节，省略时读取整个对象。 |
+| `headers` | `_请求头` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
+| `progress_callback` | `_进度回调` | 默认 `None` | 回调接收已传字节数和总字节数。总大小未知时第二个参数可能为 `None`。 |
+| `process` | `str` 或 `None` | 默认 `None` | 交给 OSS 的处理指令，例如图片缩放参数。指定指令时，SDK 会修改传入的 `params` 字典。 |
+| `params` | `_查询参数` | 默认 `None` | 附加查询参数，例如通过 `versionId` 指定对象版本。建议传入独立的字典。 |
 
 **返回值**　`Any`
+
+| 异常 | 触发条件 |
+| --- | --- |
+| `oss2.exceptions.NoSuchKey` | 存储桶中没有指定的对象。 |
 
 #### 初始化Bucket.删除文件
 
 按对象键和查询参数调用删除操作，保留版本参数及请求头。
 
-| 参数 | 类型 | 传入要求 |
-| --- | --- | --- |
-| `key` | `str` | 必填 |
-| `params` | `_查询参数` | 默认 `None` |
-| `headers` | `_请求头` | 默认 `None` |
+| 参数 | 类型 | 传入要求 | 说明 |
+| --- | --- | --- | --- |
+| `key` | `str` | 必填 | 桶内的对象键，包含完整前缀，例如 `images/logo.png`。 |
+| `params` | `_查询参数` | 默认 `None` | 附加查询参数，例如通过 `versionId` 指定对象版本。 |
+| `headers` | `_请求头` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
 
 **返回值**　`Any`
 
@@ -193,30 +201,37 @@
 
 上传指定本地文件到对象键，同名对象可能被覆盖。
 
-| 参数 | 类型 | 传入要求 |
-| --- | --- | --- |
-| `key` | `str` | 必填 |
-| `filename` | `str` | 必填 |
-| `headers` | `_请求头` | 默认 `None` |
-| `progress_callback` | `_进度回调` | 默认 `None` |
+| 参数 | 类型 | 传入要求 | 说明 |
+| --- | --- | --- | --- |
+| `key` | `str` | 必填 | 桶内的对象键，包含完整前缀，例如 `images/logo.png`。 |
+| `filename` | `str` | 必填 | 已有本地文件的路径，SDK 会读取其中的内容。 |
+| `headers` | `_请求头` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
+| `progress_callback` | `_进度回调` | 默认 `None` | 回调接收已传字节数和总字节数。总大小未知时第二个参数可能为 `None`。 |
 
 **返回值**　`Any`
 
 #### 初始化Bucket.下载文件
 
-将对象下载到本地文件，已有文件可能被覆盖。可按闭区间选取字节范围。
+将对象下载到本地文件。oss2 2.19.1 在发出请求前就会清空同名文件。
 
-| 参数 | 类型 | 传入要求 |
-| --- | --- | --- |
-| `key` | `str` | 必填 |
-| `filename` | `str` | 必填 |
-| `byte_range` | `_字节范围` | 默认 `None` |
-| `headers` | `_请求头` | 默认 `None` |
-| `progress_callback` | `_进度回调` | 默认 `None` |
-| `process` | `str` 或 `None` | 默认 `None` |
-| `params` | `_查询参数` | 默认 `None` |
+如果要保留旧文件，请先下载到新的临时路径，确认下载成功后再替换原文件。
+请求失败时，目标路径可能只留下空文件或不完整的数据。
+
+| 参数 | 类型 | 传入要求 | 说明 |
+| --- | --- | --- | --- |
+| `key` | `str` | 必填 | 桶内的对象键，包含完整前缀，例如 `images/logo.png`。 |
+| `filename` | `str` | 必填 | 本地保存路径，写入前请确认目录存在且允许覆盖。 |
+| `byte_range` | `_字节范围` | 默认 `None` | 从 0 开始的字节区间，两端均包含。`(0, 99)` 表示前 100 字节，省略时读取整个对象。 |
+| `headers` | `_请求头` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
+| `progress_callback` | `_进度回调` | 默认 `None` | 回调接收已传字节数和总字节数。总大小未知时第二个参数可能为 `None`。 |
+| `process` | `str` 或 `None` | 默认 `None` | 交给 OSS 的处理指令，例如图片缩放参数。指定指令时，SDK 会修改传入的 `params` 字典。 |
+| `params` | `_查询参数` | 默认 `None` | 附加查询参数，例如通过 `versionId` 指定对象版本。建议传入独立的字典。 |
 
 **返回值**　`Any`
+
+| 异常 | 触发条件 |
+| --- | --- |
+| `oss2.exceptions.NoSuchKey` | 存储桶中没有指定的对象。 |
 
 #### 初始化Bucket.列举文件
 

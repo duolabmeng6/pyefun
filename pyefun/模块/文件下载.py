@@ -1,4 +1,7 @@
-"""使用 requests 按块下载，支持进度回调或 tqdm 终端进度条。"""
+"""使用 requests 按块下载，支持进度回调或 tqdm 终端进度条。
+
+收到成功响应后才覆盖目标文件。写入中断时，目标路径可能留下部分内容。
+"""
 
 import time
 from collections.abc import Callable
@@ -20,7 +23,19 @@ def _下载(url: str, 保存地址: str, 写入: Callable[[BinaryIO, bytes, int]
 
 
 def 下载文件进度条(url: str, 保存地址: str) -> bool:
-    """覆盖下载并显示字节进度。缺少 tqdm 返回 False，网络与磁盘错误向上传播。"""
+    """下载文件并显示字节进度。进度条需要 `pyefun[tools]` 中的 tqdm。
+
+    Args:
+        url: 传给 requests 的 HTTP 或 HTTPS 地址，连接和读取超时设为 30 秒。
+        保存地址: 包含文件名的本地路径。父目录需已存在，已有文件将被覆盖。
+
+    Returns:
+        写入完成时返回 True。未安装 tqdm 时返回 False，不会发起请求。
+
+    Raises:
+        RequestException: 连接失败、请求超时或服务器返回 HTTP 错误状态。
+        OSError: 无法打开目标文件或写入失败。
+    """
     try:
         from tqdm import tqdm
     except ImportError:
@@ -43,6 +58,15 @@ def 下载文件(
 
     每块写入后可回调百分比、已下载 MiB、总 MiB、平均 MiB/s、预计剩余秒数。
     长度未知时百分比、总量和剩余秒数为 0。
+
+    Args:
+        url: 传给 requests 的 HTTP 或 HTTPS 地址，连接和读取超时设为 30 秒。
+        保存地址: 包含文件名的本地路径。父目录需已存在，已有文件将被覆盖。
+        回调函数: 按上述顺序接收五个进度值的函数。省略时静默下载，回调抛出的异常会中止下载。
+
+    Raises:
+        RequestException: 连接失败、请求超时或服务器返回 HTTP 错误状态。
+        OSError: 无法打开目标文件或写入失败。
     """
     开始 = time.monotonic()
 

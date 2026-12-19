@@ -31,6 +31,9 @@ class 配置项(ConfigParser):
     def 加载(self, 内容: str) -> 配置项:
         """把 INI 文本合并到当前配置。同一节中的同名项会被覆盖，其他项保留。
 
+        合并时可以更新已有键。一次传入的文本中，节名和同节内的键名不能重复。
+        如果解析中途失败，之前读到的内容仍可能留在当前配置中。
+
         Args:
             内容: 包含节名和键值对的 INI 文本。读取文件请用 `加载从文件`。
 
@@ -39,6 +42,7 @@ class 配置项(ConfigParser):
 
         Raises:
             MissingSectionHeaderError: 第一项前缺少节名，例如 `[窗口]`。
+            DuplicateSectionError: 本次传入的文本重复声明了同一个普通节。
             DuplicateOptionError: 本次传入的文本在同一节中重复定义了同一个键。
 
         Examples:
@@ -54,7 +58,7 @@ class 配置项(ConfigParser):
         return self
 
     def 加载从文件(self, 文件路径: str | PathLike[str]) -> 配置项:
-        """读取 UTF-8 文件并合并配置。成功后，调用 `保存()` 会写回这个文件。
+        """读取 UTF-8 文件并合并配置。合并规则同 `加载`。成功后，调用 `保存()` 会写回这个文件。
 
         Args:
             文件路径: INI 文件的位置，支持字符串和 `pathlib.Path`。
@@ -76,11 +80,19 @@ class 配置项(ConfigParser):
             Path(self.文件路径).write_text(self.取数据(), encoding="utf-8")
 
     def 取所有项名(self, 节名: str) -> list[str]:
-        """列出指定节的项名，包含从默认节继承的项。"""
+        """列出指定节的项名，包含从默认节继承的项。
+
+        Args:
+            节名: 方括号内的节名，省去方括号。
+        """
         return self.options(节名)
 
     def 取所有项名和值(self, 节名: str) -> list[tuple[str, str]]:
-        """列出指定节的项名与插值后的值。"""
+        """列出指定节的项名与插值后的值。
+
+        Args:
+            节名: 方括号内的节名，省去方括号。
+        """
         return self.items(节名)
 
     def 取所有节名(self) -> list[str]:
@@ -113,11 +125,26 @@ class 配置项(ConfigParser):
         self.set(节名称, 配置项名称, 值)
 
     def 删除配置项(self, 节名称: str, 配置项名称: str) -> bool:
-        """删除指定项并返回是否已删除。节不存在时抛出 NoSectionError。"""
+        """删除节中的一个配置项。
+
+        Args:
+            节名称: 要修改的节名，省去方括号。
+            配置项名称: 要删除的键，例如 `宽度`。只删除该节中显式定义的项。
+
+        Returns:
+            删除成功时返回 `True`。该节存在但没有指定项时返回 `False`。
+
+        Raises:
+            NoSectionError: 指定的节不存在。
+        """
         return self.remove_option(节名称, 配置项名称)
 
     def 删除节名(self, 节名称: str) -> bool:
-        """删除整节并返回是否已删除。"""
+        """删除整节并返回是否已删除。
+
+        Args:
+            节名称: 要连同所有配置项一起移除的节名，省去方括号。
+        """
         return self.remove_section(节名称)
 
     def 取数据(self) -> str:

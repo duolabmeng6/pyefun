@@ -1,4 +1,7 @@
-"""通过 pyperclip 访问系统剪贴板，需要可用的桌面剪贴板后端。"""
+"""通过 pyperclip 访问系统剪贴板，需要可用的桌面剪贴板后端。
+
+依赖 `pyefun[automation]`。没有可用的系统后端时，读写可能抛出 PyperclipException。
+"""
 
 
 def 取剪辑板文本() -> str:
@@ -9,7 +12,11 @@ def 取剪辑板文本() -> str:
 
 
 def 置剪辑板文本(str: str) -> None:
-    """以传入的文本替换当前剪贴板内容。"""
+    """以传入的文本替换当前剪贴板内容。
+
+    Args:
+        str: 要复制的文本，空字符串会清空剪贴板文本。
+    """
     import pyperclip
 
     pyperclip.copy(str)

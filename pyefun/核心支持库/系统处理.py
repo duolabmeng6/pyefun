@@ -49,7 +49,14 @@ def 系统_是否为mac系统() -> bool:
 
 
 def 延时(秒: float) -> None:
-    """暂停当前线程指定秒数，支持小数。传入负数会引发 ValueError。"""
+    """暂停当前线程。受系统调度影响，实际等待时间可能更长。
+
+    Args:
+        秒: 等待时长，单位为秒。例如 5 毫秒应传入 `0.005`。
+
+    Raises:
+        ValueError: 等待时间为负数。
+    """
     time.sleep(秒)
 
 
@@ -66,6 +73,7 @@ def 运行(cmd: str | Sequence[str]) -> str:
         OSError: 无法启动进程。
 
     Examples:
+        >>> from pyefun.系统 import 运行
         >>> import sys
         >>> 运行([sys.executable, "-c", "print(42)"]).strip()
         '42'

@@ -23,17 +23,34 @@ def _脚本(操作: str, *参数: str) -> str:
 
 
 def 系统通知(标题: str, 提示内容: str) -> None:
-    """在通知中心显示指定内容。"""
+    """在通知中心显示指定内容。
+
+    Args:
+        标题: 显示在通知顶部的标题。
+        提示内容: 通知正文，是否可见取决于系统通知设置。
+    """
     _脚本("display notification (item 2 of argv) with title (item 1 of argv)", 标题, 提示内容)
 
 
 def 系统对话框(标题: str, 提示内容: str) -> None:
-    """显示提醒框，等待用户确认。"""
+    """显示提醒框，等待用户确认。
+
+    Args:
+        标题: 提醒框的主标题。
+        提示内容: 标题下显示的说明文字。
+    """
     _脚本("display alert (item 1 of argv) message (item 2 of argv)", 标题, 提示内容)
 
 
 def 系统截图() -> tuple[bool, str | None]:
-    """交互式选择截图区域，成功时返回 True 和待调用方清理的临时路径。"""
+    """交互式选择截图区域，成功时返回 True 和待调用方清理的临时路径。
+
+    Returns:
+        截图成功时返回 `(True, 文件路径)`，取消或未生成有效图片时返回 `(False, None)`。
+
+    Raises:
+        OSError: 无法创建临时文件或运行系统截图工具。
+    """
     with NamedTemporaryFile(suffix=".png", delete=False) as 临时:
         路径 = Path(临时.name)
     try:
@@ -48,12 +65,23 @@ def 系统截图() -> tuple[bool, str | None]:
 
 
 def 启动MacOS软件(app路径: str) -> None:
-    """按应用路径打开新实例。"""
+    """按应用路径打开新实例。
+
+    Args:
+        app路径: 交给系统 open 命令的应用名称或应用包路径。
+
+    Raises:
+        CalledProcessError: 系统未能打开指定的应用。
+    """
     subprocess.run(["open", "-n", "-a", app路径], check=True)
 
 
 def 文本朗读(文本: str) -> None:
-    """使用系统声音朗读文本。"""
+    """使用系统声音朗读文本。
+
+    Args:
+        文本: 交给系统语音合成器朗读的内容，朗读结束后返回。
+    """
     _脚本("say (item 1 of argv)", 文本)
 
 
@@ -73,7 +101,14 @@ def 获取系统cpu信息() -> str:
 
 
 def 打开访达(路径: str) -> None:
-    """使用系统默认程序打开本地目录或文件。"""
+    """使用系统默认程序打开本地目录或文件。
+
+    Args:
+        路径: 本地文件或目录名，支持以 `~` 代表用户主目录。
+
+    Raises:
+        CalledProcessError: 系统未能打开目标文件或目录。
+    """
     subprocess.run(["open", Path(路径).expanduser().absolute()], check=True)
 
 
@@ -83,7 +118,11 @@ def 打开访达下载目录() -> None:
 
 
 def 设置开机自启动项(软件路径: str) -> None:
-    """将用户指定的应用加入登录项，可能触发系统授权。"""
+    """将用户指定的应用加入登录项，可能触发系统授权。
+
+    Args:
+        软件路径: 需经用户许可添加的应用完整路径。
+    """
     _脚本(
         'tell application "System Events" to make login item at end with properties {path:(item 1 of argv), hidden:false}',
         软件路径,
@@ -91,7 +130,11 @@ def 设置开机自启动项(软件路径: str) -> None:
 
 
 def 取消开机自启动项(软件路径: str) -> None:
-    """按登录项名称删除系统登录项。"""
+    """按登录项名称删除系统登录项。
+
+    Args:
+        软件路径: 要移除的登录项名称。沿用旧参数名，按名称匹配。
+    """
     _脚本('tell application "System Events" to delete login item (item 1 of argv)', 软件路径)
 
 
@@ -106,7 +149,18 @@ def _配置路径(名称: str) -> Path:
 
 
 def 使用plist文件设置开机自启动项(软件路径: str, 工作目录: str, plist文件名: str) -> None:
-    """覆盖当前用户的同名服务配置并请求重新加载，需用户授权。"""
+    """覆盖当前用户的同名服务配置并请求重新加载，需用户授权。
+
+    Args:
+        软件路径: 经用户授权运行的程序路径。
+        工作目录: 运行程序时使用的工作目录。
+        plist文件名: 当前用户的服务配置名称，不含目录或 `.plist` 后缀。
+
+    Raises:
+        ValueError: 名称为空、包含目录或目标是符号链接。
+        OSError: 无法写入配置文件。
+        CalledProcessError: 配置检查或加载失败，文件可能已经写入。
+    """
     路径 = _配置路径(plist文件名)
     with 路径.open("wb") as 文件:
         plistlib.dump(
@@ -126,17 +180,39 @@ def 使用plist文件设置开机自启动项(软件路径: str, 工作目录: s
 
 
 def 删除开机自启动项的plist文件(plist文件名: str) -> None:
-    """卸载并删除当前用户的同名服务配置。"""
+    """卸载并删除当前用户的同名服务配置。
+
+    Args:
+        plist文件名: 当前用户的服务配置名称，不含目录或 `.plist` 后缀。
+
+    Raises:
+        ValueError: 名称为空、包含目录或目标是符号链接。
+        FileNotFoundError: 指定的服务配置文件不存在。
+    """
     路径 = _配置路径(plist文件名)
     subprocess.run(["launchctl", "unload", "-w", 路径])
     路径.unlink()
 
 
 def 启动服务(服务名: str) -> None:
-    """请求 launchctl 启动已注册的服务，失败时抛出异常。"""
+    """请求 launchctl 启动已注册的服务，失败时抛出异常。
+
+    Args:
+        服务名: 已注册服务的标签，即配置里的 Label 字段。
+
+    Raises:
+        CalledProcessError: 系统服务管理器返回非零退出码。
+    """
     subprocess.run(["launchctl", "start", 服务名], check=True)
 
 
 def 停止服务(服务名: str) -> None:
-    """请求 launchctl 停止已注册的服务，失败时抛出异常。"""
+    """请求 launchctl 停止已注册的服务，失败时抛出异常。
+
+    Args:
+        服务名: 已注册服务的标签，即配置里的 Label 字段。
+
+    Raises:
+        CalledProcessError: 系统服务管理器返回非零退出码。
+    """
     subprocess.run(["launchctl", "stop", 服务名], check=True)

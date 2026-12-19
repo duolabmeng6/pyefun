@@ -15,7 +15,22 @@ def 发送QQ邮箱(
     邮件内容类型: str = "plain",
     附件文件: str | None = None,
 ) -> None:
-    """通过 TLS 发送纯文本或 HTML 邮件，附件使用本地路径。失败时传播异常。"""
+    """通过 TLS 发送纯文本或 HTML 邮件，附件使用本地路径。失败时传播异常。
+
+    Args:
+        发送邮箱号: 已开通 SMTP 的完整 QQ 邮箱地址。
+        接收邮箱号: 接收这封邮件的邮箱地址。
+        授权码: QQ 邮箱生成的 SMTP 授权码，请从安全的配置源读取。
+        邮件标题: 收件箱中显示的邮件主题。
+        邮件内容: 正文内容，可留空只发附件。
+        邮件内容类型: 文本子类型，纯文本用 `plain`，HTML 正文用 `html`。
+        附件文件: 单个附件的本地路径。省略时不添加附件。
+
+    Raises:
+        OSError: 读取附件失败或无法连接邮件服务器。
+        SMTPAuthenticationError: 服务器拒绝发件账号或授权码。
+        SMTPRecipientsRefused: 服务器拒绝全部收件地址。
+    """
     邮件 = EmailMessage()
     邮件["Subject"] = 邮件标题
     邮件["From"] = 发送邮箱号

@@ -1,4 +1,7 @@
-"""使用 PyGetWindow 操作当前桌面，依赖对应平台的窗口支持。"""
+"""使用 PyGetWindow 操作当前桌面，依赖对应平台的窗口支持。
+
+安装 `pyefun[automation]` 后，在受支持的图形桌面中使用。
+"""
 
 from __future__ import annotations
 
@@ -11,6 +14,12 @@ class 窗口操作:
     """按标题查找窗口或枚举窗口对象。PyGetWindow 需图形桌面，完整接口依赖 Windows。"""
 
     def __init__(self) -> None:
+        """加载 PyGetWindow 窗口管理接口。
+
+        Raises:
+            ModuleNotFoundError: 缺少 PyGetWindow 或其依赖。
+            NotImplementedError: 当前平台不支持 PyGetWindow。
+        """
         try:
             self._gw = _导入模块("pygetwindow")
         except ModuleNotFoundError as 错误:
@@ -34,7 +43,14 @@ class 窗口操作:
         return 方法(*参数)
 
     def 获取窗口(self, 窗口名称: str) -> Any:
-        """返回首个匹配的窗口对象，无匹配时返回 False。"""
+        """返回首个匹配的窗口对象，无匹配时返回 False。
+
+        Args:
+            窗口名称: 要在窗口标题中查找的文字。多个匹配项只取第一个。
+
+        Raises:
+            NotImplementedError: 当前平台的 PyGetWindow 不支持按标题查找。
+        """
         窗口 = self._调用("getWindowsWithTitle", 窗口名称)
         return 窗口[0] if 窗口 else False
 

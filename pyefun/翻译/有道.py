@@ -10,7 +10,15 @@ import requests
 def 有道翻译(
     app_id: str, SecretAccessKey: str, 欲翻译文本: str, 源语言: str = "auto", 目标语言: str = "zh"
 ) -> str | None:
-    """使用有道接口翻译文本。源语言 auto 表示自动检测。请求或解析失败时返回 None。"""
+    """使用有道接口翻译文本。源语言 auto 表示自动检测。请求或解析失败时返回 None。
+
+    Args:
+        app_id: 有道智云的应用 ID。
+        SecretAccessKey: 该应用对应的密钥。
+        欲翻译文本: 要发送给有道的原文。
+        源语言: 原文的语言代码，传入 `auto` 可请求自动识别。
+        目标语言: 目标语言代码，须由当前服务支持。
+    """
     try:
         YOUDAO_URL = "https://openapi.youdao.com/api"
         APP_KEY = app_id

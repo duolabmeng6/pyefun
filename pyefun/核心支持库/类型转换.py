@@ -15,22 +15,62 @@ _位数检查下限 = sys.int_info.str_digits_check_threshold
 
 
 def 到文本(bytes: bytes | bytearray | memoryview) -> str:
-    """按 UTF-8 解码字节数据，无效字节会引发 UnicodeDecodeError。"""
+    """按 UTF-8 解码字节数据。
+
+    Args:
+        bytes: 要解码的 UTF-8 数据，可传字节串、字节数组或内存视图。
+
+    Raises:
+        UnicodeDecodeError: 输入中含有无效的 UTF-8 字节序列。
+    """
     return str(bytes, encoding="utf-8")
 
 
 def 到字节集(str: str) -> bytes:
-    """将文本编码为 UTF-8 字节串。"""
+    """将文本编码为 UTF-8 字节串。
+
+    Args:
+        str: 要编码的字符串，原有换行会保留。
+
+    Examples:
+        from pyefun.基础 import 到字节集, 到文本
+
+        数据 = 到字节集("中文")
+        assert len(数据) == 6
+        assert 到文本(数据) == "中文"
+    """
     return str.encode("utf-8")
 
 
 def 到数值(val: str | bytes | float) -> float:
-    """转换为浮点数，支持科学计数法文本。"""
+    """转换为浮点数，支持科学计数法文本。
+
+    Args:
+        val: 数值、十进制数字文本或对应的字节串。转换大整数时可能损失精度。
+
+    Raises:
+        ValueError: 内容无法按 float 的规则解析。
+    """
     return float(val)
 
 
 def 到整数(val: str | bytes | float) -> int:
-    """保留整数精度。整数文本超出 Python 位数限制抛出 ValueError。小数和科学计数法按浮点数向零截断。"""
+    """转换为整数。小数和科学计数法先转换为浮点数，再向零截断。
+
+    Args:
+        val: 数值、数字文本或对应的字节串。整数文本直接解析以保留精度。
+
+    Raises:
+        ValueError: 内容无法转换、值为 NaN 或整数文本超过 Python 的位数限制。
+        OverflowError: 浮点值为正无穷或负无穷。
+
+    Examples:
+        from pyefun.基础 import 到整数, 向下取整
+
+        assert 到整数("9007199254740993") == 9007199254740993
+        assert 到整数("-7.8") == -7
+        assert 向下取整(-7.8) == -8
+    """
     # 常见的小数文本直接解析，避免批量转换时每一项都先触发 ValueError。
     if type(val) is str and "." in val:
         val = float(val)
@@ -49,15 +89,47 @@ def 到整数(val: str | bytes | float) -> int:
 
 
 def 到时间(str: str | int) -> 日期时间:
-    """将日期文本、"now" 或 Unix 秒时间戳转换为日期时间对象。"""
+    """将日期文本、"now" 或 Unix 秒时间戳转换为日期时间对象。
+
+    Args:
+        str: ISO 日期时间文本、"now" 或整数秒时间戳。无时区文本按 UTC 解析，整数按上海时区显示。
+    """
     return 创建日期时间(str)
 
 
 def json到文本(obj: Any) -> str:
-    """沿用类型转换模块的标准库输出格式，根包另提供紧凑格式的同名函数。"""
+    """沿用类型转换模块的标准库输出格式，根包另提供紧凑格式的同名函数。
+
+    Args:
+        obj: 可由 json.dumps 编码的 Python 对象，如字典、列表或字符串。
+
+    Returns:
+        JSON 字符串。此版本会转义中文，默认在逗号和冒号后加空格。
+
+    Raises:
+        TypeError: 对象或嵌套成员不受标准 JSON 编码器支持。
+
+    Examples:
+        from pyefun.核心支持库.类型转换 import json到文本
+        from pyefun.数据处理 import json到文本 as 紧凑编码
+
+        assert json到文本({"n": 2}) == '{"n": 2}'
+        assert 紧凑编码({"n": 2}) == '{"n":2}'
+    """
     return json.dumps(obj)
 
 
 def json解析(obj: str | bytes | bytearray) -> Any:
-    """解析 JSON 文本或字节数据。"""
+    """解析 JSON 文本或字节数据。
+
+    Args:
+        obj: 完整的 JSON 文本或其 UTF-8、UTF-16、UTF-32 字节数据。
+
+    Returns:
+        JSON 对象转成字典，数组转成列表，null 转成 None。
+
+    Raises:
+        JSONDecodeError: 输入不符合 JSON 语法。
+        UnicodeDecodeError: 字节数据无法按识别到的编码解码。
+    """
     return json.loads(obj)

@@ -1,4 +1,4 @@
-"""兼容旧版 XLS 文件。XLSX 请使用 excel_openpyxl。"""
+"""通过 xlrd、xlwt 和 xlutils 读写旧版 XLS 文件。XLSX 请使用 excel_openpyxl。"""
 
 from __future__ import annotations
 
@@ -13,7 +13,16 @@ class Excel:
     """打开 XLS 格式工作簿，编辑模式使用可写副本。"""
 
     def 打开Excel(self, 文件路径: str, 编辑: bool = False, 保留样式: bool = False) -> None:
-        """读取 XLS 工作簿，编辑和保留格式均默认关闭。"""
+        """读取 XLS 工作簿，编辑和保留格式均默认关闭。
+
+        Args:
+            文件路径: 要读取的 .xls 文件路径。
+            编辑: 设为 True 时创建可写副本。读取仍取自原始工作簿，查看改动需保存后重新打开。
+            保留样式: 设为 True 时读取原有格式信息，便于复制工作簿时保留样式。
+
+        Raises:
+            FileNotFoundError: 没有找到指定文件。
+        """
         self.工作簿读操作 = xlrd.open_workbook(
             filename=文件路径,
             verbosity=0,
@@ -34,14 +43,34 @@ class Excel:
         return Excel写工作簿(wb)
 
     def 取sheet从索引(self, 索引: int) -> ExcelSheet:
-        """索引从0开始"""
+        """按索引取 XLS 工作表，索引从 0 开始。
+
+        Args:
+            索引: 工作表的位置，0 对应第一张表。
+
+        Returns:
+            关联原始数据的工作表，编辑模式下还可写入副本。
+
+        Raises:
+            IndexError: 工作表索引超出范围。
+        """
         sh = self.工作簿读操作.sheet_by_index(索引)
         if self.编辑:
             self.sheetw = self.工作簿写操作.wb.get_sheet(索引)
         return ExcelSheet(sh, sheetw=self.sheetw)
 
     def 取sheet从名称(self, 名称: str) -> ExcelSheet:
-        """按表名定位工作表。"""
+        """按表名定位工作表。
+
+        Args:
+            名称: 已有工作表的完整表名，区分大小写。
+
+        Returns:
+            关联原始数据的工作表，编辑模式下还可写入副本。
+
+        Raises:
+            XLRDError: 工作簿中没有指定表名。
+        """
         sh = self.工作簿读操作.sheet_by_name(名称)
         if self.编辑:
             self.sheetw = self.工作簿写操作.wb.get_sheet(名称)
@@ -56,7 +85,11 @@ class Excel:
         return self.工作簿读操作.sheet_names()
 
     def 保存(self, 文件路径: str) -> None:
-        """写出 XLS 文件，覆盖同名文件。"""
+        """将编辑副本写入 XLS 文件，覆盖同名文件。打开工作簿时需设置 编辑=True。
+
+        Args:
+            文件路径: 要写入的 .xls 文件路径。要保留原文件，请指定另一个名称。
+        """
         self.工作簿写操作.保存(文件路径)
 
 
@@ -66,6 +99,12 @@ class ExcelSheet:
     def __init__(
         self, sheet: xlrd.sheet.Sheet | None = None, sheetw: xlwt.Worksheet | None = None
     ) -> None:
+        """关联 XLS 的读取对象和写入对象。仅读取文件时只需传入 sheet。
+
+        Args:
+            sheet: 读取原始数据用的 xlrd 工作表，新建可写表时可省略。
+            sheetw: 写入数据用的 xlwt 工作表，只读时可省略。
+        """
         self.sheet = sheet
         self.sheetw = sheetw
 
@@ -86,27 +125,69 @@ class ExcelSheet:
         return self.sheet.name
 
     def 取行所有内容(self, 行: int) -> list[Any]:
-        """按列读取指定行。"""
+        """按列读取指定行。
+
+        Args:
+            行: 行索引，0 对应第一行。
+
+        Returns:
+            从左到右排列的单元格值，普通空白格为空字符串。
+        """
         return self.sheet.row_values(行)
 
     def 取列所有内容(self, 列: int) -> list[Any]:
-        """按行读取指定列。"""
+        """按行读取指定列。
+
+        Args:
+            列: 列索引，0 对应 A 列。
+
+        Returns:
+            从上到下排列的单元格值，普通空白格为空字符串。
+        """
         return self.sheet.col_values(列)
 
     def 取内容(self, 行: int, 列: int) -> Any:
-        """按行列取单元格的值。"""
+        """按行列取单元格的值。
+
+        Args:
+            行: 行索引，0 对应第一行。
+            列: 列索引，0 对应 A 列。
+
+        Returns:
+            原始工作表中的值，例如数字或文本。普通空白格返回空字符串。
+
+        Raises:
+            IndexError: 行或列索引超出已读取的数据范围。
+        """
         return self.sheet.cell_value(行, 列)
 
     def 置内容(self, 行: int, 列: int, 内容: Any, 样式: xlwt.XFStyle | None = None) -> None:
-        """向可写表中写入内容和可选样式。"""
+        """向可写的 XLS 表中写入内容和可选样式。A1 对应 (0, 0)。
+
+        Args:
+            行: 行索引，0 对应第一行。
+            列: 列索引，0 对应 A 列。
+            内容: 待写入的数据，例如文本或数字。用 添加sheet() 新建的表不能重复写同一格。
+            样式: 单元格格式，可用 创建Excel样式() 构造。省略时使用 xlwt 默认样式。
+        """
         self.sheetw.write(行, 列, 内容, 样式 if 样式 is not None else xlwt.Style.default_style)
 
     def 置列宽(self, 列: int, 宽度: int) -> None:
-        """设置列宽，单位为默认字体的字符宽度。"""
+        """设置列宽，单位为默认字体的字符宽度。
+
+        Args:
+            列: 列索引，0 对应 A 列。
+            宽度: 按默认字体估算的字符宽度，写入时换算为 1/256 字符宽度单位。
+        """
         self.sheetw.col(列).width = 宽度 * 256
 
     def 置行高(self, 行: int, 高度: int) -> None:
-        """设置行高，单位为磅。"""
+        """设置行高，单位为磅。
+
+        Args:
+            行: 行索引，0 对应第一行。
+            高度: 行高，单位为磅，例如 18。
+        """
         self.sheetw.row(行).height_mismatch = True
         self.sheetw.row(行).height = 高度 * 20
 
@@ -120,7 +201,17 @@ class ExcelSheet:
         scale_x: float = 1,
         scale_y: float = 1,
     ) -> None:
-        """从 BMP 文件插图，x、y 为像素偏移量。"""
+        """从 BMP 文件插图，x、y 为像素偏移量。
+
+        Args:
+            row: 图片左上角所在的行索引，0 对应第一行。
+            col: 图片左上角所在的列索引，0 对应 A 列。
+            filename: 未压缩的 24 位 BMP 图片路径。
+            x: 距单元格左边缘的像素数。
+            y: 距单元格上边缘的像素数。
+            scale_x: 宽度缩放倍数，1 保持原宽。
+            scale_y: 高度缩放倍数，1 保持原高。
+        """
         self.sheetw.insert_bitmap(
             row=row, col=col, filename=filename, x=x, y=y, scale_x=scale_x, scale_y=scale_y
         )
@@ -135,7 +226,17 @@ class ExcelSheet:
         scale_x: float = 1,
         scale_y: float = 1,
     ) -> None:
-        """从 BMP 字节串插图，支持分方向缩放。"""
+        """从 BMP 字节串插图，支持分方向缩放。
+
+        Args:
+            row: 图片左上角所在的行索引，0 对应第一行。
+            col: 图片左上角所在的列索引，0 对应 A 列。
+            data: 未压缩的 24 位 BMP 文件完整字节，包含文件头。
+            x: 距单元格左边缘的像素数。
+            y: 距单元格上边缘的像素数。
+            scale_x: 宽度缩放倍数，1 保持原宽。
+            scale_y: 高度缩放倍数，1 保持原高。
+        """
         self.sheetw.insert_bitmap_data(
             row=row, col=col, data=data, x=x, y=y, scale_x=scale_x, scale_y=scale_y
         )
@@ -145,25 +246,58 @@ class Excel写工作簿:
     """封装 xlwt 工作簿。省略 wb 时创建独立实例。"""
 
     def __init__(self, wb: xlwt.Workbook | None = None) -> None:
+        """为已有或新建的 XLS 工作簿提供写入接口。
+
+        Args:
+            wb: 已有的 xlwt 工作簿。省略时创建新的空工作簿。
+        """
         self.wb = wb if wb is not None else xlwt.Workbook()
 
     def 添加sheet(self, 名称: str) -> ExcelSheet:
-        """按名称新增可写工作表。"""
+        """按名称新增可写工作表。
+
+        Args:
+            名称: 新工作表的名称，最多 31 个字符。忽略大小写后仍须与已有表名不同。
+
+        Returns:
+            新建的可写工作表，行列索引从 0 开始。
+        """
         sh = self.wb.add_sheet(名称)
         return ExcelSheet(sheetw=sh)
 
     def 取sheet从名称(self, 名称: str) -> ExcelSheet:
-        """按表名定位工作表。"""
+        """按表名定位工作表。
+
+        Args:
+            名称: 已有工作表的完整表名，xlwt 查找时忽略大小写。
+
+        Returns:
+            仅用于写入的工作表。
+        """
         sh = self.wb.get_sheet(名称)
         return ExcelSheet(sheetw=sh)
 
     def 取sheet从索引(self, 索引: int) -> ExcelSheet:
-        """按从 0 开始的索引取可写工作表。"""
+        """按从 0 开始的索引取可写工作表。
+
+        Args:
+            索引: 工作表的位置，0 对应第一张表。
+
+        Returns:
+            仅用于写入的工作表。
+
+        Raises:
+            IndexError: 工作表索引超出范围。
+        """
         sh = self.wb.get_sheet(索引)
         return ExcelSheet(sheetw=sh)
 
     def 保存(self, 文件路径: str) -> None:
-        """写出 XLS 文件，覆盖同名文件。"""
+        """写出 XLS 文件，覆盖同名文件。
+
+        Args:
+            文件路径: 要写入的 .xls 文件路径。要保留原文件，请指定另一个名称，保存前至少添加一张表。
+        """
         self.wb.save(文件路径)
 
 
@@ -177,7 +311,11 @@ class Excel字体(xlwt.Font):
 
     @轮廓.setter
     def 轮廓(self, value: bool) -> None:
-        """设置轮廓。"""
+        """设置轮廓。
+
+        Args:
+            value: 是否设置文字轮廓标记。
+        """
         self.outline = value
 
     @property
@@ -187,7 +325,11 @@ class Excel字体(xlwt.Font):
 
     @阴影.setter
     def 阴影(self, value: bool) -> None:
-        """设置阴影。"""
+        """设置阴影。
+
+        Args:
+            value: 是否设置文字阴影标记。
+        """
         self.shadow = value
 
     @property
@@ -197,7 +339,11 @@ class Excel字体(xlwt.Font):
 
     @字体名称.setter
     def 字体名称(self, value: str) -> None:
-        """设置字体名称。"""
+        """设置字体名称。
+
+        Args:
+            value: 显示文本的字体名称，如宋体。
+        """
         self.name = value
 
     @property
@@ -207,7 +353,11 @@ class Excel字体(xlwt.Font):
 
     @颜色.setter
     def 颜色(self, value: int) -> None:
-        """设置颜色。"""
+        """设置颜色。
+
+        Args:
+            value: XLS 调色板的颜色索引，0 为黑色。
+        """
         self.colour_index = value
 
     @property
@@ -217,7 +367,11 @@ class Excel字体(xlwt.Font):
 
     @大小.setter
     def 大小(self, value: int) -> None:
-        """设置字号，单位为磅。"""
+        """设置字号，单位为磅。
+
+        Args:
+            value: 字号，单位为磅。写入 12 后读回 240，读取单位为 1/20 磅。
+        """
         self.height = 20 * value
 
     @property
@@ -227,7 +381,11 @@ class Excel字体(xlwt.Font):
 
     @下划线.setter
     def 下划线(self, value: int) -> None:
-        """设置下划线。"""
+        """设置下划线。
+
+        Args:
+            value: 下划线样式，0 表示无下划线，1 表示单下划线。
+        """
         self.underline = value
 
     @property
@@ -237,7 +395,11 @@ class Excel字体(xlwt.Font):
 
     @斜体.setter
     def 斜体(self, value: bool) -> None:
-        """设置斜体。"""
+        """设置斜体。
+
+        Args:
+            value: 是否倾斜文字。
+        """
         self.italic = value
 
     @property
@@ -247,7 +409,11 @@ class Excel字体(xlwt.Font):
 
     @粗体.setter
     def 粗体(self, value: bool) -> None:
-        """设置粗体。"""
+        """设置粗体。
+
+        Args:
+            value: 是否加粗文字。
+        """
         self.bold = value
 
     @property
@@ -257,7 +423,11 @@ class Excel字体(xlwt.Font):
 
     @删除线.setter
     def 删除线(self, value: bool) -> None:
-        """设置删除线。"""
+        """设置删除线。
+
+        Args:
+            value: 是否在文字中间加删除线。
+        """
         self.struck_out = value
 
 
@@ -285,7 +455,11 @@ class Excel对齐方式(xlwt.Alignment):
 
     @水平方向.setter
     def 水平方向(self, value: int) -> None:
-        """设置水平方向。"""
+        """设置水平方向。
+
+        Args:
+            value: 水平对齐常量，如 Excel对齐方式.水平_左对齐。
+        """
         self.horz = value
 
     @property
@@ -295,7 +469,11 @@ class Excel对齐方式(xlwt.Alignment):
 
     @垂直方向.setter
     def 垂直方向(self, value: int) -> None:
-        """设置垂直方向。"""
+        """设置垂直方向。
+
+        Args:
+            value: 垂直对齐常量，如 Excel对齐方式.垂直_顶端对齐。
+        """
         self.vert = value
 
     @property
@@ -305,7 +483,11 @@ class Excel对齐方式(xlwt.Alignment):
 
     @自动换行.setter
     def 自动换行(self, value: int) -> None:
-        """设置自动换行。"""
+        """设置自动换行。
+
+        Args:
+            value: 设为 1 启用单元格内换行，0 关闭。
+        """
         if value:
             self.wrap = 1
         else:
@@ -322,7 +504,11 @@ class Excel样式(xlwt.XFStyle):
 
     @字体.setter
     def 字体(self, value: xlwt.Font) -> None:
-        """设置字体。"""
+        """设置字体。
+
+        Args:
+            value: 字体和字号设置，可用 创建Excel字体() 构造。
+        """
         self.font = value
 
     @property
@@ -332,7 +518,11 @@ class Excel样式(xlwt.XFStyle):
 
     @对齐方式.setter
     def 对齐方式(self, value: xlwt.Alignment) -> None:
-        """设置对齐方式。"""
+        """设置对齐方式。
+
+        Args:
+            value: 水平和垂直对齐设置，可用 创建Excel对齐方式() 构造。
+        """
         self.alignment = value
 
     @property
@@ -342,7 +532,11 @@ class Excel样式(xlwt.XFStyle):
 
     @边框.setter
     def 边框(self, value: xlwt.Borders) -> None:
-        """设置边框。"""
+        """设置边框。
+
+        Args:
+            value: 四边的线型与颜色，可用 创建Excel边框() 构造。
+        """
         self.borders = value
 
     @property
@@ -352,19 +546,35 @@ class Excel样式(xlwt.XFStyle):
 
     @背景颜色.setter
     def 背景颜色(self, value: xlwt.Pattern) -> None:
-        """设置背景颜色。"""
+        """设置背景颜色。
+
+        Args:
+            value: 单元格填充样式，可用 创建Excel背景颜色() 构造。
+        """
         self.pattern = value
 
 
 def 打开Excel(文件路径: str, 编辑: bool = False, 保留样式: bool = False) -> Excel:
-    """读取 XLS 工作簿，编辑和保留格式均默认关闭。"""
+    """读取 XLS 工作簿，编辑和保留格式均默认关闭。
+
+    Args:
+        文件路径: 要读取的 .xls 文件路径。
+        编辑: 设为 True 时创建可写副本。读取仍取自原始工作簿，查看改动需保存后重新打开。
+        保留样式: 设为 True 时读取原有格式信息，便于复制工作簿时保留样式。
+
+    Returns:
+        已打开的 XLS 工作簿，可按名称或索引获取工作表。
+
+    Raises:
+        FileNotFoundError: 没有找到指定文件。
+    """
     excel = Excel()
     excel.打开Excel(文件路径, 编辑=编辑, 保留样式=保留样式)
     return excel
 
 
 def 创建Excel空工作簿() -> Excel写工作簿:
-    """创建一个空白的工作簿"""
+    """创建可写的 XLS 工作簿。先调用 `添加sheet()` 创建工作表，A1 对应 (0, 0)。"""
     excel = Excel写工作簿()
     return excel
 
@@ -380,7 +590,22 @@ def 创建Excel字体(
     粗体: bool = False,
     删除线: bool = False,
 ) -> Excel字体:
-    """创建字体，大小以磅为单位，颜色为调色板索引。"""
+    """创建字体，大小以磅为单位，颜色为调色板索引。
+
+    Args:
+        字体名称: 显示文本的字体名称，如宋体。
+        轮廓: 是否设置文字轮廓标记。
+        阴影: 是否设置文字阴影标记。
+        颜色: XLS 调色板的颜色索引，0 为黑色。
+        大小: 字号，单位为磅。写入 12 后读回 240，读取单位为 1/20 磅。
+        下划线: 是否添加单下划线。
+        斜体: 是否倾斜文字。
+        粗体: 是否加粗文字。
+        删除线: 是否在文字中间加删除线。
+
+    Returns:
+        可传给 创建Excel样式() 的字体对象。
+    """
     字体 = Excel字体()
     字体.轮廓 = 轮廓
     字体.阴影 = 阴影
@@ -399,7 +624,13 @@ def 创建Excel对齐方式(
     垂直方向: int = Excel对齐方式.垂直_居中对齐,
     自动换行: bool = False,
 ) -> Excel对齐方式:
-    """创建对齐设置，默认水平和垂直居中。"""
+    """创建对齐设置，默认水平和垂直居中。
+
+    Args:
+        水平方向: 水平对齐常量，如 Excel对齐方式.水平_左对齐。
+        垂直方向: 垂直对齐常量，如 Excel对齐方式.垂直_顶端对齐。
+        自动换行: 文字较长时是否在单元格内换行。
+    """
     对齐方式 = Excel对齐方式()
     对齐方式.水平方向 = 水平方向
     对齐方式.垂直方向 = 垂直方向
@@ -417,7 +648,18 @@ def 创建Excel边框(
     顶边颜色: int = 64,
     底边颜色: int = 64,
 ) -> xlwt.Borders:
-    """为四条边分别设置线型和颜色索引。"""
+    """为四条边分别设置线型和颜色索引。
+
+    Args:
+        左边边框: 左边线型，0 为无边框，1 为细线。
+        右边边框: 右边线型，0 为无边框，1 为细线。
+        顶边边框: 顶边线型，0 为无边框，1 为细线。
+        底边边框: 底边线型，0 为无边框，1 为细线。
+        左边颜色: 左边的调色板颜色索引，64 为自动颜色。
+        右边颜色: 右边的调色板颜色索引，64 为自动颜色。
+        顶边颜色: 顶边的调色板颜色索引，64 为自动颜色。
+        底边颜色: 底边的调色板颜色索引，64 为自动颜色。
+    """
     borders = xlwt.Borders()
     borders.left = 左边边框
     borders.right = 右边边框
@@ -431,7 +673,11 @@ def 创建Excel边框(
 
 
 def 创建Excel背景颜色(颜色索引: int | None = None) -> xlwt.Pattern:
-    """使用调色板索引填充，None 表示不填充。"""
+    """使用调色板索引填充，None 表示不填充。
+
+    Args:
+        颜色索引: 填充色在 XLS 调色板中的索引。传入数字时使用纯色填充。
+    """
     pattern = xlwt.Pattern()
     if 颜色索引 is not None:
         pattern.pattern = xlwt.Pattern.SOLID_PATTERN
@@ -440,7 +686,12 @@ def 创建Excel背景颜色(颜色索引: int | None = None) -> xlwt.Pattern:
 
 
 def 创建Excel保护(单元格锁定: int = 1, 公式隐藏: int = 0) -> xlwt.Protection:
-    """配置单元格锁定与公式隐藏标记。"""
+    """配置单元格锁定与公式隐藏标记。
+
+    Args:
+        单元格锁定: 工作表启用保护后，1 锁定单元格，0 允许修改。
+        公式隐藏: 工作表启用保护后，1 隐藏公式，0 显示公式。
+    """
     protection = xlwt.Protection()
     protection.cell_locked = 单元格锁定
     protection.formula_hidden = 公式隐藏
@@ -454,7 +705,18 @@ def 创建Excel样式(
     背景颜色: xlwt.Pattern | None = None,
     保护: xlwt.Protection | None = None,
 ) -> Excel样式:
-    """组合各项格式，省略的部分按次创建独立默认值。"""
+    """组合各项格式，省略的部分按次创建独立默认值。
+
+    Args:
+        字体: 字体和字号设置，可用 创建Excel字体() 构造。
+        对齐方式: 水平和垂直对齐设置，可用 创建Excel对齐方式() 构造。
+        边框: 四边的线型与颜色，可用 创建Excel边框() 构造。
+        背景颜色: 单元格填充样式，可用 创建Excel背景颜色() 构造。
+        保护: 单元格锁定和公式隐藏设置，可用 创建Excel保护() 构造。
+
+    Returns:
+        可直接传给 ExcelSheet.置内容 的样式对象。
+    """
     样式 = Excel样式()
     样式.字体 = 字体 if 字体 is not None else 创建Excel字体()
     样式.对齐方式 = 对齐方式 if 对齐方式 is not None else 创建Excel对齐方式()

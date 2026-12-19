@@ -39,7 +39,12 @@ def 取本机ip地址() -> str:
 
 
 def 检测端口是否被占用(ip: str, port: int) -> bool:
-    """尝试连接指定的 TCP 服务，成功返回 True，连接失败或超时返回 False。"""
+    """尝试连接指定的 TCP 服务，成功返回 True，连接失败或超时返回 False。
+
+    Args:
+        ip: 目标主机的 IP 地址或可解析的主机名。
+        port: 要连接的 TCP 端口号。连接超时设为 3 秒。
+    """
     try:
         with socket.create_connection((ip, port), timeout=3):
             return True

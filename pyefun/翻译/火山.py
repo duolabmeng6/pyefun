@@ -10,7 +10,15 @@ def 火山翻译(
     源语言: str = "auto",
     目标语言: str = "zh",
 ) -> str | None:
-    """使用火山接口翻译文本。源语言 auto 表示自动检测。请求或解析失败时返回 None。"""
+    """使用火山接口翻译文本。源语言 auto 表示自动检测。请求或解析失败时返回 None。
+
+    Args:
+        AccessKeyID: 有机器翻译权限的火山引擎访问密钥 ID。
+        SecretAccessKey: 与该 ID 对应的访问密钥。
+        欲翻译文本: 要发送给火山的原文。
+        源语言: 原文的语言代码。`auto` 会转换为空字符串，交给服务识别。
+        目标语言: 目标语言代码，须由当前服务支持。
+    """
     from volcengine.ApiInfo import ApiInfo
     from volcengine.base.Service import Service
     from volcengine.Credentials import Credentials

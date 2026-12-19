@@ -48,7 +48,14 @@ def _兼容库() -> ModuleType | None:
 
 
 def 时间_设置语言包(名称: str = "zh") -> None:
-    """设置友好时间和格式化语言。内置 zh、en，安装 pyefun[time] 后可用其他语言。"""
+    """设置友好时间和格式化语言。内置 zh、en，安装 pyefun[time] 后可用其他语言。
+
+    Args:
+        名称: 语言代码，例如中文用 `zh`，英文用 `en`。此设置会影响后续格式化。
+
+    Raises:
+        ValueError: 仅使用内置实现时，语言代码超出中英文范围。
+    """
     if (pendulum := _兼容库()) is None:
         _设置语言(名称)
     else:
@@ -63,6 +70,7 @@ class 日期时间:
             保留，无时区文本和 "now" 使用 UTC。沿用旧版约定，整数按上海时区显示。
 
     Examples:
+        >>> from pyefun.时间 import 日期时间
         >>> 日期时间("2024-01-31").增减日期时间(months=1).取日期()
         '2024-02-29'
     """
@@ -82,7 +90,17 @@ class 日期时间:
                 raise ValueError("需要一个日期时间，不能使用时长或区间")
 
     def 到文本(self, format: str = "YYYY-MM-DD HH:mm:ss") -> str:
-        """使用日期标记输出文本，例如 YYYY年MM月DD日。方括号中的文字原样保留。"""
+        """使用日期标记输出文本，例如 YYYY年MM月DD日。方括号中的文字原样保留。
+
+        Args:
+            format: 日期格式模板，默认 `YYYY-MM-DD HH:mm:ss`。大写 MM 表示月份，小写 mm 表示分钟。
+
+        Examples:
+            from pyefun.时间 import 日期时间
+
+            开始 = 日期时间("2025-06-03T08:09:00")
+            assert 开始.到文本("MM月DD日 HH:mm") == "06月03日 08:09"
+        """
         return self.t.format(format)
 
     def 取时间戳(self) -> int:
@@ -148,7 +166,19 @@ class 日期时间:
     def 设置年月日(
         self, year: int | None = None, month: int | None = None, day: int | None = None
     ) -> Self:
-        """设置年月日，省略的字段保持不变。无效日期抛出 ValueError。"""
+        """替换年月日。省略或传 None 的字段保持原值。
+
+        Args:
+            year: 目标公历年，范围 1 至 9999。
+            month: 目标月份，范围 1 至 12。
+            day: 目标日期，从 1 开始，不能超出该月天数。
+
+        Returns:
+            修改后的当前对象，可继续链式调用。需要保留原值时先调用 `copy()`。
+
+        Raises:
+            ValueError: 调整后的日期无效，例如将 1 月 31 日的月份直接改为 2 月。
+        """
         self.t = self.t.on(
             self.t.year if year is None else int(year),
             self.t.month if month is None else int(month),
@@ -157,7 +187,19 @@ class 日期时间:
         return self
 
     def 设置时分秒(self, hour: int = 0, minute: int = 0, second: int = 0) -> Self:
-        """设置时分秒，省略的字段和微秒都置零。"""
+        """设置时分秒，省略的字段和微秒都置零。
+
+        Args:
+            hour: 24 小时制的小时数，范围 0 至 23。
+            minute: 分钟数，范围 0 至 59。
+            second: 整秒数，范围 0 至 59。
+
+        Returns:
+            修改后的当前对象，可继续链式调用。需要保留原值时先调用 `copy()`。
+
+        Raises:
+            ValueError: 小时、分钟或秒超出有效范围。
+        """
         self.t = self.t.at(hour, minute, second)
         return self
 
@@ -171,7 +213,28 @@ class 日期时间:
         minutes: int = 0,
         seconds: int = 0,
     ) -> Self:
-        """依次调整年月、周日和时分秒。负数表示向前推算，跨月会适配月末。"""
+        """先调整年月，再调整周和天，最后调整时分秒。各项为负数时向前推算。
+
+        Args:
+            years: 增减的日历年数，闰日遇平年会调整至 2 月末。
+            months: 增减的日历月数，目标月无对应日期时取月末。
+            weeks: 增减的周数，每周按 7 天计算。
+            days: 增减的天数，可与周数叠加。
+            hours: 增减的小时数，可以跨日。
+            minutes: 增减的分钟数，例如 -30 表示提前半小时。
+            seconds: 增减的秒数，可以跨分钟。
+
+        Returns:
+            修改后的当前对象，可继续链式调用。需要保留原值时先调用 `copy()`。
+
+        Examples:
+            from pyefun.时间 import 日期时间
+
+            起点 = 日期时间("2024-01-31")
+            到期 = 起点.copy().增减日期时间(months=1)
+            assert 到期.取日期() == "2024-02-29"
+            assert 起点.取日期() == "2024-01-31"
+        """
         self.t = self.t.add(
             years=years,
             months=months,
@@ -192,6 +255,14 @@ class 日期时间:
         Returns:
             分别用整年、月、日、时、分、秒、周表示的总间隔。两小时的
             间隔对应 hours=2、minutes=120 和 seconds=7200。
+
+        Examples:
+            from pyefun.时间 import 日期时间
+
+            开始 = 日期时间("2025-03-01T08:00:00")
+            结束 = 日期时间("2025-03-01T09:30:00")
+            assert 开始.取时间间隔(结束)["minutes"] == 90
+            assert 结束.取时间间隔(开始)["seconds"] == -5400
         """
         目标 = datetime.t if isinstance(datetime, 日期时间) else datetime
         if isinstance(self.t, _时刻):
@@ -240,7 +311,17 @@ _标准日期 = re.compile(
 
 
 def 日期到时间戳(str: str | int = "now") -> int:
-    """将日期时间文本或 Unix 秒时间戳转换为整数秒，默认使用当前时间。"""
+    """将日期时间文本或 Unix 秒时间戳转换为整数秒，默认使用当前时间。
+
+    Args:
+        str: ISO 日期时间文本、`"now"` 或整数秒。未带时区偏移的文本按 UTC 解释。
+
+    Examples:
+        from pyefun.时间 import 日期到时间戳
+
+        assert 日期到时间戳("1970-01-01T00:00:00Z") == 0
+        assert 日期到时间戳("1970-01-01T08:00:00+08:00") == 0
+    """
     # 仅处理 UTC 和上海本地时间都能表示的整数秒，保留越界和子类行为。
     if type(str) is int and -62_135_596_800 <= str <= 253_402_271_999:
         return str
@@ -304,12 +385,31 @@ def now() -> 日期时间:
 
 
 def 创建日期时间(timestr: str | int) -> 日期时间:
-    """从日期时间文本或 Unix 秒时间戳创建日期时间对象。"""
+    """从日期时间文本或 Unix 秒时间戳创建日期时间对象。
+
+    Args:
+        timestr: ISO 日期时间文本、`"now"` 或整数秒时间戳。无时区的文本按 UTC 解释，时间戳按上海时区显示。
+    """
     return 日期时间(timestr)
 
 
 def 时间迭代(start: str, end: str) -> Interval[DateTime]:
-    """创建时间区间。调用结果的 range("days") 可逐日遍历，包含可到达的终点。"""
+    """按两个日期时间创建可逐步遍历的区间。
+
+    Args:
+        start: 区间的起始日期或时间，迭代时首先得到此时刻。
+        end: 区间的截止日期或时间。早于起点时按时间倒序遍历。
+
+    Returns:
+        可迭代的时间区间，用 `range("days")` 逐日取值，步长恰好到达终点时包含终点。
+
+    Examples:
+        from pyefun.时间 import 时间迭代
+
+        区间 = 时间迭代("2024-02-28", "2024-03-01")
+        日期 = [时刻.to_date_string() for 时刻 in 区间.range("days")]
+        assert 日期 == ["2024-02-28", "2024-02-29", "2024-03-01"]
+    """
     起点, 终点 = 日期时间(start).t, 日期时间(end).t
     if (pendulum := _兼容库()) is None:
         return _区间(起点, 终点)
@@ -317,7 +417,17 @@ def 时间迭代(start: str, end: str) -> Interval[DateTime]:
 
 
 def date(format: str, timestr: str | int = "now") -> str:
-    """按 Y、m、d、H、i、s 依次替换年月日时分秒，各部分不补零。"""
+    """按 Y、m、d、H、i、s 依次替换年月日时分秒，各部分不补零。
+
+    Args:
+        format: 使用单字符标记的模板，例如 `Y-m-d H:i:s`。模板中所有同名字符都会替换。
+        timestr: ISO 日期时间文本、`"now"` 或整数秒时间戳。无时区的文本按 UTC 解释，时间戳按上海时区显示。
+
+    Examples:
+        from pyefun.时间 import date
+
+        assert date("Y-m-d H:i:s", "2025-06-03T08:09:01") == "2025-6-3 8:9:1"
+    """
     时间 = 创建日期时间(timestr)
     return format.translate(
         str.maketrans(

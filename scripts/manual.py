@@ -54,6 +54,22 @@ OVERVIEW = {
     "调试": "用 icecream 输出表达式和结果",
     "阿里云SDK": "对象存储 OSS、函数计算 FC",
 }
+PREREQUISITES = {
+    "数据处理": "解析或加载 `.env` 文本需要 `pyefun[config]`。JSON 和 INI 可直接使用。",
+    "时间": "常用时间计算使用标准库。需要更多语言或 Pendulum 对象时，可安装 `pyefun[time]`。",
+    "文本": "拼音转换和编码检测需要 `pyefun[text]`。",
+    "excel": "读写工作簿需要 `pyefun[excel]`。XLS 和 XLSX 的行列编号分别从 0 和 1 开始。",
+    "ffmpeg": "音视频处理可安装 `pyefun[video]`。探测媒体信息及多段合成还需要系统命令 ffprobe。",
+    "seleniumUtil": "浏览器操作需要 `pyefun[automation]`、浏览器和匹配的驱动程序。",
+    "人工智能": "对话、图片生成和 Markdown 排版用 `pyefun[ai]`，文字识别用 `pyefun[ocr]`，分类用 `pyefun[onnx]`。远程调用可能产生费用。",
+    "数据库": "SQLite 可直接使用。其他数据库按所选驱动安装，并准备对应服务。",
+    "图像处理": "图片处理需要 `pyefun[image]`。中文绘字还需要可用的中文字体。",
+    "翻译": "需要服务商 SDK 或朗读引擎时，可安装 `pyefun[translate]`。调用翻译会把原文发送给外部服务。",
+    "阿里云SDK": "安装 `pyefun[cloud]` 后再导入客户端。访问云资源需要相应的授权，操作可能产生费用。",
+    "补丁": "安装 `pyefun[devtools]` 后可用。启用补丁会改变当前进程的 JSON 行为。",
+    "编译器": "进程管理可安装 `pyefun[devtools]`，打包程序和编译工具需要另行准备。",
+    "模块": "按下表选择所需工具。桌面操作需要可交互的图形环境。",
+}
 # 防止把意外写在文档字符串里的凭据示例直接发布。
 SENSITIVE = re.compile(
     r"""(?ix) (?:password|secret|api[_-]?key|token|密码|密钥)\s*[:=]\s*["'][^"']+["']
@@ -149,11 +165,16 @@ def fields(block: str) -> dict[str, str]:
     name = ""
     for line in block.splitlines():
         key, sep, text = line.partition(":")
-        if sep and key.isidentifier():
+        key = key.lstrip("*")
+        if sep and all(part.isidentifier() for part in key.split(".")):
+            if key in result:
+                raise ValueError(f"重复说明 {key}，请合并成一项")
             name = key
             result[name] = text.strip()
-        elif line.strip() and name:
+        elif line.strip() and name and line[:1].isspace():
             result[name] += "\n" + line.strip()
+        elif line.strip():
+            raise ValueError("请用“名称: 说明”逐项填写 Args 或 Raises，续行需要缩进")
     return {key: paragraph(value) for key, value in result.items()}
 
 
@@ -172,7 +193,11 @@ def documentation(node: ast.Module | Declaration) -> Doc:
     if SENSITIVE.search(raw):
         raise ValueError(f"发现疑似凭据，请检查 {getattr(node, 'name', '模块')} 的文档字符串")
     parts = re.split(r"(?m)^(Args|Returns|Raises|Examples):[ \t]*\n", raw)
-    sections = {k: dedent(v).strip() for k, v in zip(parts[1::2], parts[2::2])}
+    sections = {}
+    for key, value in zip(parts[1::2], parts[2::2]):
+        if key in sections:
+            raise ValueError(f"重复的 {key} 段，请合并")
+        sections[key] = dedent(value).strip()
     return Doc(
         html.escape(parts[0].strip(), quote=False),
         fields(sections.get("Args", "")),
@@ -221,6 +246,16 @@ SAFE_TEXT_DEFAULTS = {
     "chromedriver",
     "宋体",
     "微软雅黑",
+    "A1",
+    "A1:A10",
+    "ffffff",
+    "%Y-%m-%d %H:%M:%S",
+    "YYYY-MM-DD HH:mm:ss",
+    "提示",
+    "确定",
+    "D",
+    "cache",
+    ".pkl",
 }
 
 
@@ -256,12 +291,14 @@ def parameter_table(fn: Function, owner: str, descriptions: dict[str, str]) -> s
     positional = args.posonlyargs + args.args
     defaults = [None] * (len(positional) - len(args.defaults)) + args.defaults
     rows: list[list[str]] = []
+    remaining = descriptions.copy()
+    missing = []
 
     def add(arg: ast.arg, rule: str, prefix: str = "") -> None:
-        row = [f"`{prefix}{arg.arg}`", annotation(arg.annotation), rule]
-        if descriptions:
-            row.append(cell(descriptions.get(arg.arg, "—")))
-        rows.append(row)
+        description = remaining.pop(arg.arg, "")
+        if not description.strip():
+            missing.append(arg.arg)
+        rows.append([f"`{prefix}{arg.arg}`", annotation(arg.annotation), rule, cell(description)])
 
     for index, (arg, default) in enumerate(zip(positional, defaults)):
         if owner and index == 0 and arg.arg in {"self", "cls"} and member_kind(fn) != "静态方法":
@@ -275,12 +312,28 @@ def parameter_table(fn: Function, owner: str, descriptions: dict[str, str]) -> s
     if args.kwarg:
         add(args.kwarg, "任意个关键字参数", "**")
 
-    if not rows:
-        return ""
-    headers = ["参数", "类型", "传入要求"]
-    if descriptions:
-        headers.append("说明")
-    return table(headers, rows)
+    if missing or remaining:
+        issues = []
+        if missing:
+            issues.append("请在 Args 补充参数说明 " + "、".join(missing))
+        if remaining:
+            issues.append("请更正 Args 中不存在的参数 " + "、".join(remaining))
+        raise ValueError("。".join(issues))
+    return table(["参数", "类型", "传入要求", "说明"], rows) if rows else ""
+
+
+def result_type(node: Function) -> str:
+    """有些兼容装饰器会改变调用方实际拿到的结果。"""
+    decorators = {ast.unparse(d) for d in node.decorator_list}
+    if "threaded" in decorators:
+        return "`Thread`"
+    result = annotation(node.returns)
+    alternatives = result.split(" 或 ")
+    if "异常处理返回类型逻辑型" in decorators and not {"`Literal[False]`", "`bool`"}.intersection(
+        alternatives
+    ):
+        result += " 或 `False`"
+    return result
 
 
 def table(headers: list[str], rows: list[list[str]]) -> str:
@@ -296,6 +349,8 @@ def details_for(node: Declaration, owner: str, doc: Doc, init_params: dict[str, 
         if node.name == "__init__":
             if not parts:
                 parts.append(f"创建 `{owner.removesuffix('.')}` 实例。")
+            if repeated := init_params.keys() & doc.params.keys():
+                raise ValueError("类和构造方法重复说明了参数 " + "、".join(sorted(repeated)))
             params = init_params | doc.params
         else:
             params = doc.params
@@ -305,7 +360,7 @@ def details_for(node: Declaration, owner: str, doc: Doc, init_params: dict[str, 
             parts.append(params_md)
         if node.name != "__init__":
             label = "属性类型" if member_kind(node) == "读属性" else "返回值"
-            result = f"**{label}**　{annotation(node.returns)}"
+            result = f"**{label}**　{result_type(node)}"
             if doc.returns:
                 result += "　" + html.escape(doc.returns, quote=False)
             parts.append(result)
@@ -352,13 +407,15 @@ def member_kind(fn: Function) -> str:
     return ""
 
 
-def module_entries(group: str, module: Module, seen: set[str]) -> tuple[list[str], list[str]]:
+def module_entries(
+    group: str, module: Module, seen: set[str]
+) -> tuple[list[str], list[str], list[str]]:
     """从同一条声明生成分册正文和索引行，防止同名方法链接到其他模块。"""
-    details, rows = [], []
+    details, rows, examples = [], [], []
     for obj in module.declarations():
         members = methods(obj) if isinstance(obj, ast.ClassDef) else []
         writable = {fn.name for fn in members if member_kind(fn) == "写属性"}
-        parent = documentation(obj)
+        init_params = {}
         for node in (obj, *members):
             owner = f"{obj.name}." if node is not obj else ""
             name = owner + node.name
@@ -374,8 +431,15 @@ def module_entries(group: str, module: Module, seen: set[str]) -> tuple[list[str
             target = anchor(title)
             seen.add(target)
             details.append(("#### " if owner else "### ") + title)
-            doc = parent if node is obj else documentation(node)
-            details.extend(details_for(node, owner, doc, parent.params))
+            try:
+                doc = documentation(node)
+                if isinstance(node, ast.ClassDef):
+                    init_params = doc.params
+                details.extend(details_for(node, owner, doc, init_params))
+            except ValueError as error:
+                raise ValueError(f"{module.name}.{name} 第 {node.lineno} 行。{error}") from error
+            if doc.examples:
+                examples.append(f"[{name}](#{target})")
 
             # 构造方法和属性写入保留在分册，属性只在总索引里列一次。
             if node.name.startswith("_") or kind in {"写属性", "删除属性"}:
@@ -383,7 +447,7 @@ def module_entries(group: str, module: Module, seen: set[str]) -> tuple[list[str
             if kind == "读属性":
                 kind = "读写属性" if node.name in writable else "只读属性"
             rows.append(f"| [{name}]({group}.md#{target}) | {kind} | {brief(doc.text)} |")
-    return details, rows
+    return details, rows, examples
 
 
 def chapter(group: str, items: list[Module]) -> tuple[str, str]:
@@ -392,32 +456,27 @@ def chapter(group: str, items: list[Module]) -> tuple[str, str]:
     navigation = "[返回函数总索引](函数总索引.md)"
     if any(not module.package or module.declarations() for module in items):
         navigation += f" · [按名称速查](函数总索引.md#{anchor(label)})"
-    lines = [STAMP, f"# {label}", navigation]
-    if group not in DOMAINS:
-        lines.append(
-            "部分扩展依赖特定平台、外部工具或服务授权。"
-            "使用前请查看[安装方法和验证范围](../使用教程/扩展.md)。"
-        )
-    directory = []
+    header = [STAMP, f"# {label}", navigation]
+    if group in PREREQUISITES:
+        header.append(PREREQUISITES[group] + "[安装方法和验证范围](../使用教程/扩展.md)")
+    directory, lines = [], []
+    defined = {obj.name for module in items for obj in module.declarations()}
+    seen = {anchor(label), *(anchor(module.name) for module in items)}
+    tables, imports = [], []
     for module in items:
+        doc = documentation(module.tree)
+        details, rows, examples = module_entries(group, module, seen)
         name = module.name.removeprefix("pyefun.")
         if name.startswith((*CORE, group + ".")):
             name = name.split(".", 1)[-1]
-        info = brief(documentation(module.tree).text)
+        info = brief(doc.text)
         if module.name == f"pyefun.{group}":
             name = "包入口"
             info = OVERVIEW.get(group, info)
-        directory.append([f"[{name}](#{anchor(module.name)})", info])
-    lines.append(table(["模块", "主要用途"], directory))
-    defined = {obj.name for module in items for obj in module.declarations()}
-    seen = {anchor(LABELS.get(group, group)), *(anchor(module.name) for module in items)}
-    tables, imports = [], []
-    for module in items:
+        directory.append([f"[{name}](#{anchor(module.name)})", info, "<br>".join(examples)])
         lines.append(f"## {module.name}")
-        doc = documentation(module.tree)
         if doc.text:
             lines.append(doc.text)
-        details, rows = module_entries(group, module, seen)
         if not details:
             exported = module.exports()
             if exported:
@@ -438,7 +497,11 @@ def chapter(group: str, items: list[Module]) -> tuple[str, str]:
             )
     if imports:
         tables.append("\n".join(["| 模块入口 | 导入说明 |", "| --- | --- |", *imports]))
-    return "\n\n".join(lines) + "\n", "\n\n".join(tables)
+    if any(row[2] for row in directory):
+        header.append(table(["模块", "主要用途", "示例入口"], directory))
+    else:
+        header.append(table(["模块", "主要用途"], [row[:2] for row in directory]))
+    return "\n\n".join(header + lines) + "\n", "\n\n".join(tables)
 
 
 def index(sources: dict[str, Module], sections: dict[str, str]) -> str:
@@ -490,7 +553,7 @@ def index(sources: dict[str, Module], sections: dict[str, str]) -> str:
             f"此索引扫描了 {len(sources)} 个 Python 模块和包入口。通过 AST 读取非测试文件中的顶层公开定义，"
             "不加载扩展、不执行示例，也不展开继承成员、动态生成接口或外部库。"
             "分册列出常用默认值，其他选填参数标为“可省略”。调用实例方法时无需传入 `self`。",
-            "先按[维护手册](../开发规范/维护手册.md)修改源码签名和文档字符串，再从仓库根目录运行以下命令。"
+            "按[维护手册](../开发规范/维护手册.md)更新源码中的文档字符串，在仓库根目录生成并核对手册。"
             "手册由脚本维护，请勿直接修改生成文件。不要在文档字符串中填写真实账号、配置或凭据。",
             "```bash\npython scripts/manual.py\npython scripts/manual.py --check\n```",
         ]
@@ -506,7 +569,10 @@ def main() -> int:
     groups = group_modules(sources)
     pages, sections = {}, {}
     for name, items in groups.items():
-        pages[f"{name}.md"], sections[name] = chapter(name, items)
+        try:
+            pages[f"{name}.md"], sections[name] = chapter(name, items)
+        except ValueError as error:
+            parser.error(str(error))
     pages[INDEX] = index(sources, sections)
     if not options.check:
         OUTPUT.mkdir(parents=True, exist_ok=True)

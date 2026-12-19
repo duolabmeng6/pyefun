@@ -25,7 +25,17 @@ _图片: OrderedDict[str, bytes] = OrderedDict()
 
 
 def validate_sign(sign: str | None, ts: str | None, app_secret: str | None, **kwargs) -> bool:
-    """核验钉钉回调签名和毫秒级时间戳，允许十秒时钟偏差。"""
+    """核验钉钉回调签名和毫秒级时间戳，允许十秒时钟偏差。
+
+    Args:
+        sign: 回调请求头 `Sign` 中的签名文本。
+        ts: 请求头 `Timestamp` 中的 Unix 毫秒数，以字符串传入。
+        app_secret: 与当前机器人对应的应用密钥，由服务端配置提供。
+        kwargs: 为兼容旧调用保留的附加关键字参数，不参与校验。
+
+    Returns:
+        仅当请求时间在允许范围内且签名匹配时返回 `True`。缺少必要字段时返回 `False`。
+    """
     if not sign or not ts or not app_secret or not sign.isascii():
         return False
     try:
@@ -111,7 +121,7 @@ def aichat() -> Response:
 
 @app.get("/look")
 def look() -> Response:
-    """凭随机链接读取暂存回答，按纯文本展示，避免执行回答中的脚本。"""
+    """凭随机链接读取暂存图片或回答。内容以 PNG 图片或纯文本返回，链接无效时返回 HTTP 404。"""
     token = request.args.get("data", "")
     if token in _图片:
         return Response(

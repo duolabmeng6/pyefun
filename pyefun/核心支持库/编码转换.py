@@ -36,13 +36,14 @@ def 文本编码转换(内容: str | bytes, 来源编码: str, 目标编码: str
 
     Args:
         内容: 文本或待解码的字节串。
-        来源编码: 字节串的编码。空串表示自动检测，传入文本时忽略。
+        来源编码: 字节串的编码。空串表示调用 chardet 自动检测，传入文本时忽略。
         目标编码: 输出所用的编码，如 utf-8 或 gbk。
 
     Returns:
-        转码后的字节。自动检测无法识别时，返回原字节串。
+        转码后的字节。自动检测无法识别时返回原字节串。解码时无效的字节会被替换为 U+FFFD。
 
     Raises:
+        ModuleNotFoundError: 传入字节并要求自动检测编码，但未安装 pyefun[text] 中的 chardet。
         LookupError: 指定的编码名称不存在。
         UnicodeEncodeError: 目标编码无法表示某个字符。
     """
@@ -57,49 +58,89 @@ def 文本编码转换(内容: str | bytes, 来源编码: str, 目标编码: str
 
 @异常处理返回类型逻辑型
 def 编码_UTF8编码(内容: str) -> bytes | Literal[False]:
-    """将文本编码为 UTF-8 字节。"""
+    """将文本编码为 UTF-8 字节。
+
+    Args:
+        内容: 待编码的 Unicode 文本，输出不额外添加字节顺序标记。
+    """
     return 内容.encode("utf-8")
 
 
 @异常处理返回类型逻辑型
 def 编码_UTF8解码(内容: bytes) -> str | Literal[False]:
-    """解码 UTF-8 字节，遇到无效序列时返回 False。"""
+    """解码 UTF-8 字节，遇到无效序列时返回 False。
+
+    Args:
+        内容: 要按 UTF-8 严格解码的字节串。
+    """
     return 内容.decode("utf-8")
 
 
 @异常处理返回类型逻辑型
 def 编码_URL编码(内容: str | bytes) -> str | Literal[False]:
-    """对 URL 路径进行百分号编码，保留正斜杠。"""
+    """对 URL 路径进行百分号编码，保留正斜杠。
+
+    Args:
+        内容: 路径文本或原始字节。文本按 UTF-8 编码，空格会写成 %20。
+
+    Examples:
+        from pyefun.文本 import 编码_URL编码, 编码_URL解码
+
+        路径 = "/产品/a b"
+        转义 = 编码_URL编码(路径)
+        assert 转义 == "/%E4%BA%A7%E5%93%81/a%20b"
+        assert 编码_URL解码(转义) == 路径
+    """
     return parse.quote(内容)
 
 
 @异常处理返回类型逻辑型
 def 编码_URL解码(内容: str | bytes) -> str | Literal[False]:
-    """解码 URL 中的百分号转义，保留加号。"""
+    """解码 URL 中的百分号转义，保留加号。
+
+    Args:
+        内容: 带百分号转义的文本或字节串。解码时按 UTF-8 处理，无法解码的字节会用替代字符表示。
+    """
     return parse.unquote(内容)
 
 
 @异常处理返回类型逻辑型
 def 编码_GBK编码(内容: str) -> bytes | Literal[False]:
-    """将文本编码为 GBK 字节，无法表示时返回 False。"""
+    """将文本编码为 GBK 字节，无法表示时返回 False。
+
+    Args:
+        内容: 需要写入 GBK 文件或传给旧系统的字符串。部分汉字和表情无法用 GBK 表示。
+    """
     return 内容.encode("gbk")
 
 
 @异常处理返回类型逻辑型
 def 编码_GBK解码(内容: bytes) -> str | Literal[False]:
-    """解码 GBK 字节，遇到无效序列时返回 False。"""
+    """解码 GBK 字节，遇到无效序列时返回 False。
+
+    Args:
+        内容: 已知使用 GBK 编码的原始字节。该函数不会自动判断编码。
+    """
     return 内容.decode("gbk")
 
 
 @异常处理返回类型逻辑型
 def 编码_ANSI到USC2(内容: str) -> str | Literal[False]:
-    """以 ascii() 输出带引号的转义文本，沿用旧版 USC2 名称。"""
+    """以 ascii() 输出带引号的转义文本，沿用旧版 USC2 名称。
+
+    Args:
+        内容: 原始字符串。非 ASCII 字符会转换成反斜杠转义形式。
+    """
     return ascii(内容)
 
 
 @异常处理返回类型逻辑型
 def 编码_USC2到ANSI(内容: str) -> str | Literal[False]:
-    """还原 Python 转义序列，保留原有引号与未转义的中文。"""
+    """还原 Python 转义序列，保留原有引号与未转义的中文。
+
+    Args:
+        内容: 包含 Python 转义序列的文本，例如字面量 \\u4e2d。表示换行的 \\n 也会被解析。
+    """
     # 没有转义起点时，重新编码再解码只会还原原文。
     if type(内容) is str and "\\" not in 内容:
         return 内容
@@ -108,7 +149,19 @@ def 编码_USC2到ANSI(内容: str) -> str | Literal[False]:
 
 @异常处理返回类型逻辑型
 def 编码_BASE64编码(内容: str | bytes) -> str | Literal[False]:
-    """返回 Base64 文本，字符串输入先用 UTF-8 编码。"""
+    """返回 Base64 文本，字符串输入先用 UTF-8 编码。
+
+    Args:
+        内容: 原始字节或文本。对二进制文件可直接传入其字节内容。
+
+    Examples:
+        from pyefun.文本 import 编码_BASE64编码, 编码_BASE64解码
+
+        原文 = "测试"
+        编码结果 = 编码_BASE64编码(原文)
+        assert 编码_BASE64解码(编码结果) == 原文
+        assert 编码_BASE64解码(编码结果, 返回字节集=True) == 原文.encode("utf-8")
+    """
     数据 = 内容.encode("utf-8") if isinstance(内容, str) else 内容
     return base64.b64encode(数据).decode("ascii")
 
@@ -130,7 +183,12 @@ def 编码_BASE64解码(内容: str | bytes, 返回字节集: bool = False) -> s
 
 @异常处理返回类型逻辑型
 def 加密_MD5(内容: str, 编码: str = "utf-8") -> str | Literal[False]:
-    """返回文本的十六进制 MD5 摘要，仅用于兼容旧数据。"""
+    """返回文本的十六进制 MD5 摘要，仅用于兼容旧数据。
+
+    Args:
+        内容: 待计算摘要的原文，空格和换行也参与计算。
+        编码: 将文本转为字节时使用的编码，需与生成旧摘要时一致。
+    """
     return hashlib.md5(内容.encode(编码)).hexdigest()
 
 
@@ -172,48 +230,93 @@ def 加密_SHA3(内容: object, 方式: int = 0) -> str | Literal[False]:
 
 @异常处理返回类型逻辑型
 def 加密_HmacSHA256(key: str, 内容: str) -> str | Literal[False]:
-    """使用 UTF-8 密钥和文本计算 HMAC-SHA256，返回 Base64 文本。"""
+    """使用 UTF-8 密钥和文本计算 HMAC-SHA256，返回 Base64 文本。
+
+    Args:
+        key: 用于计算消息认证码的密钥文本，按 UTF-8 转为字节。
+        内容: 需要认证的消息原文，空白和换行也参与计算。
+    """
     摘要 = hmac.digest(key.encode("utf-8"), 内容.encode("utf-8"), "sha256")
     return base64.b64encode(摘要).decode("ascii")
 
 
 @异常处理返回类型逻辑型
 def 加密_CRC32(内容: str) -> int | Literal[False]:
-    """返回 UTF-8 字节的 CRC32 整数校验值。"""
+    """返回 UTF-8 字节的 CRC32 整数校验值。
+
+    Args:
+        内容: 要校验的字符串，编码成 UTF-8 后计算校验值。
+
+    Returns:
+        0 到 4294967295 的无符号整数。用 is False 区分计算失败与校验值 0。
+    """
     return binascii.crc32(内容.encode("utf-8"))
 
 
 @异常处理返回类型逻辑型
 def 进制_十到二(十进制数: int) -> str | Literal[False]:
-    """返回带 0b 前缀的二进制文本。"""
+    """返回带 0b 前缀的二进制文本。
+
+    Args:
+        十进制数: 要转换的整数，负数的负号写在 0b 前面。
+    """
     return bin(十进制数)
 
 
 @异常处理返回类型逻辑型
 def 进制_十到八(十进制数: int) -> str | Literal[False]:
-    """返回带 0o 前缀的八进制文本。"""
+    """返回带 0o 前缀的八进制文本。
+
+    Args:
+        十进制数: 要转换的整数，负数的负号写在 0o 前面。
+    """
     return oct(十进制数)
 
 
 @异常处理返回类型逻辑型
 def 进制_十到十六(十进制长整数: int) -> str | Literal[False]:
-    """返回带 0x 前缀的小写十六进制文本。"""
+    """返回带 0x 前缀的小写十六进制文本。
+
+    Args:
+        十进制长整数: 要转换的整数，负数的负号写在 0x 前面。
+    """
     return hex(十进制长整数)
 
 
 @异常处理返回类型逻辑型
 def 进制_二到十(二进制文本: str) -> int | Literal[False]:
-    """解析二进制整数，允许省略 0b 前缀。"""
+    """解析二进制整数，允许省略 0b 前缀。
+
+    Args:
+        二进制文本: 用 2 进制表示的整数文本，允许前置正负号。
+
+    Returns:
+        转换成功时返回整数。无效输入返回 False，检查失败时用 is False 以免与 0 混淆。
+    """
     return int(二进制文本, base=2)
 
 
 @异常处理返回类型逻辑型
 def 进制_八到十(八进制文本: str) -> int | Literal[False]:
-    """解析八进制整数，允许省略 0o 前缀。"""
+    """解析八进制整数，允许省略 0o 前缀。
+
+    Args:
+        八进制文本: 用 8 进制表示的整数文本，允许前置正负号。
+
+    Returns:
+        转换成功时返回整数。无效输入返回 False，检查失败时用 is False 以免与 0 混淆。
+    """
     return int(八进制文本, base=8)
 
 
 @异常处理返回类型逻辑型
 def 进制_十六到十(十六进制文本: str) -> int | Literal[False]:
-    """解析十六进制整数，允许省略 0x 前缀。"""
+    """解析十六进制整数，允许省略 0x 前缀。
+
+    Args:
+        十六进制文本: 用 16 进制表示的整数文本，允许前置正负号。
+
+    Returns:
+        转换成功时返回整数。无效输入返回 False，检查失败时用 is False 以免与 0 混淆。
+    """
     return int(十六进制文本, base=16)

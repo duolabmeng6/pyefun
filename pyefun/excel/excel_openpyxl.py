@@ -42,7 +42,14 @@ class Excel:
     """读写 XLSX 文件。先打开或创建工作簿，行号和列号均从 1 开始。"""
 
     def 打开Excel(self, 文件路径: str | PathLike[str]) -> None:
-        """载入工作簿并选择活动工作表。"""
+        """载入工作簿并选择活动工作表。
+
+        Args:
+            文件路径: 已有 .xlsx 工作簿的路径。若要保留当前工作簿的修改，请先保存。
+
+        Raises:
+            FileNotFoundError: 指定路径没有文件。
+        """
         self.wb = load_workbook(filename=文件路径)
         self.st = self.wb.active
 
@@ -52,7 +59,11 @@ class Excel:
         self.st = self.wb.active
 
     def 置当前sheet名称(self, 名称: str) -> None:
-        """修改当前工作表的标题。"""
+        """修改当前工作表的标题。
+
+        Args:
+            名称: 新表名。与已有表名重复时，openpyxl 会自动追加数字。
+        """
         self.st.title = 名称
 
     def 取当前sheet对象(self) -> Worksheet:
@@ -64,7 +75,11 @@ class Excel:
         return self.st.title
 
     def 创建Sheet(self, 名称: str) -> None:
-        """在末尾添加工作表并选中。"""
+        """在末尾添加工作表并选中。
+
+        Args:
+            名称: 新表名。与已有表名重复时，openpyxl 会自动追加数字。
+        """
         self.st = self.wb.create_sheet(名称)
 
     def 取所有sheet名称(self) -> list[str]:
@@ -72,19 +87,44 @@ class Excel:
         return self.wb.sheetnames
 
     def 保存(self, 文件路径: str | PathLike[str]) -> None:
-        """写入 XLSX 文件，覆盖同名文件。"""
+        """写入 XLSX 文件，覆盖同名文件。
+
+        Args:
+            文件路径: 写入 .xlsx 文件的路径。要保留原文件，请指定另一个名称。
+        """
         self.wb.save(文件路径)
 
     def 置当前sheet(self, 名称: str) -> None:
-        """按名称选择工作表，名称不存在时抛出 KeyError。"""
+        """按名称切换工作表。后续读写都作用于选中的表。
+
+        Args:
+            名称: 已有工作表的完整名称，区分大小写。
+
+        Raises:
+            KeyError: 没有找到同名工作表。
+        """
         self.st = self.wb[名称]
 
     def 取某列的所有内容(self, 第几列: int) -> list[Any]:
-        """按行返回指定列的值，空单元格用 None 表示。"""
+        """按行返回指定列的值，空单元格用 None 表示。
+
+        Args:
+            第几列: 列号，从 1 开始，1 对应 A 列。
+
+        Returns:
+            从第一行到当前表最大行号的值列表，保留空位。
+        """
         return _取行列值(self, 第几列, 按行=False)
 
     def 取某行的所有内容(self, 第几行: int) -> list[Any]:
-        """按列返回指定行的值，空单元格用 None 表示。"""
+        """按列返回指定行的值，空单元格用 None 表示。
+
+        Args:
+            第几行: 行号，从 1 开始。
+
+        Returns:
+            从 A 列到当前表最大列号的值列表，保留空位。
+        """
         return _取行列值(self, 第几行, 按行=True)
 
     def 置图片(
@@ -94,18 +134,52 @@ class Excel:
         高: int = 100,
         图片路径: str | PathLike[str] = "",
     ) -> None:
-        """用单元格地址作为图片锚点，宽高以像素为单位。"""
+        """使用 Pillow 读取图片，用单元格地址指定放置位置。
+
+        Args:
+            单元格位置: 图片左上角所在的单元格地址，例如 D3。默认 A1。
+            宽: 显示宽度，单位为像素。
+            高: 显示高度，单位为像素。
+            图片路径: Pillow 可读取的图片文件路径。插图时必须提供。保存工作簿之前请勿移动或删除原图。
+        """
         img = Image(图片路径)
         img.width = 宽
         img.height = 高
         self.st.add_image(img, 单元格位置)
 
     def 置内容(self, 行: int, 列: int, 内容: Any) -> None:
-        """向指定行列的单元格写入值。"""
+        """向当前工作表写入值。行列均从 1 开始，A1 对应 (1, 1)。
+
+        Args:
+            行: 行号，从 1 开始。
+            列: 列号，从 1 开始，1 对应 A 列。
+            内容: 写入的值，例如文本、数值或公式。传入 None 时保留原值。
+
+        Examples:
+            from pyefun.excel import Excel
+
+            表 = Excel()
+            表.创建空白工作簿()
+            表.置内容(1, 1, "商品")
+            表.置内容(1, 2, "数量")
+            表.置内容(2, 1, "铅笔")
+            表.置内容(2, 2, 3)
+            assert 表.取某行的所有内容(2) == ["铅笔", 3]
+            assert 表.取某列的所有内容(2) == ["数量", 3]
+            表.关闭()
+        """
         self.st.cell(row=行, column=列, value=内容)
 
     def 取内容(self, 行: int, 列: int) -> Any:
-        """读取单元格的值，空单元格返回 None。"""
+        """读取指定行列的单元格。
+
+        Args:
+            行: 行号，从 1 开始。
+            列: 列号，从 1 开始，1 对应 A 列。
+
+        Returns:
+            存储在单元格中的值。公式单元格返回公式文本，空单元格返回 None。
+        """
         return self.st.cell(row=行, column=列).value
 
     def 取行数(self) -> int:
@@ -117,24 +191,50 @@ class Excel:
         return self.st.max_column
 
     def 置列宽(self, 列: str, 宽度: float) -> None:
-        """按列字母设置宽度，例如 A。"""
+        """按列字母设置宽度，例如 A。
+
+        Args:
+            列: 列字母，例如 A 或 AA。
+            宽度: 按默认字体估算的字符宽度，例如 12.5。
+        """
         self.st.column_dimensions[列].width = 宽度
 
     def 置行高(self, 行: int, 高度: float) -> None:
-        """按行号设置高度，单位为磅。"""
+        """按行号设置高度，单位为磅。
+
+        Args:
+            行: 行号，从 1 开始。
+            高度: 行高，单位为磅，例如 18。
+        """
         self.st.row_dimensions[行].height = 高度
 
     def 合并单元格(self, 范围: str = "A1:A10") -> None:
-        """合并指定区域，仅保留左上角的值。"""
+        """合并指定区域，仅保留左上角的值。
+
+        Args:
+            范围: 含起止单元格的矩形地址，例如 A1:C2。默认 A1:A10。
+        """
         self.st.merge_cells(范围)
 
     def 置单元格背景颜色(self, 行: int, 列: int, 颜色: str = "ffffff") -> None:
-        """使用十六进制 RGB 颜色填充背景。"""
+        """使用十六进制 RGB 颜色填充背景。
+
+        Args:
+            行: 行号，从 1 开始。
+            列: 列号，从 1 开始，1 对应 A 列。
+            颜色: 填充色，六位十六进制 RGB 字符串，省略井号，例如 FFCC00，默认白色。
+        """
         fill = PatternFill(fill_type="solid", fgColor=颜色)
         self.st.cell(row=行, column=列).fill = fill
 
     def 置单元格对齐方式(self, 行: int, 列: int, 对齐方式: Alignment | None = None) -> None:
-        """传入 Alignment 指定对齐方式，默认水平和垂直两端对齐。"""
+        """传入 Alignment 指定对齐方式，默认水平和垂直两端对齐。
+
+        Args:
+            行: 行号，从 1 开始。
+            列: 列号，从 1 开始，1 对应 A 列。
+            对齐方式: openpyxl.styles.Alignment 对象。传入 None 时两个方向均采用两端对齐。
+        """
         self.st.cell(row=行, column=列).alignment = (
             对齐方式
             if 对齐方式 is not None
@@ -152,7 +252,18 @@ class Excel:
         删除线: bool = False,
         颜色: str = "ffffff",
     ) -> None:
-        """设置字体、字号和颜色等格式。"""
+        """设置字体、字号和颜色等格式。
+
+        Args:
+            行: 行号，从 1 开始。
+            列: 列号，从 1 开始，1 对应 A 列。
+            字体名称: 显示文本的字体名称，如宋体。
+            字体大小: 字号，单位为磅。
+            加粗: 是否使用粗体。
+            斜体: 是否倾斜文字。
+            删除线: 是否在文字中间加删除线。
+            颜色: 文字颜色，六位十六进制 RGB 字符串，省略井号，例如 FFCC00，默认白色。
+        """
         font = Font(字体名称, size=字体大小, bold=加粗, italic=斜体, strike=删除线, color=颜色)
         self.st.cell(row=行, column=列).font = font
 
@@ -165,12 +276,29 @@ class Excel:
         top: Side = Side(border_style="thin", color="000000"),
         bottom: Side = Side(border_style="thin", color="000000"),
     ) -> None:
-        """按左、右、上、下顺序设置边框，默认黑色细线。"""
+        """按左、右、上、下顺序设置边框，默认黑色细线。
+
+        Args:
+            行: 行号，从 1 开始。
+            列: 列号，从 1 开始，1 对应 A 列。
+            left: 左边框的 openpyxl.styles.Side 对象，控制线型与颜色。
+            right: 右边框的 openpyxl.styles.Side 对象，控制线型与颜色。
+            top: 上边框的 openpyxl.styles.Side 对象，控制线型与颜色。
+            bottom: 下边框的 openpyxl.styles.Side 对象，控制线型与颜色。
+        """
         border = Border(left=left, right=right, top=top, bottom=bottom)
         self.st.cell(row=行, column=列).border = border
 
     def 删除当前sheet(self, sheet名称: str | None = None) -> None:
-        """删除指定表或当前表，移除最后一张工作表时抛出 ValueError。"""
+        """删除指定表或当前表，移除最后一张工作表时抛出 ValueError。
+
+        Args:
+            sheet名称: 要删除的工作表名。省略时删除当前表，删除当前表后切换到剩余的第一张表。
+
+        Raises:
+            KeyError: 工作簿中没有指定名称的表。
+            ValueError: 尝试删除最后一张工作表。
+        """
         target = self.st if sheet名称 is None else self.wb[sheet名称]
         if len(self.wb.sheetnames) == 1:
             raise ValueError("工作簿必须至少保留一张工作表")

@@ -27,7 +27,11 @@ class ehttp响应类:
     """包装 HTTP 响应，原始 requests.Response 仍可通过 Response 属性读取。"""
 
     def __init__(self, obj: Response) -> None:
-        """保留原始响应对象，按需读取属性。"""
+        """保留原始响应对象，按需读取属性。
+
+        Args:
+            obj: 要包装的 `requests.Response` 实例。保留其引用，属性直接从中读取。
+        """
         self.Response = obj
 
     def json(self) -> Any:
@@ -91,7 +95,17 @@ class ehttp响应类:
 
 
 def 网址_取域名(url: str) -> str:
-    """返回 URL 的网络位置，包含显式端口和用户信息。相对地址返回空文本。"""
+    """返回 URL 的网络位置，包含显式端口和用户信息。相对地址返回空文本。
+
+    Args:
+        url: 带协议或以 `//` 开头的网址。省略协议和双斜杠时会按相对地址解析。
+
+    Examples:
+        from pyefun.网络 import 网址_取域名
+
+        assert 网址_取域名("https://example.org:8443/订单") == "example.org:8443"
+        assert 网址_取域名("/订单") == ""
+    """
     return urlparse(url).netloc
 
 
@@ -147,7 +161,11 @@ class eRequests:
         return self
 
     def __exit__(self, *异常: object) -> None:
-        """保存 Cookie、释放连接，向调用方传递原始异常。"""
+        """保存 Cookie、释放连接，向调用方传递原始异常。
+
+        Args:
+            异常: 由 `with` 传入异常类型、异常对象和回溯。正常退出时这三项均为 None。
+        """
         self.关闭()
 
     def __del__(self) -> None:
@@ -166,7 +184,15 @@ class eRequests:
                 self.req.close()
 
     def 设置自动管理cookies(self, 文件路径: str | Path) -> None:
-        """替换会话 Cookie 集合。非空路径存在时读取 LWP 文件，空路径禁用持久化。"""
+        """替换会话 Cookie 集合。非空路径存在时读取 LWP 文件，空路径禁用持久化。
+
+        Args:
+            文件路径: LWP 格式文件路径。传空字符串会清空现有 Cookie 并关闭文件保存。
+
+        Raises:
+            LoadError: 已存在的非空文件不符合 LWP 格式。
+            OSError: 无法读取指定文件。
+        """
         jar = LWPCookieJar(str(文件路径))
         if 文件路径 and Path(文件路径).exists() and Path(文件路径).stat().st_size:
             jar.load()
@@ -184,15 +210,27 @@ class eRequests:
             jar.save()
 
     def 设置全局HTTP代理(self, 代理ip: str) -> None:
-        """设置 HTTP 和 HTTPS 使用的代理地址，空字符串恢复 requests 的环境设置。"""
+        """设置 HTTP 和 HTTPS 使用的代理地址，空字符串恢复 requests 的环境设置。
+
+        Args:
+            代理ip: 含协议、地址与端口的代理 URL。清空后仍可能使用环境变量指定的代理。
+        """
         self.全局HTTP代理 = {"http": 代理ip, "https": 代理ip} if 代理ip else {}
 
     def 设置全局头信息(self, 全局头信息: _头信息) -> None:
-        """设置会话请求头，字典和多行文本均可。单次请求头优先。"""
+        """设置会话请求头，字典和多行文本均可。单次请求头优先。
+
+        Args:
+            全局头信息: 会话内复用的头字段字典或每行一个 `名称: 值` 的文本。再次设置会替换上一次的全局头。
+        """
         self.全局头信息 = dict(全局头信息) if isinstance(全局头信息, Mapping) else 全局头信息
 
     def 关闭调试信息(self, 关闭调试信息: bool = True) -> None:
-        """默认关闭。传入 False 打印方法、状态码和耗时，避免显示 URL 与 Cookie。"""
+        """控制当前会话的调试输出。日志省略 URL 和 Cookie。
+
+        Args:
+            关闭调试信息: True 关闭输出，False 为后续请求打印方法、状态码和耗时。
+        """
         self.调试信息 = 关闭调试信息
 
     def get(
@@ -203,7 +241,21 @@ class eRequests:
         超时: float = 15,
         不使用代理访问: bool = False,
     ) -> ehttp响应类:
-        """请求资源。超时单位为秒，默认允许重定向。"""
+        """请求资源。超时单位为秒，默认允许重定向。
+
+        Args:
+            url: 目标的完整 HTTP 或 HTTPS 地址。
+            附加头信息: 请求头字典或每行一个 `名称: 值` 的文本。同名字段会覆盖会话设置。
+            允许重定向: 设为 False 可自行检查跳转状态码和 Location 响应头。
+            超时: 连接和读取各自的超时秒数，不限制请求总耗时。
+            不使用代理访问: 设为 True 会跳过会话和环境中设置的代理。
+
+        Returns:
+            可读取状态码和响应头。连接失败、超时等请求异常会得到状态码 0。
+
+        Raises:
+            RuntimeError: 会话已关闭。
+        """
         return self.访问(url, "GET", "", 附加头信息, 允许重定向, 超时, 不使用代理访问)
 
     def delete(
@@ -214,7 +266,21 @@ class eRequests:
         超时: float = 15,
         不使用代理访问: bool = False,
     ) -> ehttp响应类:
-        """发送 DELETE 请求，可能删除服务端资源。"""
+        """发送 DELETE 请求，可能删除服务端资源。
+
+        Args:
+            url: 目标的完整 HTTP 或 HTTPS 地址。
+            附加头信息: 请求头字典或每行一个 `名称: 值` 的文本。同名字段会覆盖会话设置。
+            允许重定向: 设为 False 可自行检查跳转状态码和 Location 响应头。
+            超时: 连接和读取各自的超时秒数，不限制请求总耗时。
+            不使用代理访问: 设为 True 会跳过会话和环境中设置的代理。
+
+        Returns:
+            可读取状态码和响应头。连接失败、超时等请求异常会得到状态码 0。
+
+        Raises:
+            RuntimeError: 会话已关闭。
+        """
         return self.访问(url, "DELETE", "", 附加头信息, 允许重定向, 超时, 不使用代理访问)
 
     def head(
@@ -225,7 +291,21 @@ class eRequests:
         超时: float = 15,
         不使用代理访问: bool = False,
     ) -> ehttp响应类:
-        """发送 HEAD 请求获取响应头，不读取正文。"""
+        """发送 HEAD 请求获取响应头，不读取正文。
+
+        Args:
+            url: 目标的完整 HTTP 或 HTTPS 地址。
+            附加头信息: 请求头字典或每行一个 `名称: 值` 的文本。同名字段会覆盖会话设置。
+            允许重定向: 设为 False 可自行检查跳转状态码和 Location 响应头。
+            超时: 连接和读取各自的超时秒数，不限制请求总耗时。
+            不使用代理访问: 设为 True 会跳过会话和环境中设置的代理。
+
+        Returns:
+            可读取状态码和响应头。连接失败、超时等请求异常会得到状态码 0。
+
+        Raises:
+            RuntimeError: 会话已关闭。
+        """
         return self.访问(url, "HEAD", "", 附加头信息, 允许重定向, 超时, 不使用代理访问)
 
     def options(
@@ -236,7 +316,21 @@ class eRequests:
         超时: float = 15,
         不使用代理访问: bool = False,
     ) -> ehttp响应类:
-        """发送 OPTIONS 请求查询资源支持的操作。"""
+        """发送 OPTIONS 请求查询资源支持的操作。
+
+        Args:
+            url: 目标的完整 HTTP 或 HTTPS 地址。
+            附加头信息: 请求头字典或每行一个 `名称: 值` 的文本。同名字段会覆盖会话设置。
+            允许重定向: 设为 False 可自行检查跳转状态码和 Location 响应头。
+            超时: 连接和读取各自的超时秒数，不限制请求总耗时。
+            不使用代理访问: 设为 True 会跳过会话和环境中设置的代理。
+
+        Returns:
+            可读取状态码和响应头。连接失败、超时等请求异常会得到状态码 0。
+
+        Raises:
+            RuntimeError: 会话已关闭。
+        """
         return self.访问(url, "OPTIONS", "", 附加头信息, 允许重定向, 超时, 不使用代理访问)
 
     def post(
@@ -249,7 +343,23 @@ class eRequests:
         不使用代理访问: bool = False,
         上传文件: Mapping[str, Any] | None = None,
     ) -> ehttp响应类:
-        """发送 POST 请求。可传表单字典或文本，上传文件时由 requests 生成分隔符。"""
+        """发送 POST 请求。可传表单字典或文本，上传文件时由 requests 生成分隔符。
+
+        Args:
+            url: 目标的完整 HTTP 或 HTTPS 地址。
+            发送文本: 表单字段字典、字符串或字节串。与文件一起上传时使用表单字典。
+            附加头信息: 请求头字典或每行一个 `名称: 值` 的文本。同名字段会覆盖会话设置。
+            允许重定向: 设为 False 可自行检查跳转状态码和 Location 响应头。
+            超时: 连接和读取各自的超时秒数，不限制请求总耗时。
+            不使用代理访问: 设为 True 会跳过会话和环境中设置的代理。
+            上传文件: 按表单字段名映射到文件对象或 requests 接受的文件元组，调用方负责关闭文件。
+
+        Returns:
+            可读取状态码和响应头。连接失败、超时等请求异常会得到状态码 0。
+
+        Raises:
+            RuntimeError: 会话已关闭。
+        """
         return self.访问(
             url, "POST", 发送文本, 附加头信息, 允许重定向, 超时, 不使用代理访问, 上传文件
         )
@@ -279,6 +389,9 @@ class eRequests:
 
         Returns:
             响应对象。请求异常时状态码为 0，参数错误可能直接引发 ValueError。
+
+        Raises:
+            RuntimeError: 会话已关闭。
         """
         import requests
         from requests.structures import CaseInsensitiveDict

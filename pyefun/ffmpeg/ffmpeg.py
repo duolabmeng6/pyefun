@@ -1,7 +1,8 @@
 """通过 FFmpeg 处理本地媒体文件，失败时抛出子进程异常。
 
-路径作为独立参数传入，无需手工加引号。命令行操作不会覆盖已有文件。
-系统无 ffmpeg 时尝试使用 imageio-ffmpeg，合成和信息查询另需系统 ffprobe。
+文件路径作为独立参数传入，无需手工加引号。转码时使用 -n 禁止覆盖目标文件。
+系统无 ffmpeg 时尝试使用 imageio-ffmpeg。视频信息查询、视频_合成单个和
+视频_合成多个还需要系统 ffprobe。计算时长的 minNums 无需外部工具。
 """
 
 import json
@@ -23,38 +24,102 @@ def _转码(*参数: str | Path) -> None:
 
 
 def 获取_视频_信息(path: str | Path) -> None:
-    """将 ffprobe 检测到的格式及流信息打印到控制台。"""
+    """将 ffprobe 检测到的格式及流信息打印到控制台。
+
+    Args:
+        path: 本地视频文件路径。
+
+    Raises:
+        FileNotFoundError: 系统找不到 ffprobe，请确认可执行文件在 PATH 中。
+        CalledProcessError: ffprobe 无法打开或解析输入文件。
+    """
     data = subprocess.run(["ffprobe", "-i", path], capture_output=True, text=True, check=True)
     print(data.stdout + data.stderr)
 
 
 def 视频_压缩(path: str, 音频比特率: int, 视频比特率: int, 保存地址: str) -> None:
-    """指定音视频码率重新编码，单位为 kbit/s。"""
+    """指定音视频码率重新编码，单位为 kbit/s。
+
+    Args:
+        path: 本地视频文件路径。
+        音频比特率: 音频目标码率，单位为 kbit/s，例如 128。
+        视频比特率: 视频目标码率，单位为 kbit/s，例如 1500。
+        保存地址: 新文件的保存路径，扩展名决定输出容器。请选择尚不存在的文件名。
+
+    Raises:
+        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+    """
     _转码("-i", path, "-b:a", f"{音频比特率}k", "-b:v", f"{视频比特率}k", 保存地址)
 
 
 def 视频_切片_ts(path: str, 保存m3u8地址: str) -> None:
-    """将视频编码为 H.264，复制音频并写入 HLS 列表和切片。"""
+    """将视频编码为 H.264，复制音频并写入 HLS 列表和切片。
+
+    Args:
+        path: 本地视频文件路径，音频编码需与目标容器兼容。
+        保存m3u8地址: 播放列表文件路径，例如 output/index.m3u8。建议使用独立空目录，避免与既有切片重名。
+
+    Raises:
+        CalledProcessError: FFmpeg 无法转码或写入播放列表、切片。
+    """
     _转码("-i", path, "-c:v", "libx264", "-c:a", "copy", "-f", "hls", 保存m3u8地址)
 
 
 def 视频_截取(path: str, 截取时间: str, 结束时间: str, 保存地址: str) -> None:
-    """从开始时间截取到结束时间，接受 分:秒 或 时:分:秒。"""
+    """按起止时间截取视频，自动计算片段时长。
+
+    Args:
+        path: 本地视频文件路径。
+        截取时间: 起始时间，按 `分:秒` 或 `时:分:秒` 填写，各段用整数。
+        结束时间: 结束时间点，按 `分:秒` 或 `时:分:秒` 填写，各段用整数。例如从 00:10 到 00:15 截取 5 秒。
+        保存地址: 新文件的保存路径，扩展名决定输出容器。请选择尚不存在的文件名。
+
+    Raises:
+        ValueError: 时间格式无效、除最左一段外有数值超过 59，或结束时间早于开始时间。
+        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+    """
     _转码("-i", path, "-ss", 截取时间, "-t", minNums(截取时间, 结束时间), 保存地址)
 
 
 def 视频_截取_快速(path: str, 截取时间: str, 截取时长: str, 保存地址: str) -> None:
-    """复制流以快速截取，起点可能对齐至相邻关键帧。"""
+    """复制流以快速截取，起点可能对齐至相邻关键帧。
+
+    Args:
+        path: 本地视频文件路径。
+        截取时间: 起点相对视频开头的偏移，例如 00:01:30 或 90。
+        截取时长: 要保留的时长，例如 00:00:05 或 5 均表示 5 秒。
+        保存地址: 新文件的保存路径，扩展名决定输出容器。请选择尚不存在的文件名。
+
+    Raises:
+        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+    """
     _转码("-ss", 截取时间, "-i", path, "-t", 截取时长, "-c", "copy", 保存地址)
 
 
 def 视频_提取音频(path: str, 保存地址: str) -> None:
-    """直接复制音轨，目标容器必须支持原编码。"""
+    """直接复制音轨，目标容器必须支持原编码。
+
+    Args:
+        path: 含音轨的本地视频文件路径。
+        保存地址: 新音频文件路径。例如将 AAC 音轨写入 .m4a 文件。
+
+    Raises:
+        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+    """
     _转码("-i", path, "-vn", "-codec", "copy", 保存地址)
 
 
 def 视频_删除音频(path: str | None = None, 保存地址: str | None = None) -> None:
-    """保留视频流并删除音轨。兼容历史空调用，省略两个路径时不执行操作。"""
+    """保留视频流并删除音轨。兼容历史空调用，省略两个路径时不执行操作。
+
+    Args:
+        path: 本地视频文件路径。处理视频时须同时指定保存地址。
+        保存地址: 新文件的保存路径，扩展名决定输出容器。请选择尚不存在的文件名。
+
+    Raises:
+        ValueError: 仅提供一个路径或传入空字符串。
+        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+    """
     if path is None and 保存地址 is None:
         return
     if not path or not 保存地址:
@@ -76,7 +141,24 @@ def _秒数(value: str) -> int:
 
 
 def minNums(startTime: str, endTime: str) -> str:
-    """返回两个时间点之间的总分钟及秒数，如 65:30。结束早于开始时抛出 ValueError。"""
+    """计算两个时间点之间经过的总分钟数和剩余秒数。
+
+    Args:
+        startTime: 开始时间，按 `分:秒` 或 `时:分:秒` 填写，各段用整数。
+        endTime: 结束时间，按 `分:秒` 或 `时:分:秒` 填写，各段用整数。
+
+    Returns:
+        `分:秒` 字符串，两部分至少两位，例如一小时整返回 `60:00`。
+
+    Raises:
+        ValueError: 时间格式无效、除最左一段外有数值超过 59，或结束时间早于开始时间。
+
+    Examples:
+        from pyefun.ffmpeg.ffmpeg import minNums
+
+        assert minNums("01:55", "03:02") == "01:07"
+        assert minNums("00:00", "01:05:30") == "65:30"
+    """
     duration = _秒数(endTime) - _秒数(startTime)
     if duration < 0:
         raise ValueError("结束时间早于开始时间")
@@ -85,22 +167,57 @@ def minNums(startTime: str, endTime: str) -> str:
 
 
 def 音频_MP3转WAV(path: str, 保存地址: str) -> None:
-    """按输出文件扩展名转码，例如 MP3 转 WAV。"""
+    """按输出文件扩展名转码，例如 MP3 转 WAV。
+
+    Args:
+        path: 待转码的本地音频路径。
+        保存地址: 新音频文件路径。转为 WAV 时使用 .wav 扩展名。
+
+    Raises:
+        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+    """
     _转码("-i", path, 保存地址)
 
 
 def 音频_截取(path: str, 开始时间: str, 截取时长: str, 保存地址: str) -> None:
-    """按起点和时长截取音频，可传入 FFmpeg 支持的时间格式。"""
+    """按起点和时长截取音频，可传入 FFmpeg 支持的时间格式。
+
+    Args:
+        path: 本地音频文件路径。
+        开始时间: 起点相对音频开头的偏移，例如 00:01:30 或 90。
+        截取时长: 要保留的时长，例如 00:00:05 或 5 均表示 5 秒。
+        保存地址: 新文件的保存路径，扩展名决定输出容器。请选择尚不存在的文件名。
+
+    Raises:
+        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+    """
     _转码("-i", path, "-ss", 开始时间, "-t", 截取时长, 保存地址)
 
 
 def 视频_音频_混合(音频地址: str, 视频地址: str, 保存地址: str) -> None:
-    """将第一路视频与外部第一路音轨合并。"""
+    """将第一路视频与外部第一路音轨合并。
+
+    Args:
+        音频地址: 提供第一路音轨的本地媒体文件路径。
+        视频地址: 提供画面的本地视频路径。原视频中的音轨不会保留。
+        保存地址: 新文件的保存路径，扩展名决定输出容器。请选择尚不存在的文件名。
+
+    Raises:
+        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+    """
     _转码("-i", 音频地址, "-i", 视频地址, "-map", "1:v:0", "-map", "0:a:0", 保存地址)
 
 
 def 视频_合成(filelist: str, 保存文件名: str) -> None:
-    """按 FFmpeg concat 清单中的顺序复制流，要求编码参数一致。"""
+    """按 FFmpeg concat 清单中的顺序复制流，要求编码参数一致。
+
+    Args:
+        filelist: concat 格式的清单文件路径。每行按 `file 'clip.mp4'` 的形式引用相对清单所在目录的片段。
+        保存文件名: 新文件的保存路径，扩展名决定输出容器。请选择尚不存在的文件名。
+
+    Raises:
+        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+    """
     _转码("-f", "concat", "-i", filelist, "-c", "copy", 保存文件名)
 
 
@@ -165,7 +282,19 @@ def _拼接(paths: list[Path], dest: str, *, 双片: bool = False) -> None:
 
 
 def 视频_合成多个(合成文件夹: str, 保存地址: str) -> None:
-    """递归合成 MP4。数字文件名按数值优先排序，统一为首片尺寸和每秒 24 帧。"""
+    """递归合成 MP4。数字文件名按数值优先排序，统一为首片尺寸和每秒 24 帧。
+
+    需要 ffprobe 读取各片段信息。只要有一段带音轨，其余无音轨片段会补上静音。
+
+    Args:
+        合成文件夹: 要递归扫描的目录。纯数字文件名优先，其余文件按完整路径排序。
+        保存地址: 新文件的保存路径，扩展名决定输出容器。请使用新文件名，扫描时会排除该路径。
+
+    Raises:
+        ValueError: 目录中没有可合成的 MP4，或某个文件没有视频流。
+        FileNotFoundError: 系统找不到 ffprobe，请确认可执行文件在 PATH 中。
+        CalledProcessError: FFmpeg 或 ffprobe 返回非零状态，例如输入文件损坏或目标文件已存在。
+    """
     paths = sorted(
         (
             p
@@ -182,10 +311,35 @@ def 视频_合成多个(合成文件夹: str, 保存地址: str) -> None:
 
 
 def 视频_合成单个(视频1: str, 视频2: str, 保存地址: str) -> None:
-    """保持旧版顺序，先播放视频2再播放视频1，以视频1的尺寸输出。"""
+    """按视频2、视频1的顺序拼接两段视频，输出尺寸以视频1为准。
+
+    需要 ffprobe 读取两段视频信息。仅一段带音轨时，另一段会补上静音。
+
+    Args:
+        视频1: 排在后面的片段，决定成片的目标分辨率和帧率。
+        视频2: 先播放的片段，将按视频1的画面规格缩放和调整帧率。
+        保存地址: 新文件的保存路径，扩展名决定输出容器。请选择尚不存在的文件名。
+
+    Raises:
+        ValueError: 输入文件中找不到视频流。
+        FileNotFoundError: 系统找不到 ffprobe，请确认可执行文件在 PATH 中。
+        CalledProcessError: FFmpeg 或 ffprobe 返回非零状态，例如输入文件损坏或目标文件已存在。
+    """
     _拼接([Path(视频2), Path(视频1)], 保存地址, 双片=True)
 
 
 def 运行2(cmd: str) -> str:
-    """运行可信命令并返回标准输出，不解释 shell 重定向或管道。"""
+    """运行可信命令并返回标准输出，不解释 shell 重定向或管道。
+
+    Args:
+        cmd: 包含程序名和参数的可信命令，用引号包住带空格的参数。请勿拼接外部输入。
+
+    Returns:
+        命令的标准输出文本，保留末尾换行，不包含标准错误。
+
+    Raises:
+        ValueError: 命令中的引号没有闭合。
+        FileNotFoundError: 找不到指定的可执行程序。
+        CalledProcessError: 程序返回非零退出状态。
+    """
     return subprocess.run(shlex.split(cmd), capture_output=True, text=True, check=True).stdout

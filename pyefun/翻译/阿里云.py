@@ -10,7 +10,15 @@ def 阿里云翻译(
     源语言: str = "auto",
     目标语言: str = "zh",
 ) -> str | None:
-    """使用阿里云接口翻译文本。源语言 auto 表示自动检测。请求或解析失败时返回 None。"""
+    """使用阿里云接口翻译文本。源语言 auto 表示自动检测。请求或解析失败时返回 None。
+
+    Args:
+        AccessKeyID: 有机器翻译权限的阿里云访问密钥 ID。
+        AccessKeySecret: 该访问密钥对应的密钥内容。
+        欲翻译文本: 要发送给阿里云的原文。
+        源语言: 原文的语言代码，传入 `auto` 可请求自动识别。
+        目标语言: 目标语言代码，须由当前服务支持。
+    """
     from aliyunsdkalimt.request.v20181012 import TranslateRequest
     from aliyunsdkcore.client import AcsClient
 

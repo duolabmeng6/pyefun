@@ -23,5 +23,15 @@ html模板 = """<!doctype html>
 
 
 def markdown转换为html(内容: str) -> str:
-    """保留嵌入的 HTML，仅应用于可信来源，展示前需另行处理不可信输入。"""
+    """将可信的 Markdown 排版为完整的 HTML 页面。不会过滤脚本。
+
+    Args:
+        内容: 要排版的 Markdown 源文本。输入中的 HTML 会保留。
+
+    Examples:
+        from pyefun.人工智能.markdown模块 import markdown转换为html
+
+        页面 = markdown转换为html("# 今日清单")
+        assert "<h1>今日清单</h1>" in 页面
+    """
     return html模板.format(body=markdown.markdown(内容, extensions=["fenced_code"]))

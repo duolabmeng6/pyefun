@@ -39,11 +39,19 @@ class 日志类:
     回调日志函数: Callable[[str], object] = staticmethod(print)
 
     def 设置日志回调函数(self, fc: Callable[[str], object]) -> None:
-        """设置接收单条日志文本的函数。"""
+        """设置接收单条日志文本的函数。
+
+        Args:
+            fc: 接收一个字符串参数的可调用对象，例如 `列表.append`。返回值会被忽略。
+        """
         self.回调日志函数 = fc
 
     def 输出(self, info: str) -> None:
-        """将消息发送到当前回调。"""
+        """将消息发送到当前回调。
+
+        Args:
+            info: 原样传给回调的单条日志文本。
+        """
         self.回调日志函数(info)
 
 
@@ -240,13 +248,31 @@ def 显示控制台窗口() -> None:
 
 
 def 运行设计好的文件(文件路径: _路径) -> None:
-    """用编译环境的 Python 在可信脚本所在目录运行文件，输出发送给日志回调。"""
+    """用编译环境的 Python 运行可信脚本，结束后按行记录输出。
+
+    Args:
+        文件路径: 可信 Python 脚本的路径。执行时以脚本父目录为工作目录。
+
+    Returns:
+        不返回脚本输出或退出码。如需检查输出，请直接使用 `运行命令`。
+
+    Raises:
+        OSError: 无法启动解释器或脚本所在目录不可用。
+    """
     脚本 = Path(文件路径).resolve()
     运行命令([取python执行路径(), str(脚本)], 输出=True, cwd=脚本.parent)
 
 
 def 解压7z(压缩包: _路径, 文件路径: _路径) -> None:
-    """用随附或 PATH 中的 7z 解压可信归档，跳过已有文件。失败时抛出 OSError。"""
+    """使用工具包中的 7z 或 PATH 中的 7z 解压可信归档。
+
+    Args:
+        压缩包: 可信的本地压缩包路径。
+        文件路径: 解压的目标目录，保留归档内的目录结构，已存在的文件会跳过。
+
+    Raises:
+        OSError: 无法启动 7z、解压命令以非零状态退出或执行超时。
+    """
     随附程序 = _工具目录() / "7-Zip" / "7z.exe"
     程序 = str(随附程序) if 随附程序.is_file() else "7z"
     参数 = [程序, "x", str(Path(压缩包).resolve()), f"-o{Path(文件路径).resolve()}", "-aos", "-r"]
@@ -265,9 +291,18 @@ def _发行元数据参数(选项: str) -> list[str]:
 
 
 def 编译_pyinstaller(文件路径: _路径) -> _结果:
-    """在脚本目录用 PyInstaller 单文件打包。成功返回输出，失败或超时返回 False。
+    """用 PyInstaller 在脚本目录打包为单个可执行文件。
 
-    打包引用 PyEfun 的脚本时，请先在编译环境安装本包，供产物读取发行版本。
+    编译环境中需要安装 PyInstaller。打包引用 PyEfun 的脚本时，请先安装本包，供产物读取发行版本。
+
+    Args:
+        文件路径: 要生成单个可执行文件的 Python 入口脚本路径。相对路径以当前目录为准。
+
+    Returns:
+        成功时返回合并的命令输出，命令以非零状态退出或超过 120 秒时返回 False。
+
+    Raises:
+        OSError: 无法启动解释器或脚本所在目录不可用。
     """
     脚本 = Path(文件路径).resolve()
     参数 = [取python执行路径(), "-m", "PyInstaller", "-F"]
@@ -281,7 +316,11 @@ def 编译_pyinstaller(文件路径: _路径) -> _结果:
 
 
 def 设置系统PATH环境变量(value: _路径) -> None:
-    """向当前进程和后续子进程的 PATH 追加目录，不持久修改用户或系统设置。"""
+    """向当前进程和后续子进程的 PATH 追加目录，不持久修改用户或系统设置。
+
+    Args:
+        value: 待添加的工具目录。空路径或 PATH 中已有的相同路径会被跳过。
+    """
     路径 = os.fspath(value)
     列表 = os.environ.get("PATH", "").split(os.pathsep)
     if 路径 and 路径 not in 列表:
@@ -308,7 +347,19 @@ def _定位模块所在路径(modelName: str) -> str:
 
 
 def 定位模块所在路径(modelName: str) -> str:
-    """查找模块文件绝对路径，支持点分名称。内建模块、非法名称或未找到时返回空字符串。"""
+    """查找模块文件绝对路径，支持点分名称。内建模块、非法名称或未找到时返回空字符串。
+
+    Args:
+        modelName: Python 导入名，例如 `pyefun.数据处理`。填写包名时查找该包的入口文件。
+
+    Examples:
+        from pathlib import Path
+        from pyefun.编译器 import 定位模块所在路径
+
+        入口 = 定位模块所在路径("pyefun.数据处理")
+        assert Path(入口).name == "__init__.py"
+        assert Path(入口).is_file()
+    """
     if getattr(sys, "frozen", False):
         if not all(部分.isidentifier() for 部分 in modelName.split(".")):
             return ""
@@ -324,7 +375,17 @@ def 定位模块所在路径(modelName: str) -> str:
 
 
 def cmd回显模式(cmd: _命令) -> _结果:
-    """在五秒内收集程序的诊断输出。Windows 优先使用易函数附带的 cmdrt.exe。"""
+    """在五秒内收集程序的诊断输出。Windows 优先使用易函数附带的 cmdrt.exe。
+
+    Args:
+        cmd: 程序和参数组成的序列，或需要由 Shell 解释的可信命令字符串。
+
+    Returns:
+        标准输出和错误流的合并文本，超时返回 False。程序以非零状态退出时仍返回文本。
+
+    Raises:
+        OSError: 无法启动指定的程序。
+    """
     if sys.platform == "win32":
         目录 = _工具目录()
         for 路径 in (
@@ -340,9 +401,20 @@ def cmd回显模式(cmd: _命令) -> _结果:
 
 
 def 编译_nuitka(文件路径: _路径, 编译目录: _路径, 编译器目录: _路径) -> None | Literal[False]:
-    """用 Nuitka 独立目录模式编译脚本。成功沿用 None，失败或超时返回 False。
+    """用 Nuitka 的独立目录模式编译脚本，最多等待 20 分钟。
 
-    编译最多等待 20 分钟。引用 PyEfun 的脚本需先在编译环境安装本包。
+    需要 Nuitka 和可用的 C 编译器。脚本引用 PyEfun 时，请先在编译环境中安装本包。
+
+    Args:
+        文件路径: 可信的 Python 入口脚本路径。编译时以脚本父目录为工作目录。
+        编译目录: 存放编译中间文件和独立分发目录的输出位置。
+        编译器目录: 优先查找 C 编译器的目录，会添加到子进程 PATH 的开头。Windows 上传空串会使用默认配置。
+
+    Returns:
+        成功返回 None。命令以非零状态退出或超时时返回 False。
+
+    Raises:
+        OSError: 无法启动解释器或脚本所在目录不可用。
     """
     脚本 = Path(文件路径).resolve()
     参数 = [取python执行路径(), "-m", "nuitka", "--standalone", "--show-memory", "--show-progress"]
@@ -415,6 +487,9 @@ def 编译文件(
         编译器目录: 编译器可执行程序所在目录。
         不编译: 为 True 时只处理已有产物。
         不寻找依赖: 为 True 时不复制资源也不运行产物。默认可能多次执行产物。
+
+    Returns:
+        不返回编译状态。请检查日志与产物，依赖检查最多会运行产物 32 次。
     """
     脚本 = Path(路径优化(文件路径)).resolve()
     输出 = Path(编译目录).resolve() if 编译目录 else 脚本.parent / "o"

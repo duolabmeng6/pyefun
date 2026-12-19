@@ -43,7 +43,11 @@ _返回 = TypeVar("_返回")
 
 
 def 设置_异常处理_显示信息(显示信息: int = 2) -> None:
-    """设置装饰器在当前进程的输出级别。0 静默，1 显示摘要，2 附带回溯（默认）。"""
+    """调整当前进程内布尔返回值装饰器的异常提示级别。
+
+    Args:
+        显示信息: 0 静默，1 只显示函数名和时间，2 追加异常提示和回溯。
+    """
     global 异常显示信息
     异常显示信息 = 显示信息
 
@@ -52,18 +56,45 @@ class 层信息:
     """保存回溯中一层的行号、源码和文件名。"""
 
     def __init__(self, 行号: int | None, 内容: str | None, 文件名: str) -> None:
+        """记录一次调用对应的源码位置。
+
+        Args:
+            行号: 源码中的行号，从 1 开始，未知时可传 None。
+            内容: 该行的源码文本，无法读取时可传 None。
+            文件名: 回溯中记录的源码路径或文件标识。
+        """
         self.行号 = 行号
         self.内容 = 内容
         self.文件名 = 文件名
 
 
 def 提取(各层: Sequence[traceback.FrameSummary]) -> list[层信息]:
-    """将 traceback.extract_tb 的结果按从异常发生处到最外层的顺序排列。"""
+    """将 traceback.extract_tb 的结果按从异常发生处到最外层的顺序排列。
+
+    Args:
+        各层: 由 `traceback.extract_tb` 得到的帧摘要序列，传入时保持原顺序。
+    """
     return [层信息(层.lineno, 层.line, 层.filename) for 层 in reversed(各层)]
 
 
 def 报错信息(例外: Exception) -> list[str]:
-    """根据传入的异常生成提示和回溯。未抛出过的异常只返回提示。"""
+    """根据传入的异常生成提示和回溯。未抛出过的异常只返回提示。
+
+    Args:
+        例外: 通常传入 `except` 捕获的异常实例，无需单独传入回溯。
+
+    Returns:
+        首行是异常提示，后续按异常发生处到外层调用的顺序列出源码位置。
+
+    Examples:
+        from pyefun.系统 import 报错信息
+
+        try:
+            单价 = 100 / 0
+        except ZeroDivisionError as 错误:
+            说明 = 报错信息(错误)
+            assert 说明[0] == "请勿除以零"
+    """
     各行 = [提示(type(例外).__name__, str(例外))]
     行信息 = 提取(traceback.extract_tb(例外.__traceback__))
     for 层号, 行 in enumerate(行信息, start=1):
@@ -80,7 +111,12 @@ _缺少属性 = re.compile(r"(?m)^[^'\n]*+'(.*)' object has no attribute '(.*)'"
 
 
 def 提示(类型: str, 原信息: str) -> str:
-    """翻译常见 Python 异常。无法识别时保留原始信息。"""
+    """翻译常见 Python 异常，未收录的异常类型会连同原始消息一并返回。
+
+    Args:
+        类型: 异常类的名称，例如 `KeyError`，可用 `type(错误).__name__` 取得。
+        原信息: 异常的原始消息，通常为 `str(错误)`。
+    """
     if 类型 == "NameError":
         return re.sub(r"name '(.*)' is not defined", r"请先定义‘\1’再使用", 原信息)
     if 类型 == "ZeroDivisionError":
@@ -124,7 +160,11 @@ def 提示(类型: str, 原信息: str) -> str:
 
 
 def 类型中文化(类型: str) -> str:
-    """返回类型的中文说明，未收录的类型名原样返回。"""
+    """返回类型的中文说明，未收录的类型名原样返回。
+
+    Args:
+        类型: Python 类型名文本，例如传入 `int` 可得到“整数变量”。
+    """
     中英表 = {
         "NoneType": "空变量",
         "int": "整数变量",
@@ -147,6 +187,7 @@ def 异常处理返回类型逻辑型(
         KeyboardInterrupt 和 SystemExit 会继续传播。
 
     Examples:
+        >>> from pyefun.系统 import 异常处理返回类型逻辑型
         >>> @异常处理返回类型逻辑型
         ... def 两倍(数):
         ...     return 数 * 2

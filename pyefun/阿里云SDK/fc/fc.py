@@ -1,4 +1,4 @@
-"""函数计算客户端。保留 fc2.Client 的原生接口，中文方法返回 SDK 响应对象。"""
+"""函数计算客户端。保留 fc2.Client 的原生接口。事件调用和 HTTP 调用的响应类型不同。"""
 
 from collections.abc import Mapping
 from typing import Any
@@ -18,7 +18,14 @@ class 阿里云函数计算(fc2.Client):
     def __init__(
         self, endpoint: str, accessKeyID: str, accessKeySecret: str, Timeout: float = 60
     ) -> None:
-        """初始化客户端，Timeout 为请求超时秒数。"""
+        """初始化客户端，Timeout 为请求超时秒数。
+
+        Args:
+            endpoint: 目标账号及地域的函数计算服务端点。
+            accessKeyID: 阿里云访问密钥的 ID，需具备相应资源的操作权限。
+            accessKeySecret: 与该 ID 配对的访问密钥，请从安全配置读取。
+            Timeout: 请求超时秒数，传给 fc2 客户端。
+        """
         super().__init__(
             endpoint=endpoint,
             accessKeyID=accessKeyID,
@@ -63,7 +70,16 @@ class 阿里云函数计算(fc2.Client):
         headers: _请求头 = None,
         tags: Mapping[str, str] | None = None,
     ) -> Any:
-        """按前缀、标签和分页参数查询一页服务，返回 SDK 响应。"""
+        """按前缀、标签和分页参数查询一页服务，返回 SDK 响应。
+
+        Args:
+            limit: 本页最多请求的记录数。
+            nextToken: 上一页响应中的分页令牌，首次查询时省略。
+            prefix: 只匹配名称以该文本开头的记录。
+            startKey: 开始列举的位置，按名称定位。
+            headers: 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。
+            tags: 筛选服务的标签键值对。
+        """
         return self.list_services(
             limit=limit,
             nextToken=nextToken,
@@ -83,7 +99,17 @@ class 阿里云函数计算(fc2.Client):
         headers: _请求头 = None,
         qualifier: str | None = None,
     ) -> Any:
-        """列出指定服务下的一页函数，可用 qualifier 选择版本或别名。"""
+        """列出指定服务下的一页函数，可用 qualifier 选择版本或别名。
+
+        Args:
+            serviceName: 目标函数所在的服务名。
+            limit: 本页最多请求的记录数。
+            nextToken: 上一页响应中的分页令牌，首次查询时省略。
+            prefix: 只匹配名称以该文本开头的记录。
+            startKey: 开始列举的位置，按名称定位。
+            headers: 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。
+            qualifier: 要查询的服务版本号或别名。
+        """
         return self.list_functions(
             serviceName=serviceName,
             limit=limit,
@@ -104,7 +130,23 @@ class 阿里云函数计算(fc2.Client):
         params: Mapping[str, Any] | None = None,
         body: bytes | str | None = None,
     ) -> Any:
-        """按指定 HTTP 方法、路径、查询参数和正文调用函数，返回 SDK 响应。"""
+        """通过函数的 HTTP 触发器发送请求。
+
+        Args:
+            方法名称: HTTP 请求方法，例如 `GET` 或 `POST`。
+            服务名称: 目标函数所属的服务名。
+            函数名称: 已配置 HTTP 触发器的函数名。
+            path: 追加到函数名后的路径。非空路径应以 `/` 开头，例如 `/orders`。
+            headers: 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。
+            params: URL 查询参数，请传入字典或 `None`。
+            body: 原样交给 SDK 的请求正文。
+
+        Returns:
+            fc2 2.5.2 返回 `requests.Response`，可用 `status_code` 和 `content` 读取状态码与响应体。
+
+        Raises:
+            TypeError: fc2 2.5.2 收到的 `params` 既不是字典也不是 `None`。
+        """
         return self.do_http_request(
             方法名称,
             服务名称,

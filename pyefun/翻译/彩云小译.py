@@ -8,7 +8,14 @@ import requests
 def 彩云小译翻译(
     token: str, 欲翻译文本: str, 源语言: str = "auto", 目标语言: str = "zh"
 ) -> str | None:
-    """使用彩云小译接口翻译文本。源语言 auto 表示自动检测。请求或解析失败时返回 None。"""
+    """使用彩云小译接口翻译文本。源语言 auto 表示自动检测。请求或解析失败时返回 None。
+
+    Args:
+        token: 彩云小译颁发的令牌，直接传入令牌本身。
+        欲翻译文本: 要发送给彩云小译的原文。
+        源语言: 原文的语言代码，例如 `en`。传 `auto` 时由服务识别。
+        目标语言: 目标语言代码，须由当前服务支持。
+    """
     try:
         url = "https://api.interpreter.caiyunai.com/v1/translator"
         payload = {

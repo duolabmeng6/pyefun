@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import argparse
 import os
 import subprocess
+import sys
 import tarfile
 import tempfile
 import tomllib
 import zipfile
 from email.parser import BytesParser
 from pathlib import Path
+
+from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
@@ -34,6 +38,8 @@ def check_files() -> Path:
         modules = {p for p in paths if p.startswith("pyefun/")}
         assert modules == expected, modules ^ expected
         assert not any(p.lower().endswith("_test.py") for p in modules)
+        for name in modules:
+            assert package.read(name) == (ROOT / name).read_bytes(), name
         info = package.read(f"pyefun-{VERSION}.dist-info/METADATA")
         metadata = BytesParser().parsebytes(info)
         assert metadata["Version"] == VERSION
@@ -41,6 +47,13 @@ def check_files() -> Path:
         assert set(metadata.get_all("Provides-Extra") or []) == set(
             PROJECT["optional-dependencies"]
         )
+        requirements = {Requirement(item) for item in PROJECT["dependencies"]}
+        for group, dependencies in PROJECT["optional-dependencies"].items():
+            for item in dependencies:
+                joiner = " and " if ";" in item else "; "
+                requirements.add(Requirement(f'{item}{joiner}extra == "{group}"'))
+        declared = {Requirement(item) for item in metadata.get_all("Requires-Dist", [])}
+        assert declared == requirements, declared ^ requirements
     with tarfile.open(source) as package:
         paths = {p.partition("/")[2] for p in package.getnames()}
         assert expected <= paths
@@ -49,17 +62,26 @@ def check_files() -> Path:
     return wheel
 
 
-def check_install(wheel: Path) -> None:
+def check_install(wheel: Path, group: str = "", pin: str = "") -> None:
     """从源码目录外用用户可见的依赖声明安装并执行真实调用。"""
+    print("正在验证", group or "基础包", pin, flush=True)
     with tempfile.TemporaryDirectory() as directory:
         python = (
             Path(directory) / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
         )
-        subprocess.run(["uv", "venv", "--python", "3.11", "venv"], cwd=directory, check=True)
         subprocess.run(
-            ["uv", "pip", "install", "--python", python, wheel], cwd=directory, check=True
+            ["uv", "venv", "-q", "--python", sys.executable, "venv"], cwd=directory, check=True
         )
-        subprocess.run(["uv", "pip", "check", "--python", python], cwd=directory, check=True)
+        target = f"pyefun[{group}] @ {wheel.as_uri()}" if group else str(wheel)
+        packages = [target, pin] if pin else [target]
+        subprocess.run(
+            ["uv", "pip", "install", "-q", "--python", python, *packages], cwd=directory, check=True
+        )
+        subprocess.run(["uv", "pip", "check", "-q", "--python", python], cwd=directory, check=True)
+        if group:
+            script = ROOT / "tests" / "集成" / "check_选装.py"
+            subprocess.run([python, "-I", script, group, VERSION], cwd=directory, check=True)
+            return
         smoke = """
 from importlib.util import find_spec
 from pathlib import Path
@@ -87,4 +109,17 @@ print(ef.__version__, "独立安装验证通过")
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("请禁用 Python 优化模式，以确保检查断言执行")
-    check_install(check_files())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--extras", action="store_true", help="逐组隔离安装选装依赖，另测 OpenAI 下限"
+    )
+    args = parser.parse_args()
+    wheel = check_files()
+    check_install(wheel)
+    if args.extras:
+        for group in PROJECT["optional-dependencies"]:
+            check_install(wheel, group)
+        ai = map(Requirement, PROJECT["optional-dependencies"]["ai"])
+        sdk = next(item for item in ai if item.name == "openai")
+        minimum = next(spec.version for spec in sdk.specifier if spec.operator == ">=")
+        check_install(wheel, "ai", f"openai=={minimum}")

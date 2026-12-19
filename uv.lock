@@ -3070,7 +3070,7 @@ wheels = [
 
 [[package]]
 name = "pyefun"
-version = "2.0.0rc1"
+version = "2.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "requests" },
@@ -3182,6 +3182,7 @@ dev = [
     { name = "mkdocs-material" },
     { name = "mkdocstrings", extra = ["python"] },
     { name = "openpyxl" },
+    { name = "packaging" },
     { name = "pillow" },
     { name = "psutil" },
     { name = "pymysql" },
@@ -3236,7 +3237,7 @@ requires-dist = [
     { name = "numpy", marker = "extra == 'image'" },
     { name = "numpy", marker = "extra == 'onnx'" },
     { name = "onnxruntime", marker = "extra == 'onnx'" },
-    { name = "openai", marker = "extra == 'ai'", specifier = ">=1" },
+    { name = "openai", marker = "extra == 'ai'", specifier = ">=1.56.1" },
     { name = "opencv-python", marker = "extra == 'image'" },
     { name = "opencv-python", marker = "extra == 'onnx'" },
     { name = "openpyxl", marker = "extra == 'excel'", specifier = ">=3.1" },
@@ -3288,6 +3289,7 @@ dev = [
     { name = "mkdocs-material" },
     { name = "mkdocstrings", extras = ["python"] },
     { name = "openpyxl" },
+    { name = "packaging", specifier = ">=24" },
     { name = "pillow", specifier = ">=13" },
     { name = "psutil" },
     { name = "pymysql" },

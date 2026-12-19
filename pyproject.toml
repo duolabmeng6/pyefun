@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyefun"
-version = "2.0.0rc1"
+version = "2.0.0"
 description = "用中文命令处理 Python 文本、文件、日期、网络和数据"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -29,7 +29,7 @@ orm = ["peewee"]
 mongo = ["mongoengine"]
 image = ["Pillow>=13", "numpy", "opencv-python", "qrcode", "pyzbar", "matplotlib"]
 automation = ["Pillow>=13", "selenium>=4.11", "PyAutoGUI", "PyGetWindow", "pywin32; sys_platform=='win32'", "pyperclip", "PyExecJS"]
-ai = ["openai>=1", "Flask>=3", "Markdown"]
+ai = ["openai>=1.56.1", "Flask>=3", "Markdown"]
 ocr = ["rapidocr-onnxruntime"]
 onnx = ["onnxruntime", "numpy", "opencv-python"]
 video = ["imageio-ffmpeg>=0.6"]
@@ -42,7 +42,7 @@ translate = ["volcengine; python_full_version>='3.11.5'", "tencentcloud-sdk-pyth
 [dependency-groups]
 verify = ["pendulum>=3,<4", "mongoengine", "peewee", "gevent", "apscheduler>=3,<4", "qrcode", "pyzbar", "matplotlib", "numpy", "opencv-python-headless", "tqdm"]
 dev = [
-    "build", "pytest>=8", "pytest-cov", "ruff", "pyright", "mkdocs-material",
+    "build", "packaging>=24", "pytest>=8", "pytest-cov", "ruff", "pyright", "mkdocs-material",
     "mkdocstrings[python]", "pypinyin", "chardet", "python-dotenv", "Pillow>=13", "openpyxl",
     "ubelt", "ujson", "psutil", "setuptools>=77", "wheel", "twine",
     "xlrd", "xlwt", "xlutils", "pymysql", "redis", "Flask", "Markdown", "selenium", "imageio-ffmpeg",

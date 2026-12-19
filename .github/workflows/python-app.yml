@@ -69,9 +69,69 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  extras:
+    needs: package
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v5
+        with:
+          name: pyefun-dist
+          path: dist
+      - name: 安装二维码、绘字及模型样本所需的系统依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libzbar0 fonts-noto-cjk
+      - name: 每个选装组单独安装，再检查 OpenAI 下限
+        run: |
+          uv venv --python "${{ matrix.python }}" .venv-check
+          uv pip install --python .venv-check/bin/python packaging
+          .venv-check/bin/python -I scripts/check_dist.py --extras
+      - name: 使用随包 OCR 模型与本地生成的 ONNX 模型
+        run: |
+          wheel=$(realpath dist/*.whl)
+          uv pip install --python .venv-check/bin/python "pyefun[ocr,onnx] @ file://$wheel" onnx pillow pytest
+          .venv-check/bin/python -I -m pytest -q tests/集成/check_模型.py
+
+  integration:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@v5
+        with:
+          name: pyefun-dist
+          path: dist
+      - name: 使用本地临时数据库与无头浏览器
+        run: |
+          wheel=$(realpath dist/*.whl)
+          uv venv --python 3.11 .venv-services
+          source .venv-services/bin/activate
+          uv pip install "pyefun[mysql,redis,mongo,automation] @ file://$wheel" pytest
+          export CHROME_BIN="$(command -v google-chrome)"
+          python -I -m pytest -q tests/集成/check_数据库.py tests/集成/check_MongoDB.py tests/集成/check_浏览器.py
+      - name: 编译并从空目录运行独立程序
+        run: |
+          wheel=$(realpath dist/*.whl)
+          uv venv --python 3.11 .venv-compile
+          source .venv-compile/bin/activate
+          uv pip install "$wheel" pytest pyinstaller nuitka patchelf psutil ordered-set zstandard
+          python -I -m pytest -q tests/集成/check_编译.py
+
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_type == 'tag'
-    needs: [test, package]
+    needs: [test, package, extras, integration]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

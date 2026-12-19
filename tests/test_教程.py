@@ -8,6 +8,7 @@ import pytest
 根目录 = Path(__file__).resolve().parents[1]
 文档 = [
     根目录 / "README.md",
+    根目录 / "docs" / "函数手册" / "函数总索引.md",
     *sorted((根目录 / "docs" / "使用教程").glob("*.md")),
     根目录 / "docs" / "升级历史" / "第二代.md",
 ]

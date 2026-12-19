@@ -18,8 +18,12 @@ plugins:
           options:
             docstring_style: google
             show_source: false
+validation:
+  links:
+    anchors: warn
 markdown_extensions:
   - tables
   - fenced_code
   - toc:
       permalink: true
+      slugify: !!python/name:markdown.extensions.toc.slugify_unicode

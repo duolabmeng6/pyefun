@@ -310,11 +310,11 @@ Excel 表格读写。默认使用 openpyxl，旧版 XLS 接口位于 excel_xlwr�
 
 兼容旧版 XLS 文件。XLSX 请使用 excel_openpyxl。
 
-### 类 Excel
+### 类 Excel（excel_xlwr）
 
 打开 XLS 格式工作簿，编辑模式使用可写副本。
 
-#### Excel.打开Excel
+#### Excel.打开Excel（excel_xlwr）
 
 `打开Excel(self, 文件路径: str, 编辑: bool=..., 保留样式: bool=...) -> None`
 
@@ -350,7 +350,7 @@ Excel 表格读写。默认使用 openpyxl，旧版 XLS 接口位于 excel_xlwr�
 
 按顺序返回所有表名。
 
-#### Excel.保存
+#### Excel.保存（excel_xlwr）
 
 `保存(self, 文件路径: str) -> None`
 

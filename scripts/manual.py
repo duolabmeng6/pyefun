@@ -30,6 +30,30 @@ LABELS = {
     "模块": "独立工具",
     "阿里云SDK": "阿里云服务",
 }
+OVERVIEW = {
+    "基础": "数值运算、数组、字典、类型转换",
+    "文本": "字符串截取与替换、正则表达式、编码转换",
+    "文件": "读写、复制、移动、目录遍历",
+    "时间": "日期计算、时间戳、定时器、计时",
+    "数据处理": "JSON、配置项、环境变量",
+    "网络": "HTTP 请求、响应、Cookie",
+    "并发": "线程、进程、任务队列",
+    "系统": "系统信息、控制台、运行命令",
+    "excel": "读写 XLS 和 XLSX、工作表、单元格样式",
+    "ffmpeg": "音视频转码、剪辑、合成",
+    "seleniumUtil": "打开网页、定位元素、模拟输入",
+    "wxefun": "已迁移至独立项目，查看兼容说明",
+    "人工智能": "对话、图片生成、文字识别、图像分类",
+    "图像处理": "图片读写、绘制、裁剪、颜色处理",
+    "数据库": "SQLite、MySQL、Redis、MongoDB、Peewee",
+    "模块": "二维码、图表、邮件、自动化、文件监控",
+    "编码解码": "Base64、压缩、ZIP 归档",
+    "编译器": "打包独立程序、管理进程与编译环境",
+    "翻译": "多平台文本翻译、语音朗读",
+    "补丁": "用 ujson 替换当前进程的 JSON 实现",
+    "调试": "用 icecream 输出表达式和结果",
+    "阿里云SDK": "对象存储 OSS、函数计算 FC",
+}
 # 防止把意外写在文档字符串里的凭据示例直接发布。
 SENSITIVE = re.compile(
     r"""(?ix) (?:password|secret|api[_-]?key|token|密码|密钥)\s*[:=]\s*["'][^"']+["']
@@ -138,31 +162,76 @@ def documentation(node: ast.Module | Declaration) -> str:
     return text
 
 
-def function_entry(fn: Function, owner: str = "") -> str:
-    """区分同名属性的读取和写入方法。"""
-    flags = {
+def anchor(title: str) -> str:
+    """分册用标识符、空格、点号和括号构成标题，GitHub 和 MkDocs 均保留中文。"""
+    return re.sub(r"[^\w -]", "", title).lower().replace(" ", "-")
+
+
+def brief(doc: str) -> str:
+    """表格只展示简短首句，完整用法保留在分册中。"""
+    first = doc.partition("\n")[0].partition("。")[0]
+    if len(first) > 48:
+        first = first.split("，", 1)[0]
+        if len(first) > 48:
+            first = "，".join(part.strip() for part in first.split(",", 2)[:2])
+    return first.replace("|", "&#124;") or "详见分册"
+
+
+def member_kind(fn: Function) -> str:
+    """从装饰器识别属性和方法，在索引和分册中使用相同的名称。"""
+    labels = {
         "property": "读属性",
         "setter": "写属性",
         "deleter": "删除属性",
         "classmethod": "类方法",
         "staticmethod": "静态方法",
     }
-    label = ""
-    for decorator in fn.decorator_list:
+    for decorator in reversed(fn.decorator_list):
         name = ast.unparse(decorator).split(".")[-1]
-        if name in flags:
-            label = f"（{flags[name]}）"
-    title = f"#### {owner}.{fn.name}" if owner else f"### {fn.name}"
-    parts = [title + label, f"`{signature(fn)}`"]
-    doc = documentation(fn)
-    if doc:
-        parts.append(doc)
-    elif fn.name != "__init__":
-        parts.append("此声明尚无独立文档字符串。")
-    return "\n\n".join(parts)
+        if name in labels:
+            return labels[name]
+    return ""
 
 
-def chapter(group: str, items: list[Module]) -> str:
+def module_entries(group: str, module: Module, seen: set[str]) -> tuple[list[str], list[str]]:
+    """从同一条声明生成分册正文和索引行，防止同名方法链接到其他模块。"""
+    details, rows = [], []
+    for obj in module.declarations():
+        members = methods(obj) if isinstance(obj, ast.ClassDef) else []
+        writable = {fn.name for fn in members if member_kind(fn) == "写属性"}
+        for node in (obj, *members):
+            owner = f"{obj.name}." if node is not obj else ""
+            name = owner + node.name
+            if isinstance(node, ast.ClassDef):
+                title, kind = f"类 {name}", "类"
+            else:
+                label = member_kind(node)
+                title = f"{name}（{label}）" if label else name
+                kind = label or ("方法" if owner else "函数")
+
+            if anchor(title) in seen:
+                title += f"（{module.name.rsplit('.', 1)[-1]}）"
+            target = anchor(title)
+            seen.add(target)
+            details.append(("#### " if owner else "### ") + title)
+            if not isinstance(node, ast.ClassDef):
+                details.append(f"`{signature(node)}`")
+            doc = documentation(node)
+            if doc:
+                details.append(doc)
+            elif node.name != "__init__":
+                details.append("此声明尚无独立文档字符串。")
+
+            # 构造方法和属性写入保留在分册，属性只在总索引里列一次。
+            if node.name.startswith("_") or kind in {"写属性", "删除属性"}:
+                continue
+            if kind == "读属性":
+                kind = "读写属性" if node.name in writable else "只读属性"
+            rows.append(f"| [{name}]({group}.md#{target}) | {kind} | {brief(doc)} |")
+    return details, rows
+
+
+def chapter(group: str, items: list[Module]) -> tuple[str, str]:
     """每个领域或扩展生成一卷，保留实现路径、函数、类、方法和文档字符串。"""
     lines = [
         STAMP,
@@ -175,13 +244,15 @@ def chapter(group: str, items: list[Module]) -> str:
             "本卷记录扩展源码。部分接口需要选装库、特定平台、外部工具或服务授权，收录不代表已完成真实环境验证。"
         )
     defined = {obj.name for module in items for obj in module.declarations()}
+    seen = {anchor(LABELS.get(group, group)), *(anchor(module.name) for module in items)}
+    tables, imports = [], []
     for module in items:
         lines.append(f"## {module.name}")
         doc = documentation(module.tree)
         if doc:
             lines.append(doc)
-        declarations = module.declarations()
-        if not declarations:
+        details, rows = module_entries(group, module, seen)
+        if not details:
             exported = module.exports()
             if exported:
                 extra = [name for name in exported if name not in defined]
@@ -191,73 +262,63 @@ def chapter(group: str, items: list[Module]) -> str:
                 lines.append(summary)
             else:
                 lines.append("此模块没有直接声明公开函数或类，动态导入与第三方接口不在此展开。")
-        for obj in declarations:
-            if isinstance(obj, ast.ClassDef):
-                lines.append(f"### 类 {obj.name}")
-                lines.append(documentation(obj) or "此类尚无独立文档字符串。")
-                lines.extend(function_entry(fn, obj.name) for fn in methods(obj))
-            else:
-                lines.append(function_entry(obj))
-    return "\n\n".join(lines) + "\n"
+        lines.extend(details)
+        if rows:
+            tables.append(f"#### `{module.name}`")
+            tables.append("\n".join(["| 名称 | 类型 | 用途 |", "| --- | --- | --- |", *rows]))
+        elif not module.package:
+            imports.append(
+                f"| [`{module.name}`]({group}.md#{anchor(module.name)}) | {brief(doc)} |"
+            )
+    if imports:
+        tables.append("\n".join(["| 模块入口 | 导入说明 |", "| --- | --- |", *imports]))
+    return "\n\n".join(lines) + "\n", "\n\n".join(tables)
 
 
-def index(sources: dict[str, Module], groups: dict[str, list[Module]]) -> str:
-    """索引按用途列主入口和扩展，链接使用 GitHub 与 MkDocs 均支持的相对路径。"""
+def index(sources: dict[str, Module], sections: dict[str, str]) -> str:
+    """按用途导航，点分类定位到速查表，点接口名称直接查看签名和说明。"""
     lines = [
         STAMP,
         "# 函数总索引",
-        "按任务选分册，或搜索中文函数名。分册保留原有模块路径、参数名、类型标注和中文说明，包含类的构造方法及公开方法。",
-        '```python\nfrom pyefun.文本 import 取文本中间\n\nassert 取文本中间("123abc123", 3, 3) == "abc"\n```',
-        "## 核心领域",
+        "点击分类跳到本页速查表，点击接口名称查看参数和用法。也可以用 Ctrl+F 或 ⌘F 搜索函数名。",
     ]
-    for name in ("pyefun", *(f"pyefun.{p}" for p in CORE)):
-        lines.append(f"`{name}`　{documentation(sources[name].tree)}")
-    for title, names in (
-        ("", DOMAINS),
-        ("扩展和兼容模块", sorted(set(groups) - set(DOMAINS))),
-    ):
-        if title:
-            lines.append(f"## {title}")
-            lines.append("扩展按需导入。请结合依赖声明与开发日志核对平台、授权和验证范围。")
-        table = ["| 分册 | 包入口 | 功能 |", "| --- | --- | --- |"]
-        for group in names:
-            package = sources.get(f"pyefun.{group}")
-            summary = documentation(package.tree).split("\n")[0] if package else ""
-            summary = summary.replace("|", "&#124;")
-            table.append(
-                f"| [{LABELS.get(group, group)}]({group}.md) | `pyefun.{group}` | {summary} |"
+    extensions = sorted(set(sections) - set(DOMAINS))
+    for title, names in (("核心领域", DOMAINS), ("扩展和兼容模块", extensions)):
+        lines.append(f"## {title}")
+        if title == "扩展和兼容模块":
+            lines.append(
+                "部分扩展需要另装依赖或系统工具，详见[安装方法和支持范围](../使用教程/扩展.md)。"
             )
+        table = ["| 分类 | 常用功能 | 分册与包入口 |", "| --- | --- | --- |"]
+        for group in names:
+            label = LABELS.get(group, group)
+            package = sources.get(f"pyefun.{group}")
+            intro = OVERVIEW.get(group) or (brief(documentation(package.tree)) if package else "")
+            target = f"#{anchor(label)}" if sections[group] else f"{group}.md"
+            table.append(f"| [{label}]({target}) | {intro} | [`pyefun.{group}`]({group}.md) |")
         lines.append("\n".join(table))
     lines.extend(
         [
             "## 按名称查找",
-            "下面列出实现模块中定义的函数和类。类名后列出公开成员，属性的读取和写入在分册内分别说明。",
+            "每张表对应一个实现模块。方法和属性按 `类名.成员名` 列出，点击属性名可查看读写用法。",
+            '```python\nfrom pyefun.文本 import 取文本中间\n\nassert 取文本中间("123abc123", 3, 3) == "abc"\n```',
         ]
     )
-    for group in [*DOMAINS, *sorted(set(groups) - set(DOMAINS))]:
-        entries = []
-        for module in groups[group]:
-            declarations = module.declarations()
-            if not declarations and module.package:
-                continue
-            names = [f"`{x.name}`" for x in declarations]
-            details = "、".join(names) or "参见分册中的导入说明"
-            entries.append(f"- `{module.name}`　{details}")
-            for cls in declarations:
-                if isinstance(cls, ast.ClassDef):
-                    members = dict.fromkeys(
-                        x.name for x in methods(cls) if not x.name.startswith("_")
-                    )
-                    if members:
-                        entries.append(
-                            f"    - `{cls.name}`　" + "、".join(f"`{x}`" for x in members)
-                        )
-        if entries:
-            lines.append(f"### [{LABELS.get(group, group)}]({group}.md)")
-            lines.append("\n".join(entries))
+    for group in [*DOMAINS, *extensions]:
+        if sections[group]:
+            lines.extend(
+                [
+                    f"### {LABELS.get(group, group)}",
+                    f"[打开分册]({group}.md) · [返回分类](#函数总索引)",
+                    sections[group],
+                ]
+            )
+
     lines.extend(
         [
             "## 维护说明",
+            "旧版的 `pyefun.核心支持库` 和 `pyefun.核心易函数支持库` 导入路径仍可用。"
+            "新代码可按页首分类从对应子包导入，也可使用 `import pyefun as ef`。",
             f"此索引扫描了 {len(sources)} 个 Python 模块和包入口。通过 AST 读取非测试文件中的顶层公开定义，"
             "不加载扩展、不执行示例，也不展开继承成员、动态生成接口或外部库。"
             "静态签名中的默认值统一显示为 `...`，实际值和装饰器行为请查对应版本源码与帮助。",
@@ -275,8 +336,10 @@ def main() -> int:
     options = parser.parse_args()
     sources = modules()
     groups = group_modules(sources)
-    pages = {f"{name}.md": chapter(name, items) for name, items in groups.items()}
-    pages[INDEX] = index(sources, groups)
+    pages, sections = {}, {}
+    for name, items in groups.items():
+        pages[f"{name}.md"], sections[name] = chapter(name, items)
+    pages[INDEX] = index(sources, sections)
     if not options.check:
         OUTPUT.mkdir(parents=True, exist_ok=True)
     changed = []

@@ -45,6 +45,7 @@ dev = [
     "mkdocstrings[python]", "pypinyin", "chardet", "python-dotenv", "Pillow>=13", "openpyxl",
     "ubelt", "ujson", "psutil", "setuptools>=77", "wheel", "twine",
     "xlrd", "xlwt", "xlutils", "pymysql", "redis", "Flask", "Markdown", "selenium", "imageio-ffmpeg",
+    "hypothesis>=6.120", "z3-solver>=4.13",
 ]
 
 [tool.setuptools.packages.find]

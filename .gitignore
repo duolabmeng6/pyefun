@@ -41,3 +41,6 @@ pyefun/阿里云SDK/oss/.env
 htmlcov/
 site/
 *.egg-info/
+
+.hypothesis/
+/示例代码/pandas/test3.xls

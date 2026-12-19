@@ -1,8 +1,19 @@
 """离线 WebDriver 替身验证，真实浏览器只在手动传入地址后启动。"""
 
+import importlib
+import sys
 from unittest.mock import Mock
 
 import pytest
+
+
+def test_缺少浏览器依赖时提示安装扩展(monkeypatch):
+    monkeypatch.setitem(sys.modules, "selenium", None)
+    for 名称 in ("pyefun.seleniumUtil", "pyefun.seleniumUtil.seleniumUtil"):
+        monkeypatch.delitem(sys.modules, 名称, raising=False)
+    with pytest.raises(ModuleNotFoundError, match=r"pyefun\[automation\]") as 错误:
+        importlib.import_module("pyefun.seleniumUtil")
+    assert 错误.value.name == "selenium"
 
 
 def test_查找等待与切换():
@@ -61,6 +72,53 @@ def test_本地与远程驱动(monkeypatch):
     assert browser.远程浏览器是否就绪()
     response.json.return_value = {}
     assert not browser.远程浏览器是否就绪()
+
+
+def test_Chrome内容设置与首次运行不会覆盖彼此(monkeypatch):
+    pytest.importorskip("selenium")
+    from pyefun.seleniumUtil import 浏览器类
+
+    浏览器 = 浏览器类()
+    启动 = Mock()
+    monkeypatch.setattr(浏览器, "获取本地chrome", 启动)
+    assert 浏览器.打开chrome(
+        禁用弹窗=True,
+        禁止Javascript=True,
+        初始运行=True,
+        禁用JAVA=True,
+        禁止加载图片=True,
+        user_agent="PyEfun Test",
+        编码="lang=zh-CN",
+    )
+    驱动路径, 选项 = 启动.call_args.args
+    assert 驱动路径 == "chromedriver"
+    assert {
+        "--force-first-run",
+        "--disable-java",
+        "--user-agent=PyEfun Test",
+        "--lang=zh-CN",
+    } <= set(选项.arguments)
+    assert all(参数.startswith("--") for 参数 in 选项.arguments)
+    assert "--disable-popup-blocking" not in 选项.arguments
+    额外 = 选项.experimental_options
+    assert set(额外["excludeSwitches"]) == {
+        "enable-automation",
+        "disable-popup-blocking",
+        "no-first-run",
+    }
+    assert 额外["prefs"]["profile.default_content_setting_values.popups"] == 2
+    assert 额外["prefs"]["profile.managed_default_content_settings.images"] == 2
+    assert 额外["prefs"]["profile.managed_default_content_settings.javascript"] == 2
+    assert 额外["prefs"]["profile.password_manager_enabled"] is False
+    assert 额外["prefs"]["credentials_enable_service"] is False
+
+    assert 浏览器.打开chrome(
+        隐藏自动化提示=False, 禁止密码保存提示=False, user_agent="", 编码="--lang=en-US"
+    )
+    _, 默认 = 启动.call_args.args
+    assert 默认.arguments == ["--incognito", "--lang=en-US"]
+    assert "prefs" not in 默认.experimental_options
+    assert "excludeSwitches" not in 默认.experimental_options
 
 
 def 示例_浏览器(远程地址: str | None = None) -> None:

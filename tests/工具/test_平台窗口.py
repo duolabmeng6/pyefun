@@ -160,6 +160,34 @@ def test_模拟文件与系统接口(视窗):
     assert 调用.call_args.args[0] == ["rasdial", "连接名", "/disconnect"]
 
 
+def test_窗口依赖和平台提示(monkeypatch):
+    monkeypatch.setitem(sys.modules, "pygetwindow", None)
+    with pytest.raises(ModuleNotFoundError, match=r"pyefun\[automation\]") as 错误:
+        窗口操作()
+    assert 错误.value.name == "pygetwindow"
+    导入 = Mock(
+        side_effect=[NotImplementedError("unsupported"), ModuleNotFoundError(name="pyrect")]
+    )
+    monkeypatch.setattr("pyefun.模块.窗口操作._导入模块", 导入)
+    with pytest.raises(NotImplementedError, match="Windows"):
+        窗口操作()
+    with pytest.raises(ModuleNotFoundError) as 错误:
+        窗口操作()
+    assert 错误.value.name == "pyrect"
+
+
+def test_窗口后端仅支持标题列表(monkeypatch):
+    后端 = Mock(spec=["getAllTitles"])
+    后端.getAllTitles.return_value = ["测试"]
+    monkeypatch.setitem(sys.modules, "pygetwindow", 后端)
+    实例 = 窗口操作()
+    assert 实例.获取所有窗口标题() == ["测试"]
+    with pytest.raises(NotImplementedError, match="getWindowsWithTitle"):
+        实例.获取窗口("测试")
+    with pytest.raises(NotImplementedError, match="getAllWindows"):
+        实例.获取所有窗口句柄()
+
+
 def test_按标题查找(monkeypatch):
     后端 = Mock()
     monkeypatch.setitem(sys.modules, "pygetwindow", 后端)

@@ -200,8 +200,15 @@ class 浏览器类:
         谷歌浏览器路径: str = "",
         谷歌浏览器数据目录: str = "",
     ) -> bool:
-        """按指定选项创建 Chrome 会话，代理可写为主机名和端口。"""
+        """按指定选项创建 Chrome 会话，代理可写为主机名和端口。
+
+        禁用弹窗会恢复浏览器对自动弹出窗口的拦截，不影响网页内的对话框。
+        禁止Javascript 限制网页脚本。现代 Chrome 已移除 Java 插件，禁用JAVA 仅为兼容旧调用。
+        初始运行请求显示首次运行向导，具体界面由浏览器版本和运行模式决定。
+        """
         chrome_options = webdriver.ChromeOptions()
+        排除开关 = []
+        首选项 = {}
 
         def 添加开关(启用: bool, 参数: str) -> None:
             if 启用:
@@ -210,32 +217,41 @@ class 浏览器类:
         添加开关(无痕模式, "--incognito")
         添加开关(无头模式, "--headless")
         if 隐藏自动化提示:
-            chrome_options.add_experimental_option("excludeSwitches", ["enable-automation"])
+            排除开关.append("enable-automation")
         添加开关(隐藏滚动条, "--hide-scrollbars")
-        添加开关(禁止加载图片, "blink-settings=imagesEnabled=false")
+        if 禁止加载图片:
+            首选项["profile.managed_default_content_settings.images"] = 2
         添加开关(禁用插件, "--disable-plugins")
-        添加开关(禁止Javascript, "--disable-javascript")
+        if 禁止Javascript:
+            首选项["profile.managed_default_content_settings.javascript"] = 2
         if 禁止密码保存提示:
-            chrome_options.add_experimental_option(
-                "prefs",
-                {"credentials_enable_service": False, "profile.password_manager_enabled": False},
-            )
+            首选项["credentials_enable_service"] = False
+            首选项["profile.password_manager_enabled"] = False
         添加开关(禁止策略化, "--disable-infobars")
-        添加开关(禁用弹窗, "--disable-popup-blocking")
-        添加开关(禁用JAVA, "–disable-java")
+        if 禁用弹窗:
+            # ChromeDriver 默认关闭弹窗拦截，须同时排除其启动参数。
+            排除开关.append("disable-popup-blocking")
+            首选项["profile.default_content_setting_values.popups"] = 2
+        添加开关(禁用JAVA, "--disable-java")
         添加开关(not 沙盒运行, "--no-sandbox")
         if user_agent:
-            chrome_options.add_argument("User-Agent=" + user_agent)
+            chrome_options.add_argument("--user-agent=" + user_agent)
         if 编码:
-            chrome_options.add_argument(编码)
+            chrome_options.add_argument("--" + 编码.lstrip("-"))
         添加开关(禁止使用GPU, "--disable-gpu")
         if 代理:
             chrome_options.add_argument("--proxy-server=http://" + 代理)
         if 谷歌浏览器路径:
             chrome_options.binary_location = 谷歌浏览器路径
-        添加开关(初始运行, "–first run")
+        if 初始运行:
+            排除开关.append("no-first-run")
+            chrome_options.add_argument("--force-first-run")
         if 谷歌浏览器数据目录:
             chrome_options.add_argument("--user-data-dir=" + 谷歌浏览器数据目录)
+        if 排除开关:
+            chrome_options.add_experimental_option("excludeSwitches", 排除开关)
+        if 首选项:
+            chrome_options.add_experimental_option("prefs", 首选项)
         self.获取本地chrome(驱动路径, chrome_options)
         return True
 
@@ -282,7 +298,7 @@ class 浏览器类:
     def 等待元素显示(self, 等待时间: float = 5, className: str = "") -> bool:
         """按类名等待指定秒数，超时返回 False。"""
         try:
-            WebDriverWait(self.浏览器, 等待时间, 0.5, ignored_exceptions=TimeoutException).until(
+            WebDriverWait(self.浏览器, 等待时间, 0.5, ignored_exceptions=(TimeoutException,)).until(
                 EC.visibility_of_element_located((By.CLASS_NAME, className))
             )
         except TimeoutException:

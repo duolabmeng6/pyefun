@@ -1,0 +1,104 @@
+"""文本、二进制和进制转换的成功与失败路径。"""
+
+import hashlib
+import sys
+
+import pytest
+
+from pyefun.核心支持库 import 编码转换 as 编码
+
+
+def test_显式转码保留换行(monkeypatch):
+    monkeypatch.setitem(sys.modules, "chardet", None)
+    原文 = "中文\r\n测试"
+    assert 编码.文本编码转换(原文.encode(), "utf-8", "gbk") == 原文.encode("gbk")
+    assert 编码.文本编码转换(原文, "", "utf-8") == 原文.encode()
+    assert 编码.文本编码转换(b"\xff", "utf-8", "utf-8") == "�".encode()
+    with pytest.raises(LookupError):
+        编码.文本编码转换(b"abc", "unknown-encoding", "gbk")
+    with pytest.raises(UnicodeEncodeError):
+        编码.文本编码转换("中文", "", "ascii")
+    with pytest.raises(ModuleNotFoundError, match=r"pyefun\[text\]"):
+        编码.编码_检查(bytes=b"abc")
+
+
+def test_检测与自动转码(monkeypatch):
+    chardet = pytest.importorskip("chardet")
+    原文 = "大家好我是gbk编码你好aaaa"
+    assert 编码.编码_检查(原文.encode()).lower() == "utf-8"
+    assert 编码.文本编码转换(原文.encode(), "", "gbk") == 原文.encode("gbk")
+    assert 编码.文本编码转换(原文.encode(), "", "utf-8") == 原文.encode()
+    assert 编码.文本编码转换(原文.encode("gbk"), "", "utf-8") == 原文.encode()
+    monkeypatch.setattr(chardet, "detect", lambda _: {"encoding": None})
+    assert 编码.编码_检查(b"?") == "unknown"
+    assert 编码.文本编码转换(b"?", "", "utf-16") == b"?"
+
+
+def test_中文编码与转义():
+    assert 编码.编码_UTF8编码("你") == b"\xe4\xbd\xa0"
+    assert 编码.编码_UTF8解码(b"\xe4\xbd\xa0") == "你"
+    assert 编码.编码_GBK编码("你") == b"\xc4\xe3"
+    assert 编码.编码_GBK解码(b"\xc4\xe3") == "你"
+    assert 编码.编码_URL编码("你 /+") == "%E4%BD%A0%20/%2B"
+    assert 编码.编码_URL解码("%E4%BD%A0%20/+") == "你 /+"
+    assert 编码.编码_ANSI到USC2("你") == r"'\u4f60'"
+    assert 编码.编码_USC2到ANSI(r"\u4f60好") == "你好"
+
+
+def test_base64文本与二进制():
+    assert 编码.编码_BASE64编码("你") == "5L2g"
+    assert 编码.编码_BASE64解码("5L2g") == "你"
+    assert 编码.编码_BASE64编码(b"\xff") == "/w=="
+    assert 编码.编码_BASE64解码(b"/w==", 返回字节集=True) == b"\xff"
+
+
+def test_标准摘要与校验值():
+    assert 编码.加密_MD5("abc") == "900150983cd24fb0d6963f7d28e17f72"
+    assert (
+        编码.加密_HmacSHA256(key="key", 内容="message")
+        == "bp7ym3X//Ft6uuUn1Y/a2y/kLnIZARl2kXNDBl9Y7Uo="
+    )
+    assert 编码.加密_CRC32("123456789") == 0xCBF43926
+    for 方式, 名称 in enumerate(("sha1", "sha224", "sha256", "sha384", "sha512")):
+        assert 编码.加密_SHA(123, 方式) == hashlib.new(名称, b"123").hexdigest()
+    for 方式, 名称 in enumerate(("sha3_224", "sha3_256", "sha3_384", "sha3_512")):
+        assert 编码.加密_SHA3("中文", 方式) == hashlib.new(名称, "中文".encode()).hexdigest()
+
+
+def test_进制转换():
+    assert 编码.进制_十到二(10) == "0b1010"
+    assert 编码.进制_二到十("1010") == 10
+    assert 编码.进制_十到八(63) == "0o77"
+    assert 编码.进制_八到十("0o77") == 63
+    assert 编码.进制_十到十六(十进制长整数=-255) == "-0xff"
+    assert 编码.进制_十六到十("-ff") == -255
+
+
+def test_旧接口失败返回假():
+    assert 编码.编码_UTF8解码(b"\xff") is False
+    assert 编码.编码_GBK编码("🙂") is False
+    assert 编码.编码_BASE64解码("/w==") is False
+    assert 编码.进制_二到十("2") is False
+    assert 编码.加密_SHA("abc", -1) is False
+    assert 编码.加密_SHA3("abc", 4) is False
+
+
+@pytest.mark.parametrize("依赖", ["chardet", "pypinyin"])
+def test_依赖内部缺少模块时保留原异常(monkeypatch, 依赖):
+    import builtins
+
+    from pyefun.核心易函数支持库.文本操作实用函数 import 文本_汉字转拼音
+
+    原导入 = builtins.__import__
+
+    def 模拟导入(name, *args, **kwargs):
+        if name == 依赖:
+            raise ModuleNotFoundError("missing_inner_package", name="missing_inner_package")
+        return 原导入(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", 模拟导入)
+    with pytest.raises(ModuleNotFoundError, match="missing_inner_package"):
+        if 依赖 == "chardet":
+            编码.编码_检查(b"abc")
+        else:
+            文本_汉字转拼音("拼音")

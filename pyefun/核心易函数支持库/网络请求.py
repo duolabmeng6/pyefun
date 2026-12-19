@@ -1,386 +1,311 @@
+"""提供带中文属性的 HTTP 响应及可复用的 requests 会话。
+
+用 with eRequests() as 客户端 管理连接。在访问完成时读取 客户端.get(url).状态码。
 """
 
-.. Hint::
-    网络请求 eRequests 是实用的 HTTP 请求模块。
-    支持轻松配置 Cookie 文件保存、全局请求头信息与代理 IP。
+from __future__ import annotations
 
-    示例：
-        ehttp = eRequests(cookies文件路径="cookie文件路径", 全局头信息="User-Agent: pyefun")
-        ehttp.设置全局HTTP代理("127.0.0.1:11111")
+import time
+import warnings
+from collections.abc import Mapping
+from contextlib import suppress
+from http.cookiejar import CookieJar, LWPCookieJar
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
 
-        返回文本 = ehttp.get("http://127.0.0.1:9000/1.php")
-        print(返回文本.文本)
+if TYPE_CHECKING:
+    import requests
 
-        返回文本 = ehttp.post("http://127.0.0.1:9000/post.php", 发送文本={"aa": 1, "bb": 2, "cc": 3})
-        print(返回文本.文本)
-
-        # 文件上传
-        字节集 = 读入文件("share.png")
-        返回文本 = ehttp.post("http://127.0.0.1:9000/post.php", 发送文本={"aa": 1, "bb": 2, "cc": 3},
-                          上传文件={'upload': ('code.png', 字节集, 'image/png')})
-
-.. literalinclude:: ../../../pyefun/网络请求_test.py
-    :language: python
-    :caption: 代码示例
-    :linenos:
-    :lines: 1-100
-
-"""
-from pyefun import *
-from pyefun.核心易函数支持库.时间统计 import *  # 时间工具类
-
-from requests.adapters import HTTPAdapter
-from http.cookiejar import LWPCookieJar
-import requests
-from requests import exceptions
+_头信息 = str | Mapping[str, str]
+_请求数据 = str | bytes | Mapping[str, Any]
 
 
-class ehttp响应类(object):
-    """对 requests.Response 的轻量封装，提供更直观的中文属性。"""
+class ehttp响应类:
+    """包装 HTTP 响应，原始 requests.Response 仍可通过 Response 属性读取。"""
 
-    Response: requests.Response
-
-    def __init__(self, obj):
+    def __init__(self, obj: requests.Response) -> None:
+        """保留原始响应对象，按需读取属性。"""
         self.Response = obj
 
-    def Response(self):
-        """返回底层的 requests.Response 对象（兼容接口）。"""
-        return self.Response
-
-    def json(self):
-        """按 JSON 解析响应内容并返回对象。"""
+    def json(self) -> Any:
+        """将响应解析为 JSON。空响应和无效 JSON 引发 ValueError。"""
         return self.Response.json()
 
     @property
-    def 内容(self):
-        """bytes 类型的响应原始内容。"""
-        return self.Response.content
+    def 内容(self) -> bytes:
+        """返回未经文本解码的响应正文。"""
+        return self.Response.content or b""
 
     @property
-    def 文本(self):
-        """str 类型的响应文本（按编码解码）。"""
+    def 文本(self) -> str:
+        """按响应编码解码正文，编码未知时使用 requests 的推测结果。"""
         return self.Response.text
 
     @property
-    def 字节集(self):
-        """bytes 类型的响应原始内容（同 内容）。"""
-        return self.Response.content
+    def 字节集(self) -> bytes:
+        """与内容属性相同，返回正文的字节串。"""
+        return self.内容
 
     @property
-    def 头信息(self):
-        """响应头字典。"""
+    def 头信息(self) -> Mapping[str, str]:
+        """返回按键名查找时忽略大小写的响应头。"""
         return self.Response.headers
 
     @property
-    def 状态码(self):
-        """HTTP 状态码（int）。"""
+    def 状态码(self) -> int:
+        """返回 HTTP 状态码。连接、证书验证、超时等请求错误返回 0。"""
         return self.Response.status_code
 
     @property
-    def 编码(self):
-        """响应内容编码。"""
+    def 编码(self) -> str | None:
+        """返回响应采用的字符编码，未知时为 None。"""
         return self.Response.encoding
 
     @property
-    def url(self):
-        """最终访问的 URL（考虑重定向后）。"""
+    def url(self) -> str:
+        """返回最终访问地址，包括重定向后的地址。"""
         return self.Response.url
 
     @property
-    def cookies(self):
-        """响应携带的 CookiesJar 对象。"""
+    def cookies(self) -> CookieJar:
+        """返回本次响应设置的 Cookie 集合。"""
         return self.Response.cookies
 
     @property
-    def Location(self):
-        """重定向 Location 头信息（若存在）。"""
-        return self.Response.headers['Location']
+    def Location(self) -> str:
+        """返回 Location 响应头，缺少此头时引发 KeyError。"""
+        return self.头信息["Location"]
 
     @property
-    def 重定向URL(self):
-        """与 Location 同义。"""
-        return self.Response.headers['Location']
+    def 重定向URL(self) -> str:
+        """与 Location 相同，地址可能是相对路径。"""
+        return self.Location
 
     @property
-    def 访问失败(self):
-        """是否访问失败。
-
-        - False 表示访问成功（200/301/302）
-        - True 表示访问失败
-        """
-        if self.状态码 == 200 or self.状态码 == 302 or self.状态码 == 301:
-            return False
-        else:
-            return True
+    def 访问失败(self) -> bool:
+        """沿用旧规则，只有 200、301 和 302 返回 False。其他状态请检查状态码。"""
+        return self.状态码 not in (200, 301, 302)
 
 
-from urllib.parse import urlparse
+def 网址_取域名(url: str) -> str:
+    """返回 URL 的网络位置，包含显式端口和用户信息。相对地址返回空文本。"""
+    return urlparse(url).netloc
 
 
-def 网址_取域名(url):
-    """从 URL 中提取域名部分（netloc）。"""
-    parse_result = urlparse(url)
-    return parse_result.netloc
+def 屏蔽Requests中的警告信息() -> None:
+    """过滤 requests 模块的资源警告，保留 TLS 证书和连接安全提示。"""
+    warnings.filterwarnings("ignore", category=ResourceWarning, module=r"requests(?:\.|$)")
 
 
-def 屏蔽Requests中的警告信息():
-    """屏蔽 requests 在某些情况下输出的资源与证书相关警告。"""
-    import warnings
-    warnings.simplefilter('ignore', ResourceWarning)
-    requests.packages.urllib3.disable_warnings()
+def _解析头信息(数据: _头信息) -> dict[str, str]:
+    """按第一个冒号分隔每行，保留请求头值中的冒号。"""
+    if isinstance(数据, Mapping):
+        return {名称: str(值) for 名称, 值 in 数据.items()}
+    结果 = {}
+    for 行 in 数据.splitlines():
+        名称, 分隔, 值 = 行.partition(":")
+        if 分隔 and 名称.strip():
+            结果[名称.strip()] = 值.strip()
+    return 结果
 
 
-class eRequests(object):
-    """Requests 的中文轻量封装。
+class eRequests:
+    """复用连接并管理 Cookie。推荐使用 with，退出时保存持久 Cookie 并关闭连接。
 
-    - 支持自动管理与持久化 Cookies（LWPCookieJar）
-    - 支持全局代理与全局请求头设置
-    - 提供 get/post/等常见方法与统一的访问方法
-    - 可打印调试信息（默认开启调试输出，可通过 关闭调试信息 关闭）
+    Args:
+        cookies文件路径: LWP 文本文件路径。默认只在内存中管理 Cookie。
+        访问失败重试次数: 建立连接失败后的最大重试次数，默认 0。
+        全局头信息: 传入字典或每行一个“名称: 值”的文本。
     """
 
-    req = requests.session
-    cookies文件路径 = ""
-    全局HTTP代理 = None
-    调试信息 = False
-    调试信息_不显示Cookie = False
+    默认头信息 = "Accept: */*"
+    调试信息_不显示Cookie = True
+    cookies文件路径: str | Path = ""
+    全局头信息: _头信息 = ""
 
-    默认头信息 = """Accept : */*
-User-Agent: Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/86.0.4240.198 Safari/537.36
-Content-Type: application/x-www-form-urlencoded"""
-    全局头信息 = ""
+    def __init__(
+        self, cookies文件路径: str | Path = "", 访问失败重试次数: int = 0, 全局头信息: _头信息 = ""
+    ) -> None:
+        """创建独立会话。已有 Cookie 文件格式不正确时引发 LoadError。"""
+        import requests
+        from requests.adapters import HTTPAdapter
 
-    def __init__(self, cookies文件路径="", 访问失败重试次数=0, 全局头信息=""):
-        """创建 eRequests 会话实例。
-
-        :param cookies文件路径: cookies 持久化文件路径（LWPCookieJar 格式）；为空则不持久化
-        :param 访问失败重试次数: 同一请求的重试次数（通过 HTTPAdapter 配置）
-        :param 全局头信息: 全局请求头（可传 dict 或 CRLF 分隔的文本）
-        """
-        pass
-        self.req = requests.session()
-        self.调试信息 = False
-        self.cookies文件路径 = cookies文件路径
-        self.全局HTTP代理 = None
-        self.req.mount('http://', HTTPAdapter(max_retries=访问失败重试次数))
-        self.req.mount('https://', HTTPAdapter(max_retries=访问失败重试次数))
+        self.req = requests.Session()
+        self._已关闭 = False
+        self.调试信息 = True  # 保留历史布尔含义，True 表示关闭打印。
+        for 协议 in ("http://", "https://"):
+            self.req.mount(协议, HTTPAdapter(max_retries=访问失败重试次数))
         self.设置自动管理cookies(cookies文件路径)
-        if 全局头信息 != "":
-            self.设置全局头信息(全局头信息)
+        self.设置全局头信息(全局头信息)
         self.设置全局HTTP代理("")
 
-    def __del__(self):
-        """析构时自动保存 cookies（如果设置了 cookies 文件路径）。"""
-        if self.cookies文件路径 != "":
-            if 文件是否存在(self.cookies文件路径) == False:
-                文件_写出(self.cookies文件路径, "")
+    def __enter__(self) -> eRequests:
+        """返回当前会话。"""
+        return self
 
-            self.req.cookies.save()
+    def __exit__(self, *异常: object) -> None:
+        """保存 Cookie、释放连接，向调用方传递原始异常。"""
+        self.关闭()
 
-    def 设置自动管理cookies(self, 文件路径):
-        """启用自动管理 Cookies 并指定持久化文件路径。
+    def __del__(self) -> None:
+        """兼容遗留代码的自动保存。需要检查保存结果时请显式调用关闭。"""
+        if hasattr(self, "_已关闭"):
+            with suppress(OSError):
+                self.关闭()
 
-        :param 文件路径: cookies 存储文件（LWPCookieJar 格式）。为空字符串表示不持久化
-        """
-        pass
+    def 关闭(self) -> None:
+        """保存持久 Cookie 并关闭连接，重复调用无影响。文件写入错误向外传递。"""
+        if not self._已关闭:
+            self._已关闭 = True
+            try:
+                self.cookies保存到文件()
+            finally:
+                self.req.close()
+
+    def 设置自动管理cookies(self, 文件路径: str | Path) -> None:
+        """替换会话 Cookie 集合。非空路径存在时读取 LWP 文件，空路径禁用持久化。"""
+        jar = LWPCookieJar(str(文件路径))
+        if 文件路径 and Path(文件路径).exists() and Path(文件路径).stat().st_size:
+            jar.load()
+        self.req.cookies.clear()
+        self.req.cookies.update(jar)
         self.cookies文件路径 = 文件路径
-        self.req.cookies = LWPCookieJar(filename=文件路径)
-        if 文件是否存在(文件路径):
-            self.req.cookies.load()
 
-    # 默认情况下对象销毁就会自动保存了 无需调用此方法
-    def cookies保存到文件(self):
-        """手动保存 cookies 到文件（通常不必手动调用）。"""
-        if self.cookies文件路径 != "":
-            self.req.cookies.save()
+    def cookies保存到文件(self) -> None:
+        """按需创建父目录并保存未过期的持久 Cookie。文件为明文，请妥善保管。"""
+        if self.cookies文件路径:
+            Path(self.cookies文件路径).parent.mkdir(parents=True, exist_ok=True)
+            jar = LWPCookieJar(str(self.cookies文件路径))
+            for cookie in self.req.cookies:
+                jar.set_cookie(cookie)
+            jar.save()
 
-    def 设置全局HTTP代理(self, 代理ip):
-        """设置全局 HTTP 代理。
+    def 设置全局HTTP代理(self, 代理ip: str) -> None:
+        """设置 HTTP 和 HTTPS 使用的代理地址，空字符串恢复 requests 的环境设置。"""
+        self.全局HTTP代理 = {"http": 代理ip, "https": 代理ip} if 代理ip else {}
 
-        :param 代理ip: 代理地址，格式例如：127.0.0.1:8080；传空字符串表示不使用代理
-        """
-        pass
-        self.全局HTTP代理 = {
-            'http': 代理ip,
-            'https': 代理ip
-        }
+    def 设置全局头信息(self, 全局头信息: _头信息) -> None:
+        """设置会话请求头，字典和多行文本均可。单次请求头优先。"""
+        self.全局头信息 = dict(全局头信息) if isinstance(全局头信息, Mapping) else 全局头信息
 
-    def 设置全局头信息(self, 全局头信息):
-        """设置全局请求头信息。
-
-        可传入 dict，会自动拼接为 CRLF 文本，也可直接传入字符串（每行“键: 值”）。
-        """
-        # print(type(全局头信息))
-        if type(全局头信息) == dict:
-            重新处理 = ""
-            for k, v in 全局头信息.items():
-                重新处理 = 重新处理 + "{k}: {v}\r\n".format(k=k, v=v)
-            self.全局头信息 = 重新处理
-        else:
-
-            self.全局头信息 = 全局头信息
-
-    def 关闭调试信息(self, 关闭调试信息=True):
-        """关闭或开启访问调试信息打印。
-
-        :param 关闭调试信息: True 关闭调试输出；False 打印调试信息（默认 False）
-        """
-        pass
+    def 关闭调试信息(self, 关闭调试信息: bool = True) -> None:
+        """默认关闭。传入 False 打印方法、状态码和耗时，避免显示 URL 与 Cookie。"""
         self.调试信息 = 关闭调试信息
 
-    def get(self, url: str, 附加头信息: str = "", 允许重定向=True, 超时=15, 不使用代理访问=False):
-        """发起 GET 请求。
+    def get(
+        self,
+        url: str,
+        附加头信息: _头信息 = "",
+        允许重定向: bool = True,
+        超时: float = 15,
+        不使用代理访问: bool = False,
+    ) -> ehttp响应类:
+        """请求资源。超时单位为秒，默认允许重定向。"""
+        return self.访问(url, "GET", "", 附加头信息, 允许重定向, 超时, 不使用代理访问)
 
-        :param url: 目标 URL
-        :param 附加头信息: 附加头（dict 或 CRLF 文本）
-        :param 允许重定向: 是否允许重定向
-        :param 超时: 连接与读取超时（秒）
-        :param 不使用代理访问: 是否跳过全局代理
-        :return: ehttp响应类
+    def delete(
+        self,
+        url: str,
+        附加头信息: _头信息 = "",
+        允许重定向: bool = True,
+        超时: float = 15,
+        不使用代理访问: bool = False,
+    ) -> ehttp响应类:
+        """发送 DELETE 请求，可能删除服务端资源。"""
+        return self.访问(url, "DELETE", "", 附加头信息, 允许重定向, 超时, 不使用代理访问)
+
+    def head(
+        self,
+        url: str,
+        附加头信息: _头信息 = "",
+        允许重定向: bool = True,
+        超时: float = 15,
+        不使用代理访问: bool = False,
+    ) -> ehttp响应类:
+        """发送 HEAD 请求获取响应头，不读取正文。"""
+        return self.访问(url, "HEAD", "", 附加头信息, 允许重定向, 超时, 不使用代理访问)
+
+    def options(
+        self,
+        url: str,
+        附加头信息: _头信息 = "",
+        允许重定向: bool = True,
+        超时: float = 15,
+        不使用代理访问: bool = False,
+    ) -> ehttp响应类:
+        """发送 OPTIONS 请求查询资源支持的操作。"""
+        return self.访问(url, "OPTIONS", "", 附加头信息, 允许重定向, 超时, 不使用代理访问)
+
+    def post(
+        self,
+        url: str,
+        发送文本: _请求数据 = "",
+        附加头信息: _头信息 = "",
+        允许重定向: bool = True,
+        超时: float = 15,
+        不使用代理访问: bool = False,
+        上传文件: Mapping[str, Any] | None = None,
+    ) -> ehttp响应类:
+        """发送 POST 请求。可传表单字典或文本，上传文件时由 requests 生成分隔符。"""
+        return self.访问(
+            url, "POST", 发送文本, 附加头信息, 允许重定向, 超时, 不使用代理访问, 上传文件
+        )
+
+    def 访问(
+        self,
+        url: str,
+        访问方法: str = "GET",
+        发送文本: _请求数据 = "",
+        附加头信息: _头信息 = "",
+        允许重定向: bool = True,
+        超时: float = 15,
+        不使用代理访问: bool = False,
+        上传文件: Mapping[str, Any] | None = None,
+    ) -> ehttp响应类:
+        """按指定 HTTP 方法访问地址，使用 requests 默认的 TLS 证书验证。
+
+        Args:
+            url: 完整请求地址。
+            访问方法: 请求方法，大小写均可。
+            发送文本: 字节、文本或表单字段。
+            附加头信息: 字典或多行文本，仅对本次请求有效。
+            允许重定向: 是否自动跟随跳转。
+            超时: 连接及读取各自的超时秒数。
+            不使用代理访问: 忽略会话和环境的 HTTP 及 HTTPS 代理。
+            上传文件: 按 requests 的 files 参数约定填写，文件句柄由调用方关闭。
+
+        Returns:
+            响应对象。请求异常时状态码为 0，参数错误可能直接引发 ValueError。
         """
-        return self.访问(url=url, 访问方法="GET", 发送文本="", 附加头信息=附加头信息, 允许重定向=允许重定向, 超时=超时, 不使用代理访问=不使用代理访问)
+        import requests
+        from requests.structures import CaseInsensitiveDict
 
-    def delete(self, url: str, 附加头信息: str = "", 允许重定向=True, 超时=15, 不使用代理访问=False):
-        """发起 DELETE 请求。"""
-        return self.访问(url=url, 访问方法="GET", 发送文本="", 附加头信息=附加头信息, 允许重定向=允许重定向, 超时=超时, 不使用代理访问=不使用代理访问)
-
-    def head(self, url: str, 附加头信息: str = "", 允许重定向=True, 超时=15, 不使用代理访问=False):
-        """发起 HEAD 请求。"""
-        return self.访问(url=url, 访问方法="GET", 发送文本="", 附加头信息=附加头信息, 允许重定向=允许重定向, 超时=超时, 不使用代理访问=不使用代理访问)
-
-    def options(self, url: str, 附加头信息: str = "", 允许重定向=True, 超时=15, 不使用代理访问=False):
-        """发起 OPTIONS 请求。"""
-        return self.访问(url=url, 访问方法="GET", 发送文本="", 附加头信息=附加头信息, 允许重定向=允许重定向, 超时=超时, 不使用代理访问=不使用代理访问)
-
-    def post(self, url: str, 发送文本: str = "", 附加头信息: str = "", 允许重定向=True, 超时=15, 不使用代理访问=False, 上传文件=None):
-        """发起 POST 请求，可附带表单与文件上传。"""
-        return self.访问(url=url, 访问方法="POST", 发送文本=发送文本, 附加头信息=附加头信息, 允许重定向=允许重定向, 超时=超时, 不使用代理访问=不使用代理访问, 上传文件=上传文件)
-
-    def 访问(self, url: str, 访问方法: str = "GET", 发送文本: str = "", 附加头信息: str = "", 允许重定向=True, 超时=15, 不使用代理访问=False,
-           上传文件=None):
-        """统一的访问入口。
-
-        通过访问方法与传入参数发起请求，并在启用调试情况下打印简要访问信息。
-        :return: ehttp响应类
-        """
-        if not self.调试信息:
-            t = 时间统计()
-
-        全局HTTP代理 = self.全局HTTP代理
-        if 不使用代理访问 == True:
-            全局HTTP代理 = {'http': "", 'https': ""}
-
-        timeout = (超时, 超时)
-
-        headers = {}
-
-        # 兼容各种传入方式
-        if type(附加头信息) == dict:
-            重新处理 = ""
-            for k, v in 附加头信息.items():
-                重新处理 = 重新处理 + "{k}: {v}\r\n".format(k=k, v=v)
-            _附加头信息 = 重新处理
-        else:
-            _附加头信息 = 附加头信息
-
-        附加头信息 = self.默认头信息 + "\n" + self.全局头信息 + "\n" + _附加头信息
-
-        for 文本内容 in 附加头信息.split('\n'):
-            截取位置 = 寻找文本(文本内容, ":")
-            名称 = 删首尾空(取文本左边(文本内容, 截取位置))
-            值 = 删首尾空(取文本右边(文本内容, 取文本长度(文本内容) - 截取位置 - 1))
-            if 名称 and 值:
-                headers[名称] = 值
-
-        附加cookies = {}
-        cookies = headers.get('Cookie', "")
-        if cookies.find(";") != -1:
-            for 文本内容 in cookies.split(';'):
-                文本内容 = 删首尾空(文本内容)
-                等于号位置 = 寻找文本(文本内容, "=")
-                名称 = 取文本左边(文本内容, 等于号位置)
-                值 = 取文本右边(文本内容, 取文本长度(文本内容) - 等于号位置 - 1)
-                if 名称 and 值:
-                    附加cookies[名称] = 值
-
-        # 加入cookie
-        requests.utils.add_dict_to_cookiejar(self.req.cookies, 附加cookies)
-
-        # 这里获取cookie貌似是所有的...查阅代码未解决 本想获取当前访问域名的cookies
-
-        # print(self.req.cookies.get_dict(网址_取域名(url),"/"))
-
-        if not self.调试信息:
-            # 获取请求之前加载的cookie
-            加载cookie = ""
-            for k, v in requests.utils.dict_from_cookiejar(self.req.cookies).items():
-                if k != "":
-                    加载cookie = 加载cookie + "{k}={v}; ".format(k=k, v=v)
-            if 加载cookie != "":
-                加载cookie = "\r\n" + "加载 Cookies {cookies}".format(cookies=加载cookie)
-
+        if self._已关闭:
+            raise RuntimeError("会话已关闭")
+        headers = CaseInsensitiveDict(_解析头信息(self.默认头信息))
+        headers.update(_解析头信息(self.全局头信息))
+        headers.update(_解析头信息(附加头信息))
+        方法 = 访问方法.upper()
+        if 方法 == "POST" and not 上传文件:
+            headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
+        代理 = {"http": "", "https": "", "all": ""} if 不使用代理访问 else self.全局HTTP代理
+        开始 = time.monotonic()
         try:
-            if 访问方法 == "POST":
-                返回数据 = self.req.post(url=url, data=发送文本, proxies=全局HTTP代理, timeout=timeout, allow_redirects=允许重定向,
-                                     verify=False,
-                                     headers=headers, files=上传文件)
-            if 访问方法 == "GET":
-                返回数据 = self.req.get(url=url, proxies=全局HTTP代理, timeout=timeout, allow_redirects=允许重定向, verify=False,
-                                    headers=headers)
-            if 访问方法 == "delete":
-                返回数据 = self.req.delete(url=url, proxies=全局HTTP代理, timeout=timeout, allow_redirects=允许重定向, verify=False,
-                                       headers=headers)
-            if 访问方法 == "head":
-                返回数据 = self.req.head(url=url, proxies=全局HTTP代理, timeout=timeout, allow_redirects=允许重定向, verify=False,
-                                     headers=headers)
-            if 访问方法 == "options":
-                返回数据 = self.req.options(url=url, proxies=全局HTTP代理, timeout=timeout, allow_redirects=允许重定向, verify=False,
-                                        headers=headers)
-
-
-        except Exception as e:
-            # print('http请求错误:' + str(e))
-            返回数据 = ehttp响应类(requests.Response())
-            返回数据.status_code = 0
-            if not self.调试信息:
-                self._输出调试信息(访问方法, url, 加载cookie, 全局HTTP代理, t, 返回数据, "\r\n错误信息 " + str(e))
-            return 返回数据
-
+            响应 = self.req.request(
+                方法,
+                url,
+                data=发送文本,
+                headers=headers,
+                files=上传文件,
+                proxies=代理,
+                timeout=超时,
+                allow_redirects=允许重定向,
+            )
+        except requests.RequestException:
+            响应 = requests.Response()
+            响应.url = url
+            响应.status_code = 0
         if not self.调试信息:
-            self._输出调试信息(访问方法, url, 加载cookie, 全局HTTP代理, t, 返回数据)
-
-        return ehttp响应类(返回数据)
-
-    def _输出调试信息(self, 访问方法, url, 加载cookie, 全局HTTP代理, t, 返回数据, 错误信息=""):
-        """打印访问调试信息。"""
-        if not self.调试信息:
-            耗时 = t.取秒()
-            # print(返回数据.headers.get('Set-Cookie'))
-            cookies = ""
-            for item in 返回数据.cookies.items():
-                cookies = cookies + "{0}={1}; ".format(item[0], item[1])
-            if cookies != "":
-                cookies = "\r\n" + "新增 Cookies {cookies}".format(cookies=cookies)
-
-            重定向地址 = ""
-            if 返回数据.status_code == 301 or 返回数据.status_code == 302:
-                重定向地址 = "重定向URL " + 返回数据.headers.get('Location')
-
-            代理信息 = 全局HTTP代理.get('http', "")
-            if 代理信息 != "":
-                代理信息 = "代理 " + 代理信息
-            状态码 = 返回数据.status_code
-
-            if self.调试信息_不显示Cookie:
-                # cookies = ""
-                加载cookie = ""
-
-            print(
-                "{访问方法} {url} 状态码 {状态码} 耗时 {耗时}s {代理信息} {重定向地址} {加载cookie} {cookies} {错误信息}".format(访问方法=访问方法, url=url,
-                                                                                                    状态码=状态码,
-                                                                                                    耗时=耗时,
-                                                                                                    cookies=cookies,
-                                                                                                    加载cookie=加载cookie,
-                                                                                                    重定向地址=重定向地址,
-                                                                                                    代理信息=代理信息,
-                                                                                                    错误信息=错误信息))
+            print(f"{方法} 状态码 {响应.status_code} 耗时 {time.monotonic() - 开始:.3f}s")
+        return ehttp响应类(响应)

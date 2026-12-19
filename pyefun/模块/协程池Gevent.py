@@ -1,79 +1,55 @@
-"""
+"""基于 gevent 的线程池。调用者自行决定是否在程序入口使用 monkey.patch_all。"""
 
-.. Hint::
-    gevent实现的协程池
+from collections.abc import Callable, Sequence
+from typing import Any
 
-    调用时需要引入猴子补丁 需要安装gevent
 
-    pip install gevent
+class 协程池:
+    """按给定上限并发执行函数，不在导入时修改整个进程的标准库行为。"""
 
-    代码中需要引入猴子补丁
+    def __init__(self, 协程数量: int, 投递任务时阻塞: bool = True) -> None:
+        from gevent.lock import BoundedSemaphore
+        from gevent.threadpool import ThreadPool
 
-    import gevent
-    from gevent import monkey
-    monkey.patch_all()
-
-    还有另一个版本的协程池实现 协程池 为python原生支持的实现
-
-.. literalinclude:: ../../../pyefun/协程池/协程池_test.py
-    :language: python
-    :caption: 代码示例
-    :linenos:
-
-"""
-import gevent
-from gevent import monkey
-monkey.patch_all()
-from gevent.threadpool import ThreadPool
-
-from pyefun import 事件锁
-
-class 协程池():
-
-    def __init__(self, 协程数量, 投递任务时阻塞=True):
+        if 协程数量 < 1:
+            raise ValueError("协程数量必须为正数")
         self.pool = ThreadPool(协程数量)
         self.投递任务时阻塞 = 投递任务时阻塞
-        if (投递任务时阻塞 == True):
-            self.已投递任务数量 = 0
-            self.最大线程数量 = 协程数量
-            self.锁 = 事件锁()
+        self.最大线程数量 = 协程数量
+        self.锁 = BoundedSemaphore(协程数量)
 
-    def 等待协程完成任务(self, 任务列表):
+    @property
+    def 已投递任务数量(self) -> int:
+        """返回尚未完成的工作数量。"""
+        return len(self.pool)
+
+    def 等待协程完成任务(self, 任务列表: Sequence) -> None:
+        """等待传入的任务列表全部结束。"""
+        import gevent
+
         gevent.joinall(任务列表)
 
-    def 投递任务(self, 任务函数, *args, **kwargs):
-        if self.投递任务时阻塞:
-            if (self.已投递任务数量 >= self.最大线程数量):
-                self.锁.堵塞()
-                self.锁.等待()
-            self.已投递任务数量 = self.已投递任务数量 + 1
-
-        job = self.pool.spawn(任务函数, *args, **kwargs)
-        if self.投递任务时阻塞:
-            def 回调函数x(e):
-                self.已投递任务数量 = self.已投递任务数量 - 1
-                self.锁.通行()
-            job.rawlink(回调函数x)
+    def 投递任务(self, 任务函数: Callable, *args: Any, **kwargs: Any) -> Any:
+        """提交工作并返回可通过 get 取值的 gevent 结果对象。"""
+        if not self.投递任务时阻塞:
+            return self.pool.spawn(任务函数, *args, **kwargs)
+        self.锁.acquire()
+        try:
+            job = self.pool.spawn(任务函数, *args, **kwargs)
+        except BaseException:
+            self.锁.release()
+            raise
+        job.rawlink(lambda _: self.锁.release())
         return job
 
-    def 设置任务结束回调函数(self, future, 回调函数):
-        """
-        投递任务返回的对象
-        def 回调函数(线程返回的结果):
-            print("当前线程", current_thread().name)
-            print("线程返回的结果", future.result())
-        """
+    def 设置任务结束回调函数(self, future: Any, 回调函数: Callable) -> None:
+        """成功时以返回值调用回调。"""
+        future.rawlink(lambda job: 回调函数(job.get()) if job.successful() else None)
 
-        def 匿名函数(future):
-            回调函数(future.get())
-
-        future.rawlink(匿名函数)
-
-    def 等待(self):
-        """等待所有任务完成"""
+    def 等待(self) -> None:
+        """等待所有任务完成。"""
         self.pool.join()
-        # gevent.wait()
 
-    def 关闭(self):
-        """等待所有任务完成"""
+    def 关闭(self) -> None:
+        """关闭线程池。"""
         self.pool.kill()

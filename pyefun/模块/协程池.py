@@ -1,381 +1,178 @@
-"""
-
-.. Hint::
-    asyncio 实现的协程池 asyncio为python原生支持
-
-    调用时需要引入
-
-    import asyncio
-
-    还有另外一个版本的实现 协程池Gevent 为 Gevent实现协程
-
-.. literalinclude:: ../../../pyefun/协程池/协程池_test.py
-    :language: python
-    :caption: 代码示例
-    :linenos:
-
-"""
+"""为同步调用方提供运行在专用线程中的 asyncio 事件循环。"""
 
 import asyncio
 import queue
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Awaitable, Callable
+from concurrent.futures import Future, ThreadPoolExecutor
+from threading import BoundedSemaphore, Thread, current_thread
+from typing import Any
 
-from pyefun import 事件锁
 
+class 协程池:
+    """并发执行异步函数和阻塞函数。提交完毕后须从池外调用等待以释放资源。
 
-class 协程池(object):
-    """
-    1. 支持动态添加任务
-    2. 支持停止事件循环
-    3. 支持最大协程数：maxsize
-    4. 支持进度条
-    5. 实时获取剩余协程数
-    6. 支持阻塞协程，需要线程进行支持，注意设置线程池：pool_maxsize
+    可传入尚未运行的事件循环，池结束时由调用者负责关闭该循环。
+    投递任务时阻塞为真时，超过并发上限的异步提交会等待可用槽位。
     """
 
-    def __init__(self, 协程数量=1, 投递任务时阻塞=True, 线程池数量=None, loop=None):
-        """
-        初始化
-        :param loop: 事件循环对象
-        :param maxsize: 默认为1
-        :param pool_maxsize: 默认为系统内核数
-        """
-        # 在jupyter需要这个，不然asyncio运行出错
-        # import nest_asyncio
-        # nest_asyncio.apply()
-
-        # 任务计数器
+    def __init__(
+        self,
+        协程数量: int = 1,
+        投递任务时阻塞: bool = True,
+        线程池数量: int | None = None,
+        loop: asyncio.AbstractEventLoop | None = None,
+    ) -> None:
+        if 协程数量 < 1:
+            raise ValueError("协程数量必须为正数")
         self._task, self._task_done_count, self._task_progress_list = self.task_create()
-
-        # 协程池
-        self._loop, self._loop_thread, self._thread_pool = self.start_loop(
-            loop,
-            pool_maxsize=线程池数量)
-
-        # 限制并发量为500
-        self.semaphore = asyncio.Semaphore(协程数量, loop=self._loop)
-
+        self._owned = loop is None
+        self._closed = False
+        self.semaphore = asyncio.Semaphore(协程数量)
         self.投递任务时阻塞 = 投递任务时阻塞
-        if (投递任务时阻塞 == True):
-            self.已投递任务数量 = 0
-            self.最大线程数量 = 协程数量
-            self.锁 = 事件锁()
+        self.最大线程数量 = 协程数量
+        self._slots = BoundedSemaphore(协程数量)
+        self._loop, self._loop_thread, self._thread_pool = self.start_loop(loop, 线程池数量)
 
     @staticmethod
-    def task_create():
-        """
-        创建任务对象
+    def task_create() -> tuple[queue.Queue, queue.Queue, list]:
+        """创建待处理任务队列、完成计数队列和兼容的进度列表。"""
+        return queue.Queue(), queue.Queue(), []
 
-        :param
-        :return:
-        """
-        # 队列，先进先出，根据队列是否为空判断，退出协程
-        # self.task_done_count: 任务完成后的计数器
-        # 任务组，用来阻塞任务用的
-        task = queue.Queue()
-
-        # 任务完成后的计数器
-        task_done_count = queue.Queue()
-
-        # 任务进度值存储
-        # 确保任务值是唯一的
-        task_progress_list = []
-
-        return task, task_done_count, task_progress_list
-
-    def task_add(self, item=1):
-        """
-        添加任务
-        :param item:
-        :return:
-        """
+    def task_add(self, item: Any = 1) -> None:
+        """登记一个任务，手工调用时须与 task_done 成对使用。"""
         self._task.put(item)
 
-    def task_done(self, fn):
-        """
-        任务完成
-        回调函数
-        已完成任务计数
-
-        :param fn:
-        :return:
-        """
-        if fn:
-            pass
-        self._task.get()
+    def task_done(self, fn: Future | None) -> None:
+        """更新完成计数，并通知等待线程。"""
+        self._task.get_nowait()
+        self._task_done_count.put(1)
         self._task.task_done()
 
-        # 已完成任务计数
-        self._task_done_count.put(1)
+    def task_progress(self, total: int) -> int:
+        """返回已结束任务占总量的整数百分比，包括失败或取消的任务。"""
+        if total <= 0:
+            raise ValueError("总任务数必须为正数")
+        return min(100, self._task_done_count.qsize() * 100 // total)
 
-    def task_progress(self, total):
-        """
-        任务进度条
-        适用于已知任务总数的情况
+    def get_task(self) -> set[asyncio.Task]:
+        """返回事件循环内未完成的任务集合。"""
+        return asyncio.all_tasks(self._loop)
 
-        :param total: 任务总数
-        :return:
-        """
-        # 任务完成计数
-        # 需要剔除任务停止的任务数
-        count = self._task_done_count.qsize() - 1
-        if count < 0:
-            count = 0
-
-        item = int(count / total * 100)
-        if count == total:
-            # 任务完成
-            self._task_progress_list.append(100)
-        elif item not in self._task_progress_list:
-            # 过程值
-            self._task_progress_list.append(item)
-        else:
-            pass
-
-        self._task_progress_list = list(set(self._task_progress_list))
-        self._task_progress_list.sort()
-        return self._task_progress_list[-1]
-
-    def get_task(self):
-        """
-        获取事件循环任务列表
-        :return:
-        """
-        task_list = asyncio.Task.all_tasks(loop=self._loop)
-        # task_list = asyncio.all_tasks(loop=self._loop)
-        return task_list
-
-    def 等待(self):
-        """
-        任务阻塞
-        等待所有任务执行完毕
-
-        :return:
-        """
-        self.释放线程()
+    def 等待(self) -> None:
+        """等待所有提交的任务结束并关闭池。任务异常由对应 Future.result() 抛出。"""
+        if current_thread() is self._loop_thread:
+            raise RuntimeError("请从协程池外等待")
+        if self._closed:
+            return
+        self._closed = True
         self._task.join()
-        # self._thread_pool.shutdown()
+        self._loop.call_soon_threadsafe(self._loop.stop)
+        self._loop_thread.join()
+        self._thread_pool.shutdown()
+        if self._owned:
+            self._loop.close()
 
     @property
-    def running(self):
-        """
-        获取剩余协程数
-        :return:
-        """
-        # 剩余任务数
-        # 需要剔除任务停止的任务数
-        count = self._task.qsize() - 1
-        if count < 0:
-            count = 0
-        return count
+    def running(self) -> int:
+        """返回尚未完成的任务数。"""
+        return self._task.qsize()
+
+    @property
+    def 已投递任务数量(self) -> int:
+        """返回尚未完成的提交数量。"""
+        return self.running
 
     @staticmethod
-    def _start_thread_loop(loop):
-        """
-        运行事件循环
-        :param loop: loop以参数的形式传递进来运行
-        :return:
-        """
-        # 将当前上下文的事件循环设置为循环。
+    def _start_thread_loop(loop: asyncio.AbstractEventLoop) -> None:
+        """在线程中运行事件循环，停止时清理尚未退出的子任务。"""
         asyncio.set_event_loop(loop)
-        # 开始事件循环
-        loop.run_forever()
+        try:
+            loop.run_forever()
+            未结束 = asyncio.all_tasks(loop)
+            for 任务 in 未结束:
+                任务.cancel()
+            if 未结束:
+                loop.run_until_complete(asyncio.gather(*未结束, return_exceptions=True))
+            loop.run_until_complete(loop.shutdown_asyncgens())
+        finally:
+            asyncio.set_event_loop(None)
 
-    async def _stop_thread_loop(self, loop_time=1):
-        """
-        停止协程
-        关闭线程
-        :return:
-        """
-        while True:
-            if self._task.empty():
-                # 停止协程
-                self._loop.stop()
-                break
-            await asyncio.sleep(loop_time)
-
-    def start_loop(self, loop, pool_maxsize=None):
-        """
-        运行事件循环
-        开启新线程
-        :param loop: 协程
-        :param pool_maxsize: 线程池大小，默认为系统内核数
-        :return:
-        """
-        # 获取一个事件循环
-        if not loop:
-            loop = asyncio.new_event_loop()
-
-        # 线程池
+    def start_loop(
+        self, loop: asyncio.AbstractEventLoop | None, pool_maxsize: int | None = None
+    ) -> tuple[asyncio.AbstractEventLoop, Thread, ThreadPoolExecutor]:
+        """启动专用循环线程。阻塞工作另用线程池，避免单线程配置下死锁。"""
+        if loop is not None and (loop.is_closed() or loop.is_running()):
+            raise ValueError("需要可启动的事件循环")
         thread_pool = ThreadPoolExecutor(pool_maxsize)
+        loop = loop or asyncio.new_event_loop()
+        thread = Thread(target=self._start_thread_loop, args=(loop,), daemon=True)
+        thread.start()
+        return loop, thread, thread_pool
 
-        # 设置线程池
-        loop.set_default_executor(thread_pool)
+    def stop_loop(self, loop_time: float = 1) -> None:
+        """在任务结束后关闭池。兼容参数 loop_time 已无需轮询。"""
+        self.等待()
 
-        # from threading import Thread
-        # thread_pool = Thread(target=self._start_thread_loop, args=(loop,))
-        # 设置守护进程
-        # thread_pool.setDaemon(True)
-        # 运行线程，同时协程事件循环也会运行
-        # thread_pool.start()
-
-        # 启动子线程
-        # 协程开始启动
-        thread_pool.submit(self._start_thread_loop, loop)
-
-        return loop, thread_pool, thread_pool
-
-    def stop_loop(self, loop_time=1):
-        """
-        队列为空，则关闭线程
-        :param loop_time:
-        :return:
-        """
-        # 关闭线程任务
-        asyncio.run_coroutine_threadsafe(self._stop_thread_loop(loop_time), self._loop)
-
-        # 取消单个任务
-        # task.cancel()
-
-    def _close(self):
-        """
-        关闭事件循环，不然会重启
-        会导致错误
-        # RuntimeError: Cannot close a running event loop
-        :return:
-        """
-        self._loop.close()
-
-    def 释放线程(self, loop_time=1):
-        """
-        释放线程
-        :param loop_time:
-        :return:
-        """
+    def 释放线程(self, loop_time: float = 1) -> None:
+        """等待任务并释放循环及线程池。"""
         self.stop_loop(loop_time)
 
-    async def async_semaphore_func(self, func):
-        """
-        信号代理
-        :param func:
-        :return:
-        """
+    async def async_semaphore_func(self, func: Awaitable) -> Any:
+        """在并发限制内等待异步结果。"""
         async with self.semaphore:
             return await func
 
-    async def async_thread_pool_func(self, block_func, *args, thread_pool=True):
-        """
-        信号代理
-        线程池代理
-
-        loop: asyncio.AbstractEventLoop
-
-        :param block_func: 阻塞任务
-        :param args: 参数
-        :param thread_pool: 是否使用自定义线程池
-        :return:
-        """
+    async def async_thread_pool_func(
+        self, block_func: Callable, *args: Any, thread_pool: bool = True
+    ) -> Any:
+        """在当前池或循环默认线程池内运行阻塞函数。"""
         async with self.semaphore:
-            if not thread_pool:
-                # 默认线程池
-                return await self._loop.run_in_executor(None, block_func, *args)
+            return await self._loop.run_in_executor(
+                self._thread_pool if thread_pool else None, block_func, *args
+            )
 
-            # 使用自定义线程池
-            future = await self._loop.run_in_executor(self._thread_pool, block_func, *args)
-            # gather = await asyncio.gather(future)  # 阻塞
-            # gather = await asyncio.wait(future)  # 阻塞
-            return future
-
-    def _submit(self, func, callback=None):
-        """
-        非阻塞模式
-        提交任务到事件循环
-
-        :param func: 异步函数对象
-        :param callback: 回调函数
-        :return:
-        """
+    def _submit(self, func: Callable, *args: Any, **kwds: Any) -> Future:
+        """提交前登记任务，异常或取消时同样归还槽位。"""
+        if self._closed:
+            raise RuntimeError("协程池已关闭")
         self.task_add()
-
-        # 将协程注册一个到运行在线程中的循环，thread_loop 会获得一个环任务
-        # 注意：run_coroutine_threadsafe 这个方法只能用在运行在线程中的循环事件使用
-        # future = asyncio.run_coroutine_threadsafe(func, self.loop)
-        future = asyncio.run_coroutine_threadsafe(self.async_semaphore_func(func), self._loop)
-
-        # 添加回调函数,添加顺序调用
-        if callback:
-            future.add_done_callback(callback)
-        future.add_done_callback(self.task_done)
-
-    def 投递任务(self, func, *args, **kwds):
-        """
-        非阻塞模式
-        提交任务到事件循环
-
-        :param func: 异步函数对象
-        :param args: 参数
-        :param callback: 回调函数
-        :return:
-        """
-        if self.投递任务时阻塞:
-            if (self.已投递任务数量 >= self.最大线程数量):
-                self.锁.堵塞()
-                self.锁.等待()
-            self.已投递任务数量 = self.已投递任务数量 + 1
-
-        self.task_add()
-
-        # 将协程注册一个到运行在线程中的循环，thread_loop 会获得一个环任务
-        # 注意：run_coroutine_threadsafe 这个方法只能用在运行在线程中的循环事件使用
-        # future = asyncio.run_coroutine_threadsafe(func, self.loop)
-        future = asyncio.run_coroutine_threadsafe(self.async_semaphore_func(func(*args, **kwds)), self._loop)
-
-        if self.投递任务时阻塞:
-            def 回调函数x(e):
-                self.已投递任务数量 = self.已投递任务数量 - 1
-                self.锁.通行()
-
-            future.add_done_callback(回调函数x)
-
-        future.add_done_callback(self.task_done)
-
-        return future
-
-    def 设置任务结束回调函数(self, future, 回调函数):
-        """
-        投递任务返回的对象
-
-        def 回调函数(线程返回的结果):
-            print("当前线程", current_thread().name)
-            print("线程返回的结果", future.result())
-
-        """
-
-        def 匿名函数(future):
-            回调函数(future.result())
-
-        future.add_done_callback(匿名函数)
-
-    def 投递任务2(self, func, *args):
-        """
-        阻塞模式
-        提交任务到事件循环
-
-        :param func: 异步函数对象
-        :param args: 入参
-        :param callback: 回调函数
-        :return:
-        """
-        self.task_add()
-
-        # 将协程注册一个到运行在线程中的循环，thread_loop 会获得一个环任务
-        # 注意：run_coroutine_threadsafe 这个方法只能用在运行在线程中的循环事件使用
-
-        # future = self._loop.run_in_executor(None, func)
-        # future = asyncio.ensure_future(self._loop.run_in_executor(None, func))  # 非阻塞
-        future = asyncio.run_coroutine_threadsafe(
-            self.async_thread_pool_func(func, *args),
-            self._loop)
-
+        try:
+            future = asyncio.run_coroutine_threadsafe(func(*args, **kwds), self._loop)
+        except BaseException:
+            self.task_done(None)
+            raise
         future.add_done_callback(self.task_done)
         return future
+
+    def 投递任务(self, func: Callable[..., Awaitable], *args: Any, **kwds: Any) -> Future:
+        """提交异步函数并返回 concurrent.futures.Future。"""
+
+        async def 执行() -> Any:
+            """获得槽位后才创建用户协程，避免取消时留下未等待的对象。"""
+            async with self.semaphore:
+                return await func(*args, **kwds)
+
+        if not self.投递任务时阻塞:
+            return self._submit(执行)
+        self._slots.acquire()
+        try:
+            future = self._submit(执行)
+        except BaseException:
+            self._slots.release()
+            raise
+        future.add_done_callback(lambda _: self._slots.release())
+        return future
+
+    def 设置任务结束回调函数(self, future: Future, 回调函数: Callable) -> None:
+        """成功时将结果交给回调，取消或异常时跳过。"""
+
+        def 回调(已结束: Future) -> None:
+            """保留原 Future 中的异常，仅转发成功结果。"""
+            if not 已结束.cancelled() and 已结束.exception() is None:
+                回调函数(已结束.result())
+
+        future.add_done_callback(回调)
+
+    def 投递任务2(self, func: Callable, *args: Any) -> Future:
+        """在线程池执行阻塞函数，立即返回 Future。"""
+        return self._submit(self.async_thread_pool_func, func, *args)

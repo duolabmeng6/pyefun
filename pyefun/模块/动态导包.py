@@ -1,29 +1,20 @@
+"""导入与 glob 表达式匹配的本地 Python 模块。"""
+
 import glob
-import importlib
-import os
+from importlib import import_module
+from pathlib import Path
 
 
-def 导入模块(pathname: str) -> dict:
+def 导入模块(pathname: str) -> dict[str, object]:
+    """导入相对于模块搜索目录的可信 .py 文件，返回非双下划线名称。
+
+    导入会执行模块顶层代码。按文件名排序，重名时后导入的对象优先。
     """
-    导入指定路径或者目录下的模块，并返回模块信息
-
-    :param pathname: 要导入的模块路径(相对路径)，可以导入指定目录下的模块，只要符合glob路径表达式写法即可
-    :return: 模块信息字典
-    """
-    modules_dict = {}
-    module_paths = glob.glob(pathname)
-    for path in module_paths:
-        module_name = path.replace(os.sep, '.')[:-3]
-        module = importlib.import_module(module_name)
-        for element in dir(module):
-            # 获取用户自定义的函数和变量名称
-            if not element.startswith('__'):
-                modules_dict[element] = eval('module.{}'.format(element))
-
-    return modules_dict
-
-
-if __name__ == '__main__':
-    # 导入views目录下的所有模块，并打印模块信息
-    module_info = 导入模块('views/**.py')
-    print(module_info)
+    结果 = {}
+    for 路径 in sorted(glob.glob(pathname)):
+        文件 = Path(路径)
+        if 文件.suffix != ".py" or not 文件.is_file():
+            continue
+        模块 = import_module(".".join(文件.with_suffix("").parts))
+        结果.update({名称: getattr(模块, 名称) for 名称 in dir(模块) if not 名称.startswith("__")})
+    return 结果

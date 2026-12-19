@@ -1,55 +1,63 @@
-# requests 文件下载的模块带进度
-import requests
+"""使用 requests 按块下载，支持进度回调或 tqdm 终端进度条。"""
+
 import time
+from collections.abc import Callable
+from typing import BinaryIO
 
 
-def 下载文件进度条(url, 保存地址):
-    # 终端的进度条
+def _下载(url: str, 保存地址: str, 写入: Callable[[BinaryIO, bytes, int], None]) -> bool:
+    """确认状态成功后才覆盖文件，流式写入中断时可能留下部分内容。"""
+    import requests
+
+    with requests.get(url, stream=True, timeout=30) as 响应:
+        响应.raise_for_status()
+        总量 = int(响应.headers.get("content-length") or 0)
+        with open(保存地址, "wb") as 文件:
+            for 数据 in 响应.iter_content(chunk_size=10240):
+                if 数据:
+                    写入(文件, 数据, 总量)
+    return True
+
+
+def 下载文件进度条(url: str, 保存地址: str) -> bool:
+    """覆盖下载并显示字节进度。缺少 tqdm 返回 False，网络与磁盘错误向上传播。"""
     try:
         from tqdm import tqdm
     except ImportError:
-        print("请安装 pip install tqdm")
         return False
 
-    r = requests.get(url, stream=True)
-    with open(保存地址, 'wb') as f:
-        total_length = int(r.headers.get('content-length'))
-        print(f"文件大小 {total_length}")
-        for chunk in tqdm(r.iter_content(chunk_size=1024), total=total_length / 1024):
-            if chunk:
-                f.write(chunk)
-                f.flush()
-    return True
+    with tqdm(unit="B", unit_scale=True) as 进度:
+
+        def 写入(文件: BinaryIO, 数据: bytes, 总量: int) -> None:
+            """随每一块写入更新进度。"""
+            进度.total = 总量 or None
+            进度.update(文件.write(数据))
+
+        return _下载(url, 保存地址, 写入)
 
 
-def 下载文件(url, 保存地址, 回调函数=None):
-    # 回调函数例子
-    #     def 进度(进度百分比, 已下载大小, 文件大小, 下载速率, 剩余时间):
-    #         信息 = f"进度 {进度百分比}% 已下载 {已下载大小}MB 文件大小 {文件大小}MB 下载速率 {下载速率}MB 剩余时间 {剩余时间}秒"
-    #         print(f"\r {信息}", end="")
-    if 回调函数:
-        start_time = time.time()
-    r = requests.get(url, stream=True)
-    with open(保存地址, 'wb') as f:
-        total_length = int(r.headers.get('content-length'))
-        # 获取百分比 并调用回调函数
-        for chunk in r.iter_content(chunk_size=10 * 1024):
-            if chunk:
-                f.write(chunk)
-                f.flush()
-                if 回调函数:
-                    # 转化为百分比
-                    进度百分比 = int(f.tell() * 100 / total_length)
-                    已下载大小 = f.tell() / 1024 / 1024
-                    文件大小MB = total_length / 1024 / 1024
-                    下载速率MB = 已下载大小 / (time.time() - start_time)
-                    # 获取剩余时间取秒
-                    剩余时间 = (文件大小MB - 已下载大小) / 下载速率MB
-                    剩余时间 = int(剩余时间)
-                    # 所有数据保留两位小数
-                    下载速率MB = round(下载速率MB, 2)
-                    文件大小MB = round(文件大小MB, 2)
-                    已下载大小 = round(已下载大小, 2)
-                    进度百分比 = round(进度百分比, 2)
-                    回调函数(进度百分比, 已下载大小, 文件大小MB, 下载速率MB, 剩余时间)
-    return True
+def 下载文件(
+    url: str, 保存地址: str, 回调函数: Callable[[int, float, float, float, int], None] | None = None
+) -> bool:
+    """覆盖下载，成功返回 True，网络与磁盘错误向上传播。
+
+    每块写入后可回调百分比、已下载 MiB、总 MiB、平均 MiB/s、预计剩余秒数。
+    长度未知时百分比、总量和剩余秒数为 0。
+    """
+    开始 = time.monotonic()
+
+    def 写入(文件: BinaryIO, 数据: bytes, 总量: int) -> None:
+        """以实际文件位置计算累计进度。"""
+        文件.write(数据)
+        if 回调函数:
+            已下载 = 文件.tell()
+            速率 = 已下载 / max(time.monotonic() - 开始, 1e-9)
+            回调函数(
+                min(100, 已下载 * 100 // 总量) if 总量 else 0,
+                round(已下载 / 2**20, 2),
+                round(总量 / 2**20, 2),
+                round(速率 / 2**20, 2),
+                max(0, int((总量 - 已下载) / 速率)),
+            )
+
+    return _下载(url, 保存地址, 写入)

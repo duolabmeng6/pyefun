@@ -1,484 +1,459 @@
-import psutil
-import pyefun as efun
+"""在本机运行可信脚本，调用已安装的 PyInstaller 或 Nuitka 打包。
+
+导入模块不会执行命令、安装工具或修改环境。命令字符串保留 Shell 语义，
+内部命令使用参数列表。旧版工具包的目录名 bulidLib 保持原拼写。
+"""
+
+from __future__ import annotations
+
 import os
+import re
+import shutil
 import subprocess
-import pyefun.模块.通用实用函数 as eub
-import pyefun.编码解码.zip解压缩 as ezip
+import sys
+import sysconfig
+from collections.abc import Callable, Sequence
+from importlib.machinery import PathFinder
+from pathlib import Path
+from threading import Lock
+from typing import Literal
+
+from pyefun.核心支持库.公用函数 import _动态导包, 异常处理返回类型逻辑型
+from pyefun.核心支持库.磁盘操作 import 取运行目录, 路径优化
+
+_路径 = str | os.PathLike[str]
+_命令 = str | Sequence[str]
+_结果 = str | Literal[False]
+
 
 class 编译器配置类:
+    """编译器配置。Windows 默认查找易函数视窗编程系统内的 MinGW。"""
+
     默认编译器路径 = "C:/efun_view_system/bulidLib/mingw64/bin"
 
 
-编译器配置 = 编译器配置类()
-
-
 class 日志类:
-    回调日志函数 = print
+    """把编译记录发给指定的回调函数，默认打印到标准输出。"""
 
-    def 设置日志回调函数(self, fc):
+    回调日志函数: Callable[[str], object] = staticmethod(print)
+
+    def 设置日志回调函数(self, fc: Callable[[str], object]) -> None:
+        """设置接收单条日志文本的函数。"""
         self.回调日志函数 = fc
 
-    def 输出(self, info):
+    def 输出(self, info: str) -> None:
+        """将消息发送到当前回调。"""
         self.回调日志函数(info)
 
 
+编译器配置 = 编译器配置类()
 日志 = 日志类()
-
-if efun.系统_是否为window系统():
-    import ctypes
-
-
-@efun.异常处理返回类型逻辑型
-def 结束进程和子进程(pid):
-    日志.输出("kill proc and all it's subprocesses: {}".format(pid))
-    try:
-        parent_process = psutil.Process(pid)
-    except Exception as ex:
-        日志.输出("kill proc failed: " + ex.message)
-        return
-    parent_process.suspend()
-    for p in parent_process.children(recursive=True):
-        try:
-            日志.输出("kill sub: {}:{} ".format(p.name(), p.pid))
-            p.terminate()
-        except psutil.NoSuchProcess as ex:
-            日志.输出("kill sub proc fail, no such process: " + str(ex.message))
-        except Exception as e:
-            日志.输出("kill sub: {}:{} failed".format(p.name, p.pid))
-            日志.输出(e)
-    日志.输出("kill parent: " + parent_process.name())
-    try:
-        parent_process.kill()
-    except Exception:
-        日志.输出("kill parent proc: {} failed".format(parent_process.name))
-
-
-def 运行命令(cmd, 输出=False, 环境变量PATH="", timeout=120, cwd=""):
-    global pid
-    if (cwd == ""):
-        cwd = efun.路径优化(efun.取运行目录() + "/bulidLib")
-    my_env = os.environ.copy()
-    if 环境变量PATH == "":
-        环境变量PATH = 编译器配置.默认编译器路径
-    my_env["PATH"] = 环境变量PATH + ";" + my_env["PATH"]
-    proc = subprocess.Popen(
-        cmd,
-        shell=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        stdin=subprocess.PIPE,
-        env=my_env,
-        close_fds=True,
-        cwd=cwd
-    )
-    日志.输出(cmd)
-    pid = proc.pid
-    proc.stdin.close()
-    if 输出:
-        try:
-            while proc.poll() is None:
-                line = proc.stdout.readline()
-                line = line.strip()
-                if line:
-                    日志.输出('{}'.format(line.decode("utf-8")))
-        except:
-            result = ""
-        else:
-            try:
-                proc = proc.communicate(timeout=timeout)
-            except:
-                pass
-                日志.输出("运行成功 {}".format(proc.pid))
-                结束进程和子进程(proc.pid)
-                return False
-            str = ""
-            for v in proc:
-                if v != None:
-                    try:
-                        str = str + v.decode('utf-8')
-                    except:
-                        pass
-            return str
-    try:
-        result = proc.stdout.read().decode('utf-8')
-    except:
-        result = ""
-    proc.stdout.close()
-    return result
-
-
-def 取gcc版本():
-    ret = 运行命令("gcc -v")
-    # print(ret)
-    if efun.判断文本(ret, ["gcc version"]):
-        return efun.strCut(ret, "\r\ngcc version $ ")
-    else:
-        return '没有找到gcc'
-
-
-def 取nuitka版本():
-    ret = 运行命令("python -m nuitka --version")
-    # 日志.输出("检查gcc编译器是否存在 {}".format(ret))
-    if efun.判断文本(ret, ["Executable"]):
-        return efun.strCut(ret, "$\r\n")
-    else:
-        return '没有找到nuitka'
-
-
-def 取python执行路径():
-    ret = 运行命令('python -c "import sys;print(sys.executable)"')
-    # 日志.输出("检查gcc编译器是否存在 {}".format(ret))
-    if efun.判断文本(ret, ["py"]):
-        return efun.子文本替换(ret, "\r\n", "")
-    else:
-        return '没有找到python'
-
-
-def 取python版本():
-    ret = 运行命令('python -V')
-    return efun.子文本替换(ret, "\r\n", "")
-
-
-def 取pythonSitePackages目录():
-    ret = 运行命令('python -c "from distutils.sysconfig import get_python_lib;print(get_python_lib())"')
-    return efun.子文本替换(ret, "\r\n", "")
-
-
-def 隐藏控制台窗口():
-    """
-    Hides the console window in GUI mode. Necessary for frozen application, because
-    this application support both, command line processing AND GUI mode and theirfor
-    cannot be run via pythonw.exe.
-    """
-    whnd = ctypes.windll.kernel32.GetConsoleWindow()
-    if whnd != 0:
-        ctypes.windll.user32.ShowWindow(whnd, 0)
-        # if you wanted to close the handles...
-        # ctypes.windll.kernel32.CloseHandle(whnd)
-
-
-def 显示控制台窗口():
-    """Unhides console window"""
-    whnd = ctypes.windll.kernel32.GetConsoleWindow()
-    if whnd != 0:
-        ctypes.windll.user32.ShowWindow(whnd, 1)
-
-
-def 运行设计好的文件(文件路径):
-    cmd = r"python {filename}".format(
-        filename=文件路径,
-    )
-    日志.输出("运行 {}".format(cmd))
-    ret = 运行命令(cmd, True, cwd=efun.文件_取目录(文件路径))
-    日志.输出("运行完毕 {}".format(cmd))
-
-
-def 解压7z(压缩包, 文件路径):
-    cmd = efun.路径优化(efun.取运行目录() + r'\bulidLib\7-Zip\7z.exe') + r' x "{}" -o{} -aos -r'.format(压缩包, 文件路径)
-    # 日志.输出(cmd)
-    运行命令(cmd)
-
-
-pid = None
-
-
-def 停止运行():
-    global pid
-    if pid == None:
-        return
-    结束进程和子进程(pid)
-    pid = None
-
-
-def 编译_pyinstaller(文件路径):
-    编译目录 = efun.文件_取目录(文件路径)
-    str = r"""@echo off
-cmd pyinstaller -F {name} > build.log
-pause
-    """.format(dir=编译目录, name=文件路径)
-    cmdfile = 编译目录 + "\\编译.bat"
-    efun.写到文件(cmdfile, str.encode("gbk"))
-    ret = 运行命令("start {}".format(cmdfile))
-    日志.输出(ret)
-    return ret
-
-
-def 设置系统PATH环境变量(value):
-    "命令太长直接修改错误..坑爹命令"
-    command = r'setx PATH "%PATH%;{}"'.format(value)
-    proc = subprocess.Popen(
-        command,
-        shell=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        stdin=subprocess.PIPE,
-    )
-    ret = proc.stdout.read().decode("gbk")
-    日志.输出(ret)
-
-
-def _定位模块所在路径(modelName):
-    # 编译由于python环境的问题是无法获取系统环境下的文件的
-    # 只能用于定位 python运行环境下的
-    code = """
-import {name}
-modelfile = {name}.__file__
-""".format(name=modelName)
-    loc = locals()
-    exec(code, globals(), loc)
-    return loc['modelfile']
-
-
-def 定位模块所在路径(modelName):
-    """
-    获取系统环境下的python模块所在路径
-    """
-    code = 'python -c "import {name};print({name}.__file__)"'.format(name=modelName)
-    ret = 运行命令(code)
-    if efun.判断文本(ret, ["No module", "None"]):
-        return ""
-    return efun.子文本替换(ret, "\r\n", "")
-
-
-def cmd回显模式(cmd):
-    cmdrtPath = efun.文件从列表中选取存在的文件路径([
-        efun.路径优化(r"C:/efun_view_system/resources/cmdrt.exe"),
-        efun.路径优化(efun.取运行目录() + r"/resources/cmdrt.exe"),
-        efun.路径优化(efun.取运行目录() + r"/bulidLib/cmdrt.exe"),
-        efun.路径优化(efun.取运行目录() + r"/cmdrt.exe"),
-    ])
-    if cmdrtPath == "":
-        日志.输出("没有找到文件 cmdrt.exe 请配置易函数视窗编程系统安装包否则可能无法正常运行 现在使用兼容模式")
-    else:
-        cmd = cmdrtPath + r" " + cmd
-
-    日志.输出(cmd)
-
-    proc = subprocess.Popen(
-        cmd,
-        shell=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        stdin=subprocess.PIPE,
-        close_fds=True,
-        cwd=efun.路径优化(efun.取运行目录() + "/bulidLib")
-    )
-    try:
-        proc = proc.communicate(timeout=5)
-    except:
-        日志.输出("运行超时自动关闭")
-        结束进程和子进程(proc.pid)
-        return False
-    str = ""
-    for v in proc:
-        if v != None:
-            try:
-                str = str + v.decode('utf-8')
-            except:
-                pass
-                日志.输出("内容获取失败")
-    return str
-
-
-def 编译_nuitka(文件路径, 编译目录, 编译器目录):
-    cmd = r"nuitka --standalone --mingw64 --show-memory --show-progress --nofollow-imports --follow-import-to=need --output-dir={outdir} {filename}".format(
-        filename=文件路径,
-        outdir=编译目录
-    )
-    日志.输出("编译 {}".format(cmd))
-    ret = 运行命令(cmd, True, 编译器目录)
-    日志.输出("编译完成 {}".format(cmd))
-
-
+pid: int | None = None
 上一次依赖 = ""
+_当前进程: subprocess.Popen[str] | None = None
+_进程锁 = Lock()
 
 
-def 自动处理依赖缺失问题(文件运行路径, 文件运行目录):
+def _工具目录() -> Path:
+    """返回旧版工具包目录，不在导入时要求该目录存在。"""
+    return Path(取运行目录()).resolve() / "bulidLib"
+
+
+@异常处理返回类型逻辑型
+def 结束进程和子进程(pid: int) -> None | Literal[False]:
+    """仅终止当前程序启动的后代进程树。需要可选依赖 psutil。
+
+    Args:
+        pid: 要停止的进程号，禁止指定系统进程、当前进程或无关进程。
+
+    Returns:
+        成功时返回 None，无法确认归属、权限不足或进程已退出时返回 False。
+    """
+    if pid <= 1 or pid == os.getpid():
+        return False
+    psutil = _动态导包("psutil")
+    目标 = psutil.Process(pid)
+    if psutil.Process() not in 目标.parents():
+        return False
+    for 子进程 in reversed(目标.children(recursive=True)):
+        try:
+            子进程.terminate()
+        except psutil.NoSuchProcess:
+            continue
+    目标.kill()
+    return None
+
+
+def _停止(进程: subprocess.Popen[str]) -> None:
+    """优先结束后代进程树，缺少 psutil 时仍可按进程句柄停止直接子进程。"""
+    if 进程.poll() is None and 结束进程和子进程(进程.pid) is False:
+        进程.kill()
+
+
+def 停止运行() -> None:
+    """请求停止最近启动且仍在运行的任务。如果任务已退出，不再按旧进程号操作。"""
+    with _进程锁:
+        进程 = _当前进程
+    if 进程 is not None:
+        _停止(进程)
+
+
+def _执行(
+    cmd: _命令,
+    输出: bool = False,
+    环境变量PATH: _路径 = "",
+    timeout: float = 120,
+    cwd: _路径 = "",
+    *,
+    检查退出码: bool = False,
+) -> _结果:
+    """合并标准输出和错误流。编译命令需要确认退出码，依赖诊断则需要保留失败文本。"""
+    global pid, _当前进程
+
+    目录 = _工具目录()
+    工作目录 = cwd or (目录 if 目录.is_dir() else None)
+    环境 = os.environ.copy()
+    工具路径 = 环境变量PATH or (编译器配置.默认编译器路径 if os.name == "nt" else "")
+    if 工具路径:
+        环境["PATH"] = os.pathsep.join(filter(None, (os.fspath(工具路径), 环境.get("PATH"))))
+    with subprocess.Popen(
+        cmd,
+        shell=isinstance(cmd, str),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        stdin=subprocess.DEVNULL,
+        encoding="utf-8",
+        errors="replace",
+        env=环境,
+        cwd=工作目录,
+    ) as 进程:
+        with _进程锁:
+            _当前进程 = 进程
+            pid = 进程.pid
+        try:
+            文本, _ = 进程.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _停止(进程)
+            日志.输出(f"运行超过 {timeout} 秒，已请求停止")
+            return False
+        finally:
+            with _进程锁:
+                if _当前进程 is 进程:
+                    _当前进程 = None
+                    pid = None
+        if 输出:
+            for 行 in 文本.splitlines():
+                日志.输出(行)
+        if 检查退出码 and 进程.returncode:
+            日志.输出(f"命令失败，退出码 {进程.returncode}")
+            return False
+        return 文本
+
+
+def 运行命令(
+    cmd: _命令, 输出: bool = False, 环境变量PATH: _路径 = "", timeout: float = 120, cwd: _路径 = ""
+) -> _结果:
+    """运行命令，在超时前收集标准输出和错误文本。
+
+    Args:
+        cmd: 建议传程序与参数列表。字符串会交给 Shell，只能传可信命令。
+        输出: 是否在命令完成后按行发送日志。
+        环境变量PATH: 子进程 PATH 前缀，默认使用 Windows 编译器配置。
+        timeout: 最长等待秒数。
+        cwd: 工作目录。未指定时优先使用随附工具目录，否则继承当前工作目录。
+
+    Returns:
+        超时返回 False，其他情况返回合并文本，包括退出码非零时的诊断。
+
+    Raises:
+        OSError: 无法启动命令或工作目录不存在。
+    """
+    return _执行(cmd, 输出, 环境变量PATH, timeout, cwd)
+
+
+def 取gcc版本() -> str:
+    """从 gcc -v 取得版本号。无法运行或识别时返回“没有找到gcc”。"""
+    try:
+        结果 = 运行命令(["gcc", "-v"])
+    except OSError:
+        结果 = False
+    匹配 = re.search(r"(?m)^gcc version (\S+)", 结果 or "")
+    return 匹配[1] if 匹配 else "没有找到gcc"
+
+
+def 取nuitka版本() -> str:
+    """返回当前 Python 的 Nuitka 版本号，未安装时返回“没有找到nuitka”。"""
+    try:
+        结果 = 运行命令([取python执行路径(), "-m", "nuitka", "--version"])
+    except OSError:
+        结果 = False
+    匹配 = re.search(r"(?m)^\d+\.\d+[^\s]*", 结果 or "")
+    return 匹配[0] if 匹配 else "没有找到nuitka"
+
+
+def 取python执行路径() -> str:
+    """返回当前解释器路径。打包环境改用 PATH 中的 Python，找不到时返回“没有找到python”。"""
+    if getattr(sys, "frozen", False):
+        return shutil.which("python") or "没有找到python"
+    return sys.executable or "没有找到python"
+
+
+def 取python版本() -> str:
+    """取得编译用解释器的版本文本，例如 Python 3.11.0。"""
+    if getattr(sys, "frozen", False):
+        结果 = 运行命令([取python执行路径(), "-V"])
+        return (结果 or "").strip()
+    return f"Python {sys.version.split()[0]}"
+
+
+def 取pythonSitePackages目录() -> str:
+    """取得纯 Python 包安装目录，兼容已移除 distutils 的 Python 版本。"""
+    if getattr(sys, "frozen", False):
+        结果 = 运行命令(
+            [取python执行路径(), "-c", "import sysconfig;print(sysconfig.get_path('purelib'))"]
+        )
+        return (结果 or "").strip()
+    return sysconfig.get_path("purelib")
+
+
+def _切换控制台(显示: bool) -> None:
+    """仅在 Windows 下操作已存在的控制台窗口。"""
+    if sys.platform == "win32":
+        import ctypes
+
+        取句柄 = ctypes.windll.kernel32.GetConsoleWindow
+        取句柄.restype = ctypes.c_void_p
+        句柄 = 取句柄()
+        if 句柄:
+            ctypes.windll.user32.ShowWindow(ctypes.c_void_p(句柄), int(显示))
+
+
+def 隐藏控制台窗口() -> None:
+    """隐藏 Windows 控制台，其他系统不执行操作。"""
+    _切换控制台(False)
+
+
+def 显示控制台窗口() -> None:
+    """显示 Windows 控制台，其他系统不执行操作。"""
+    _切换控制台(True)
+
+
+def 运行设计好的文件(文件路径: _路径) -> None:
+    """用编译环境的 Python 在可信脚本所在目录运行文件，输出发送给日志回调。"""
+    脚本 = Path(文件路径).resolve()
+    运行命令([取python执行路径(), str(脚本)], 输出=True, cwd=脚本.parent)
+
+
+def 解压7z(压缩包: _路径, 文件路径: _路径) -> None:
+    """用随附或 PATH 中的 7z 解压可信归档，跳过已有文件。失败时抛出 OSError。"""
+    随附程序 = _工具目录() / "7-Zip" / "7z.exe"
+    程序 = str(随附程序) if 随附程序.is_file() else "7z"
+    参数 = [程序, "x", str(Path(压缩包).resolve()), f"-o{Path(文件路径).resolve()}", "-aos", "-r"]
+    if _执行(参数, 检查退出码=True) is False:
+        raise OSError("7z 解压失败")
+
+
+def 编译_pyinstaller(文件路径: _路径) -> _结果:
+    """在脚本目录调用 PyInstaller 单文件打包。成功返回输出，失败或超时返回 False。"""
+    脚本 = Path(文件路径).resolve()
+    return _执行(
+        [取python执行路径(), "-m", "PyInstaller", "-F", str(脚本)],
+        输出=True,
+        cwd=脚本.parent,
+        检查退出码=True,
+    )
+
+
+def 设置系统PATH环境变量(value: _路径) -> None:
+    """向当前进程和后续子进程的 PATH 追加目录，不持久修改用户或系统设置。"""
+    路径 = os.fspath(value)
+    列表 = os.environ.get("PATH", "").split(os.pathsep)
+    if 路径 and 路径 not in 列表:
+        os.environ["PATH"] = os.pathsep.join(filter(None, [*列表, 路径]))
+
+
+def _定位模块所在路径(modelName: str) -> str:
+    """沿模块搜索路径逐层查找文件，避免导入目标模块或执行其初始化代码。"""
+    路径 = None
+    名称 = ""
+    for 部分 in modelName.split("."):
+        if not 部分.isidentifier():
+            return ""
+        名称 = f"{名称}.{部分}" if 名称 else 部分
+        说明 = PathFinder.find_spec(名称, 路径)
+        if 说明 is None:
+            return ""
+        if 名称 == modelName:
+            return 说明.origin or ""
+        路径 = 说明.submodule_search_locations
+        if 路径 is None:
+            return ""
+    return ""
+
+
+def 定位模块所在路径(modelName: str) -> str:
+    """查找模块文件绝对路径，支持点分名称。内建模块、非法名称或未找到时返回空字符串。"""
+    if getattr(sys, "frozen", False):
+        if not all(部分.isidentifier() for 部分 in modelName.split(".")):
+            return ""
+        目录 = 取pythonSitePackages目录()
+        if not 目录:
+            return ""
+        基础 = Path(目录).joinpath(*modelName.split("."))
+        for 文件 in (基础 / "__init__.py", 基础.with_suffix(".py")):
+            if 文件.is_file():
+                return str(文件)
+        return ""
+    return _定位模块所在路径(modelName)
+
+
+def cmd回显模式(cmd: _命令) -> _结果:
+    """在五秒内收集程序的诊断输出。Windows 优先使用易函数附带的 cmdrt.exe。"""
+    if sys.platform == "win32":
+        目录 = _工具目录()
+        for 路径 in (
+            Path("C:/efun_view_system/resources/cmdrt.exe"),
+            目录.parent / "resources" / "cmdrt.exe",
+            目录 / "cmdrt.exe",
+            目录.parent / "cmdrt.exe",
+        ):
+            if 路径.is_file():
+                cmd = f'"{路径}" {cmd}' if isinstance(cmd, str) else [str(路径), *cmd]
+                break
+    return 运行命令(cmd, timeout=5)
+
+
+def 编译_nuitka(文件路径: _路径, 编译目录: _路径, 编译器目录: _路径) -> None | Literal[False]:
+    """用 Nuitka 独立目录模式编译脚本。成功沿用 None，失败或超时返回 False。"""
+    脚本 = Path(文件路径).resolve()
+    参数 = [取python执行路径(), "-m", "nuitka", "--standalone", "--show-memory", "--show-progress"]
+    if sys.platform == "win32":
+        参数.append("--mingw64")
+    参数.extend([f"--output-dir={Path(编译目录).resolve()}", str(脚本)])
+    if _执行(参数, True, 编译器目录, cwd=脚本.parent, 检查退出码=True) is False:
+        return False
+    return None
+
+
+def 自动处理依赖缺失问题(文件运行路径: _路径, 文件运行目录: _路径) -> bool:
+    """运行可信产物一次，根据其缺失模块提示复制本地依赖。
+
+    Args:
+        文件运行路径: 已编译的可信程序。
+        文件运行目录: 已存在的独立分发目录。
+
+    Returns:
+        新复制一个模块或包时返回 True。超时、未定位到模块或目标已存在时返回 False。
+    """
     global 上一次依赖
-    运行exe返回结果 = cmd回显模式(文件运行路径)
-    if (运行exe返回结果 == False):
-        日志.输出('编译完成请检查程序是否运行正常 {}'.format(文件运行路径))
-        # os.popen("explorer.exe {}".format(文件运行目录))
+    结果 = cmd回显模式([str(Path(文件运行路径).resolve())])
+    if not 结果:
         return False
-    # 从后面取200个字符大概就可以获取到确实的模块名字了
-    运行exe返回结果 = 运行exe返回结果[-200:]
-    # 日志.输出(运行exe返回结果)
-
-    model = efun.strCut(运行exe返回结果, "No module named '$'")
-    日志.输出("缺少模块 {}".format(model))
-    if model == "":
-        model = efun.strCut(运行exe返回结果, "AttributeError: module '$' has")
-        日志.输出("缺少模块 {}".format(model))
-    if model == "":
-        日志.输出("运行结果 {}".format(运行exe返回结果))
-        日志.输出('编译完成请检查程序是否运行正常 {}'.format(文件运行路径))
-        # os.popen("explorer.exe {}".format(文件运行目录))
+    匹配 = re.search(r"(?:No module named|AttributeError: module) '([\w.]+)'", 结果)
+    if not 匹配 or not all(部分.isidentifier() for 部分 in 匹配[1].split(".")):
         return False
-
-    copyfile = ""
-    file = 定位模块所在路径(model)
-    日志.输出("定位模块所在路径 {}".format(file))
-    if file == "":
-        # 定位模块失败的话 自动从库目录寻找这个文件
-        siteDir = 取pythonSitePackages目录()
-        ret = list(eub.查找文件或目录("{}*".format(model), siteDir))
-        if (len(ret) == 1):
-            日志.输出("找到文件 {}".format(ret[0]))
+    模块 = 匹配[1].split(".")[0]
+    文件 = 定位模块所在路径(模块)
+    if not 文件:
+        日志.输出(f"未找到依赖 {模块}，请检查当前 Python 环境")
+        return False
+    源 = Path(文件)
+    if 源.name == "__init__.py":
+        源 = 源.parent
+    目标 = Path(文件运行目录) / 源.name
+    if 目标.exists() or 目标.is_symlink() or 源.is_symlink():
+        return False
+    try:
+        if 源.is_dir():
+            if 目标.resolve().is_relative_to(源.resolve()):
+                return False
+            shutil.copytree(源, 目标, symlinks=True)
+        elif 源.is_file():
+            with 源.open("rb") as 输入, 目标.open("xb") as 输出:
+                shutil.copyfileobj(输入, 输出)
         else:
-            日志.输出("找到多个文件 {}".format(ret))
-        copyfile = ret[0]
-    if file == None and copyfile == "":
-        日志.输出("请手动解决错误 \r\n{}".format(运行exe返回结果))
-        日志.输出("解决后重新运行编译")
+            return False
+    except OSError as 错误:
+        日志.输出(f"复制依赖失败 {错误}")
         return False
-
-    if copyfile == "":
-        copyfile = file
-        if efun.判断文本(copyfile, ["__init__.py"]):
-            copyfile = efun.路径优化(efun.子文本替换(copyfile, "__init__.py", ""))
-
-    if (efun.文件_是否为目录(copyfile)):
-        新的目录 = 文件运行目录 + "/" + efun.文件_取文件名(copyfile)
-        copyfile = efun.路径优化(copyfile + "/")
-        新的目录 = efun.路径优化(新的目录 + "/")
-        日志.输出("复制文件夹 {} -> {}".format(copyfile, 新的目录))
-        efun.复制目录(copyfile, 新的目录)
-    else:
-        target = 文件运行目录 + "/" + efun.文件_取文件名(copyfile)
-        日志.输出("复制文件 {} -> {}".format(copyfile, target))
-        efun.复制文件(copyfile, target)
-    if (上一次依赖 != copyfile):
-        上一次依赖 = copyfile
-    else:
-        return False
+    上一次依赖 = str(源)
     return True
 
 
-def 编译文件(文件路径, 编译目录="", 编译器目录="", 不编译=False, 不寻找依赖=False):
-    文件路径 = efun.路径优化(文件路径)
-    文件目录 = efun.路径优化(efun.文件_取目录(文件路径))
-    文件名 = efun.strCut(efun.文件_取文件名(文件路径), "$.")
-    if 编译目录 == "":
-        编译目录 = efun.路径优化(efun.文件_取目录(文件路径) + r"/o")
-    if 编译器目录 == "":
-        编译器目录 = 编译器配置.默认编译器路径
-    文件运行路径 = efun.路径优化(r"{1}\{0}.dist\{0}.exe".format(文件名, 编译目录))
-    文件运行目录 = efun.路径优化(efun.文件_取目录(文件运行路径))
-    # 日志.输出("依赖目录 {}".format(依赖目录))
-    日志.输出("文件路径 {}".format(文件路径))
-    日志.输出("文件名 {}".format(文件名))
-    日志.输出("编译目录 {}".format(编译目录))
-    日志.输出("文件运行路径 {}".format(文件运行路径))
-    日志.输出("文件运行目录 {}".format(文件运行目录))
-    if 不编译 == False:
-        编译_nuitka(文件路径, 编译目录, 编译器目录)
-    if 不寻找依赖 == False:
-        日志.输出("复制资源文件夹{} -> {}".format(efun.路径优化(文件目录 + "/resources"), efun.路径优化(文件运行目录 + "/resources")))
-        efun.复制目录(efun.路径优化(文件目录 + "/resources"), efun.路径优化(文件运行目录 + "/resources"))
-        while 自动处理依赖缺失问题(文件运行路径, 文件运行目录):
-            pass
+def 编译文件(
+    文件路径: _路径,
+    编译目录: _路径 = "",
+    编译器目录: _路径 = "",
+    不编译: bool = False,
+    不寻找依赖: bool = False,
+) -> None:
+    """调用 Nuitka，按需复制资源并运行可信产物检查依赖。
+
+    Args:
+        文件路径: 可信脚本路径。
+        编译目录: 输出目录，默认是脚本旁的 o 目录。
+        编译器目录: 编译器可执行程序所在目录。
+        不编译: 为 True 时只处理已有产物。
+        不寻找依赖: 为 True 时不复制资源也不运行产物。默认可能多次执行产物。
+    """
+    脚本 = Path(路径优化(文件路径)).resolve()
+    输出 = Path(编译目录).resolve() if 编译目录 else 脚本.parent / "o"
+    工具 = 编译器目录 or (编译器配置.默认编译器路径 if sys.platform == "win32" else "")
+    if not 不编译 and 编译_nuitka(脚本, 输出, 工具) is False:
+        return
+    if 不寻找依赖:
+        return
+    分发 = 输出 / f"{脚本.stem}.dist"
+    程序 = 分发 / (脚本.stem + (".exe" if sys.platform == "win32" else ".bin"))
+    if not 程序.is_file() or 程序.is_symlink() or 分发.is_symlink():
+        日志.输出(f"未找到可用的编译产物 {程序}")
+        return
+    资源 = 脚本.parent / "resources"
+    if 资源.is_dir() and not (分发 / "resources").exists():
+        shutil.copytree(资源, 分发 / "resources", symlinks=True)
+    for _ in range(32):
+        if not 自动处理依赖缺失问题(程序, 分发):
+            return
+    日志.输出("已达到依赖检查次数上限，请手动检查剩余依赖")
 
 
-# """
-# C:\Users\xxxx\AppData\Local\Nuitka\Nuitka\ccache\v3.7.12
-# ccache-3.7.12-windows-32
-#
-# C:\Users\\AppData\Local\Nuitka\Nuitka\depends\x86_64
-# depends22_x64.zip
-# https://pypi.org/project/Nuitka/#history
-# python -m pip install nuitka
-#
-# pip install nuitka
-# PS C:\pyefun\wxview\create_test> pip uninstall nuitka
-# Found existing installation: Nuitka 0.6.15.3
-# Uninstalling Nuitka-0.6.15.3:
-#   Would remove:
-#     c:\users\\anaconda3\lib\site-packages\nuitka-0.6.15.3.dist-info\*
-#     c:\users\\anaconda3\lib\site-packages\nuitka\*
-#     c:\users\\anaconda3\scripts\nuitka-run.bat
-#     c:\users\\anaconda3\scripts\nuitka.bat
-#     c:\users\\anaconda3\scripts\nuitka3-run.exe
-#     c:\users\\anaconda3\scripts\nuitka3.exe
-# """
-def 初始化编译环境():
-    """该命名需要安装易函数视窗编程系统 否则代码中的文件路径将会找不到"""
-    压缩包路径_ccache = efun.路径优化(efun.取运行目录() + "/bulidLib/ccache-3.7.12-windows-32.zip")
-    压缩包路径_depends = efun.路径优化(efun.取运行目录() + "/bulidLib/depends22_x64.zip")
-    压缩包路径_gcc = efun.路径优化(efun.取运行目录() + "/bulidLib/mingw64.7z")
-    filelist = list(eub.查找文件或目录("Nuitka*", efun.取运行目录() + "/bulidLib/Nuitka/"))
-    try:
-        pip安装包路径 = efun.路径优化(filelist[0])
-    except:
-        pip安装包路径 = "nuitka"
+def 初始化编译环境() -> bool:
+    """检查 GCC 和 Nuitka，Windows 可复用旧版工具包内已准备的本地归档。
 
-    安装目录 = eub.系统_设置应用缓存目录("Nuitka", "Nuitka")
-    安装目录_ccache = efun.路径优化(安装目录 + "/ccache")
-    安装目录_depends = efun.路径优化(安装目录 + "/depends/x86_64")
-    安装目录_gcc = efun.路径优化(efun.取运行目录() + "/bulidLib/mingw64")
-    安装目录_gcc_2 = efun.路径优化(efun.取运行目录() + "/bulidLib")
+    仅使用用户已确认可信的本地工具和归档。缺失时提示手动安装，不下载文件或调用 pip。
 
-    日志.输出("安装目录 {}".format(安装目录))
-    日志.输出("安装目录_ccache {}".format(安装目录_ccache))
-    日志.输出("安装目录_depends {}".format(安装目录_depends))
-    日志.输出("压缩包路径_ccache {}".format(压缩包路径_ccache))
-    日志.输出("压缩包路径_depends {}".format(压缩包路径_depends))
+    Returns:
+        GCC 和 Nuitka 均可用时返回 True，缺少工具或本地解压失败时返回 False。
+    """
+    目录 = _工具目录()
+    if sys.platform == "win32" and 目录.is_dir():
+        from pyefun.编码解码.zip解压缩 import zip解压
 
-    # C:/Users\xxx\AppData\Local\Nuitka\Nuitka\ccache\v3.7.12
-    # ccache-3.7.12-windows-32
-    #
-    # C:\Users\\AppData\Local\Nuitka\Nuitka\depends\x86_64
-    # depends22_x64.zip
-
-    # C:\efun_view_system\bulidLib
-    # ccache-3.7.12-windows-32.zip
-    efun.设置_异常处理_显示信息()
-    if not efun.文件是否存在(安装目录_ccache):
-        ezip.zip解压(压缩包路径_ccache, 安装目录_ccache)
-
-    if not efun.文件是否存在(安装目录_depends):
-        ezip.zip解压(压缩包路径_depends, 安装目录_depends)
-
-    ret = 运行命令("gcc -v")
-    日志.输出("检查gcc编译器是否存在 {}".format(ret))
-    if efun.判断文本(ret, ["gcc version"]):
-        日志.输出("gcc环境通过")
-    else:
-        日志.输出("gcc 未安装自动安装中")
-        if not efun.文件是否存在(安装目录_gcc):
-            if efun.文件是否存在(压缩包路径_gcc):
-                # 使用镜像加速下载编译器
-                gcc_url = "https://github.com/duolabmeng6/pyefun-code-system/releases/download/gcc/mingw64.7z"
-                日志.输出("没有检查到gcc安装包 正在下载中 {}".format(gcc_url))
-                日志.输出("如果文件下载过慢请自行下载后放置即可 {} ".format(压缩包路径_gcc))
-                eub.下载文件("https://ghproxy.com/" + gcc_url,
-                         压缩包路径_gcc)
-
-            解压7z(压缩包路径_gcc, 安装目录_gcc_2)
-
-            # ezip.zip解压(压缩包路径_gcc, 安装目录_gcc)
-
-        ret = 运行命令("gcc -v")
-        日志.输出("检查gcc编译器是否存在 {}".format(ret))
-        if efun.判断文本(ret, ["gcc version"]):
-            日志.输出("gcc环境通过")
-        else:
-            日志.输出("gcc环境配置失败请自行处理后再编译")
-            return False
-
-    ret = 运行命令("python -m nuitka --version")
-    日志.输出("检查编译器是否存在 {}".format(ret))
-    if efun.判断文本(ret, ["No module named nuitka"]):
-        日志.输出("安装命令 {}".format("python -m pip install {}".format(pip安装包路径)))
-
-        ret = 运行命令("python -m pip install {}".format(pip安装包路径))
-        日志.输出("安装结果 {}".format(ret))
-
-        ret = 运行命令("python -m nuitka --version")
-        日志.输出("检查编译器是否存在 {}".format(ret))
-
-    if efun.判断文本(ret, ["Executable"]):
-        日志.输出("环境配置成功")
-        return True
-    else:
-        日志.输出("环境配置失败请自行处理")
+        本地 = os.environ.get("LOCALAPPDATA")
+        if 本地:
+            缓存 = Path(本地) / "Nuitka" / "Nuitka"
+            for 文件名, 子路径 in (
+                ("ccache-3.7.12-windows-32.zip", "ccache"),
+                ("depends22_x64.zip", "depends/x86_64"),
+            ):
+                归档 = 目录 / 文件名
+                目标 = 缓存 / 子路径
+                if 归档.is_file() and not 目标.exists() and zip解压(str(归档), str(目标)) is False:
+                    return False
+        if (
+            取gcc版本() == "没有找到gcc"
+            and (目录 / "mingw64.7z").is_file()
+            and not (目录 / "mingw64").exists()
+        ):
+            try:
+                解压7z(目录 / "mingw64.7z", 目录)
+            except OSError as 错误:
+                日志.输出(f"解压编译工具失败 {错误}")
+                return False
+    if 取gcc版本() == "没有找到gcc":
+        日志.输出("请安装 GCC 并检查编译器目录或 PATH")
         return False
+    if 取nuitka版本() == "没有找到nuitka":
+        日志.输出("请在编译用的 Python 环境中安装 Nuitka")
+        return False
+    return True

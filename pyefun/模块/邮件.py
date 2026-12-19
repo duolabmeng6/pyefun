@@ -1,24 +1,15 @@
-"""
-发送邮件
-
-https://github.com/zhangyunhao116/zmail
-
-pip install zmail
-"""
-import zmail
+"""通过 zmail 发送文本或 HTML 邮件。"""
 
 
-def 发送邮件(邮箱, 密码, 收件邮箱, 标题, 内容, 是否HTML=False):
-    '成功返回True 失败返回False'
-    if 是否HTML:
-        mail = {'subject': 标题, 'content_html': 内容}
-    else:
-        mail = {'subject': 标题, 'content_text': 内容}
+def 发送邮件(
+    邮箱: str, 密码: str, 收件邮箱: str | list[str], 标题: str, 内容: str, 是否HTML: bool = False
+) -> bool:
+    """发送成功返回 True，连接或发送异常返回 False，不向控制台输出认证信息。"""
+    import zmail
+
+    mail = {"subject": 标题, "content_html" if 是否HTML else "content_text": 内容}
     try:
         server = zmail.server(邮箱, 密码)
-        server.send_mail(收件邮箱, mail, timeout=15)
-        return True
-    except Exception as e:
-        print(e)
+        return server.send_mail(收件邮箱, mail, timeout=15) is not False
+    except Exception:
         return False
-

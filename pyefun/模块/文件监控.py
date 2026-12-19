@@ -1,52 +1,29 @@
-"""
-需要安装
-pip install watchdog
-"""
-import time
+"""提供可注册到 watchdog Observer 的文件系统事件处理器。"""
 
-from watchdog.events import *
-from watchdog.observers import Observer
-from rapidocr_onnxruntime import RapidOCR
+from watchdog.events import FileSystemEvent, FileSystemEventHandler
 
 
 class FileEventHandler(FileSystemEventHandler):
-    def __init__(self):
-        FileSystemEventHandler.__init__(self)
+    """打印文件或目录变化。观察路径和生命周期由外部 Observer 管理。"""
 
-    def on_moved(self, event):
-        if event.is_directory:
-            print("directory moved from {0} to {1}".format(event.src_path, event.dest_path))
-        else:
-            print("file moved from {0} to {1}".format(event.src_path, event.dest_path))
+    def on_moved(self, event: FileSystemEvent) -> None:
+        """输出移动前后的路径。"""
+        print(
+            "directory" if event.is_directory else "file",
+            "moved from",
+            event.src_path,
+            "to",
+            event.dest_path,
+        )
 
-    def on_created(self, event):
-        if event.is_directory:
-            print("directory created:{0}".format(event.src_path))
-        else:
-            print("file created:{0}".format(event.src_path))
+    def on_created(self, event: FileSystemEvent) -> None:
+        """输出创建的路径。"""
+        print("directory" if event.is_directory else "file", f"created:{event.src_path}")
 
-    def on_deleted(self, event):
-        if event.is_directory:
-            print("directory deleted:{0}".format(event.src_path))
-        else:
-            print("file deleted:{0}".format(event.src_path))
+    def on_deleted(self, event: FileSystemEvent) -> None:
+        """输出删除的路径。"""
+        print("directory" if event.is_directory else "file", f"deleted:{event.src_path}")
 
-    def on_modified(self, event):
-        if event.is_directory:
-            print("directory modified:{0}".format(event.src_path))
-        else:
-            print("file modified:{0}".format(event.src_path))
-
-
-if __name__ == "__main__":
-    observer = Observer()
-    event_handler = FileEventHandler()
-    observer.schedule(event_handler, "C:/test", True)
-    observer.start()
-    try:
-        while True:
-            time.sleep(1)
-    except KeyboardInterrupt:
-        observer.stop()
-    observer.join()
-
+    def on_modified(self, event: FileSystemEvent) -> None:
+        """输出内容或属性变化的路径。"""
+        print("directory" if event.is_directory else "file", f"modified:{event.src_path}")

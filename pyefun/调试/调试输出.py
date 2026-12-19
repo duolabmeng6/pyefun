@@ -1,14 +1,18 @@
-"""
-需要安装 icecrea
-pip install icecream
+"""安装 pyefun[devtools] 后可用 icecream 输出表达式和结果。"""
 
-使用方法:
+from typing import Any
 
-ic("hello")
-
-"""
 try:
     from icecream import ic
-except ImportError:  # Graceful fallback if IceCream isn't installed.
-    # print("ic 调试需要安装 pip install icecream")
-    ic = lambda *a: None if not a else (a[0] if len(a) == 1 else a)  # noqa
+except ModuleNotFoundError as error:
+    if error.name != "icecream":
+        raise
+
+    def ic(*args: Any) -> Any:
+        """未安装 icecream 时只返回参数，无参数时返回 None。"""
+        if len(args) <= 1:
+            return args[0] if args else None
+        return args
+
+
+__all__ = ["ic"]

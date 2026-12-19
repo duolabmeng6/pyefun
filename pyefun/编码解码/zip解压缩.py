@@ -1,166 +1,132 @@
+"""ZIP 文件和目录归档。使用空的独立目录解压可信文件，避免冲突和资源耗尽。"""
+
 import os
-import sys
-import zipfile
+import shutil
+import stat
+import subprocess
+from collections.abc import Sequence
+from pathlib import Path, PureWindowsPath
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-#
-# def rename(pwd: str, filename=''):
-#     """压缩包内部文件有中文名, 解压后出现乱码，进行恢复"""
-#
-#     path = f'{pwd}/{filename}'
-#     if os.path.isdir(path):
-#         for i in os.scandir(path):
-#             rename(path, i.name)
-#     newname = filename.encode('cp437').decode('gbk')
-#     os.rename(path, f'{pwd}/{newname}')
+from pyefun.核心支持库.公用函数 import 异常处理返回类型逻辑型
 
 
-"""
-zip文件解压缩
-
-https://docs.python.org/zh-cn/3.9/library/zipfile.html?highlight=zipfile#
-
-
-"""
-
-import zipfile
-from pyefun import *
-
-
-@异常处理返回类型逻辑型
-def zip解压(压缩包的路径: str, 解压路径: str):
-    file = zipfile.ZipFile(压缩包的路径)
-    if not 文件是否存在(解压路径):
-        创建目录(解压路径)
-    file.extractall(解压路径)
-    file.close()
-
-
-@异常处理返回类型逻辑型
-def zip压缩(保存压缩包的路径: str, 欲压缩文件或者文件夹: str, mode="w"):
-    pass
-    保存压缩包的路径 = 路径优化(保存压缩包的路径)
-    欲压缩文件或者文件夹 = 路径优化(欲压缩文件或者文件夹)
-    路径字符长度 = 取文本长度(欲压缩文件或者文件夹)
-    if 文件_是否为文件(欲压缩文件或者文件夹):
-        with zipfile.ZipFile(保存压缩包的路径, mode=mode) as target:
-            target.write(欲压缩文件或者文件夹, 文件_取文件名(欲压缩文件或者文件夹), zipfile.ZIP_DEFLATED)
-        return True
-    if 文件_是否为目录(欲压缩文件或者文件夹):
-        # 检查后缀是否有 "/"
-        if 欲压缩文件或者文件夹[-1] == "/":
-            欲压缩文件或者文件夹.lstrip("/")
-
-        父目录 = 文件_取父目录(欲压缩文件或者文件夹)
-        路径字符长度 = 取文本长度(父目录) + 1
-
-        with zipfile.ZipFile(保存压缩包的路径, mode=mode) as target:
-            压缩文件列表 = []
-            for 路径信息 in os.walk(欲压缩文件或者文件夹):
-                for 文件名 in 路径信息[2]:
-                    目录 = 路径信息[0]
-                    文件路径 = 路径_合并(目录, 文件名)
-                    相对路径 = 取文本右边(文件路径, 取文本长度(文件路径) - 路径字符长度)
-                    if 文件路径 == 保存压缩包的路径:
-                        continue
-                        # 防止死循环一直压缩
-                    压缩文件列表.append([文件路径, 相对路径])
-
-            # 开始压缩
-            for item in 压缩文件列表:
-                文件路径 = item[0]
-                相对路径 = item[1]
-                if os.path.islink(文件路径):
-                    # http://www.mail-archive.com/python-list@python.org/msg34223.html
-                    压缩包信息 = zipfile.ZipInfo(相对路径)
-                    压缩包信息.create_system = 3
-                    # long type of hex val of '0xA1ED0000L',
-                    # 建立软连接
-                    压缩包信息.external_attr = 2716663808
-                    target.writestr(压缩包信息, os.readlink(文件路径))
-                else:
-                    target.write(文件路径, 相对路径, zipfile.ZIP_DEFLATED)
-        return True
-
-
-@异常处理返回类型逻辑型
-def zip压缩2(压缩包的路径, 待压缩的文件或目录):
-    # 使用递归实现的压缩
-    with zipfile.ZipFile(压缩包的路径, 'w', compression=zipfile.ZIP_DEFLATED) as 压缩包文件:
-        父目录文本长度 = len(os.path.dirname(待压缩的文件或目录))
-
-        def 递归压缩(父目录):
-            文件路径列表 = os.listdir(父目录)
-            if not 文件路径列表:
-                # http://www.velocityreviews.com/forums/t318840-add-empty-directory-using-zipfile.html
-                根目录 = 父目录[父目录文本长度:].replace('\\', '/').lstrip('/')
-                压缩包信息 = zipfile.ZipInfo(根目录 + '/')
-                压缩包文件.writestr(压缩包信息, '')
-            for 路径 in 文件路径列表:
-                文件绝对路径 = os.path.join(父目录, 路径)
-                if os.path.isdir(文件绝对路径) and not os.path.islink(文件绝对路径):
-                    递归压缩(文件绝对路径)
-                else:
-                    根目录 = 文件绝对路径[父目录文本长度:].replace('\\', '/').lstrip('/')
-                    if os.path.islink(文件绝对路径):
-                        # http://www.mail-archive.com/python-list@python.org/msg34223.html
-                        压缩包信息 = zipfile.ZipInfo(根目录)
-                        压缩包信息.create_system = 3
-                        # long type of hex val of '0xA1ED0000L',
-                        # 建立软连接
-                        压缩包信息.external_attr = 2716663808
-                        压缩包文件.writestr(压缩包信息, os.readlink(文件绝对路径))
-                    else:
-                        压缩包文件.write(文件绝对路径, 根目录, zipfile.ZIP_DEFLATED)
-
-        递归压缩(待压缩的文件或目录)
-    return True
-
-
-@异常处理返回类型逻辑型
-def zip解压2(压缩包的路径, 解压目录, 允许解压路径前缀=[]):
-    # 保持权限和软连接解压
-    # 允许解压路径前缀 例如 ["my_app.app/Contents/"] 不填则全部解压
-
-    file = zipfile.ZipFile(压缩包的路径)
-    for info in file.infolist():
-        # 检查 目标文件路径 是否在 允许解压路径前缀 中
-        if len(允许解压路径前缀) > 0:
-            允许解压 = False
-            for 路径 in 允许解压路径前缀:
-                if info.filename.startswith(路径):
-                    允许解压 = True
-            if not 允许解压:
-                # print("不允许解压", info.filename)
+def _写入(归档: ZipFile, 根: Path, 路径: Path, 保留空目录: bool) -> None:
+    """按根目录的上级计算归档名。链接只保存目标文本，不读取目标文件。"""
+    名称 = 路径.relative_to(根.parent).as_posix()
+    if 路径.is_symlink():
+        信息 = ZipInfo(名称)
+        信息.create_system = 3
+        信息.external_attr = 路径.lstat().st_mode << 16
+        归档.writestr(信息, os.fsencode(os.readlink(路径)))
+    elif 路径.is_dir():
+        if 保留空目录:
+            归档.write(路径, 名称)
+        for 子项 in sorted(路径.iterdir()):
+            if not 子项.is_symlink() and 子项.samefile(归档.filename):
                 continue
+            _写入(归档, 根, 子项, 保留空目录)
+    elif 路径.is_file():
+        归档.write(路径, 名称, ZIP_DEFLATED)
+    else:
+        raise ValueError(f"不支持的归档条目 {路径}")
 
-        文件名 = info.filename
-        try:
-            info.filename = 文件名.encode('cp437').decode('utf-8')
-        except:
-            pass
-        目标文件路径 = os.path.join(解压目录, info.filename)
-        # 解压
-        权限 = info.external_attr >> 16
-        if stat.S_ISLNK(权限):  # 权限 == 'lrwxr-xr-x' 权限 = stat.filemode(hi)
-            软连接位置 = file.open(info).read()  # 读入软连接的位置
-            # 检查 目标文件路径 是否存在，如果存在就删除 防止创建失败
-            if os.path.exists(目标文件路径):
-                os.remove(目标文件路径)
-            # ic(目标文件路径, 软连接位置)
-            os.symlink(软连接位置, 目标文件路径)
-        else:
-            # 删除文件 重新解压
-            # print("解压", 文件名)
-            if os.path.exists(目标文件路径):
-                # 检查是否为文件
-                if os.path.isfile(目标文件路径):
-                    os.remove(目标文件路径)
-            file.extract(info, path=解压目录)
-            os.chmod(目标文件路径, 权限)
+
+def _压缩(目标: str, 来源: str, mode: str, 保留空目录: bool) -> bool:
+    """在打开输出文件前检查输入，避免把源文件截断。"""
+    根 = Path(来源).absolute()
+    if not 根.exists() or (Path(目标).exists() and 根.samefile(目标)):
+        return False
+    with ZipFile(目标, mode=mode) as 归档:
+        _写入(归档, 根, 根, 保留空目录)
     return True
 
 
-def zip解压系统命令(压缩包的路径, 解压目录):
-    # 仅适用于linux macos
-    运行命令 = "unzip -o " + 压缩包的路径 + " -d " + 解压目录
-    os.system(运行命令)
+@异常处理返回类型逻辑型
+def zip压缩(保存压缩包的路径: str, 欲压缩文件或者文件夹: str, mode: str = "w") -> bool:
+    """归档文件或目录，保留根名称。w 覆盖、a 追加、x 新建，失败返回 False。"""
+    return _压缩(保存压缩包的路径, 欲压缩文件或者文件夹, mode, False)
+
+
+@异常处理返回类型逻辑型
+def zip压缩2(压缩包的路径: str, 待压缩的文件或目录: str) -> bool:
+    """覆盖归档并保留空目录和符号链接，失败返回 False。"""
+    return _压缩(压缩包的路径, 待压缩的文件或目录, "w", True)
+
+
+def _目标路径(根: Path, 名称: str) -> Path:
+    """拒绝盘符、上级路径和任何现有链接，避免覆盖解压目录外的内容。"""
+    相对 = PureWindowsPath(名称)
+    if 相对.anchor or not 相对.parts or ".." in 相对.parts or ":" in 名称:
+        raise ValueError("无效 ZIP 路径")
+    目标 = 根
+    for 段 in 相对.parts:
+        目标 /= 段
+        if 目标.is_symlink() or not 目标.resolve().is_relative_to(根):
+            raise ValueError("解压路径跨越链接")
+    return 目标
+
+
+def _解压(路径: str, 目录: str, 前缀: Sequence[str], 恢复属性: bool) -> None:
+    """逐项检查路径。普通模式将软链接解压为包含链接目标的文本文件。"""
+    根 = Path(目录).resolve()
+    with ZipFile(路径) as 归档:
+        根.mkdir(parents=True, exist_ok=True)
+        目录权限 = []
+        for 条目 in 归档.infolist():
+            名称 = 条目.filename
+            if 恢复属性 and not 条目.flag_bits & 0x800:
+                try:
+                    名称 = 名称.encode("cp437").decode()
+                except UnicodeError:
+                    pass  # 非 UTF-8 的旧归档沿用 zipfile 解析出的名称。
+            if 前缀 and not 名称.startswith(tuple(前缀)):
+                continue
+            目标 = _目标路径(根, 名称)
+            权限 = 条目.external_attr >> 16
+            目标.parent.mkdir(parents=True, exist_ok=True)
+            if 条目.is_dir():
+                目标.mkdir(exist_ok=True)
+                if 恢复属性 and 权限:
+                    目录权限.append((目标, 权限 & 0o777))
+                continue
+            if 恢复属性 and stat.S_ISLNK(权限):
+                链接 = os.fsdecode(归档.read(条目))
+                if PureWindowsPath(链接).anchor or not (
+                    目标.parent / 链接
+                ).resolve().is_relative_to(根):
+                    raise ValueError("链接指向解压目录之外")
+                if 目标.is_file():
+                    目标.unlink()
+                目标.symlink_to(链接)
+                continue
+            with 归档.open(条目) as 来源:
+                if 目标.is_file():
+                    目标.unlink()
+                with 目标.open("xb") as 输出:
+                    shutil.copyfileobj(来源, 输出)
+            if 恢复属性 and 权限:
+                目标.chmod(权限 & 0o777)
+        for 目录项, 模式 in reversed(目录权限):
+            目录项.chmod(模式)
+
+
+@异常处理返回类型逻辑型
+def zip解压(压缩包的路径: str, 解压路径: str) -> None | bool:
+    """覆盖解压到指定目录。保留旧接口的成功返回 None，出错返回 False。"""
+    _解压(压缩包的路径, 解压路径, (), False)
+
+
+@异常处理返回类型逻辑型
+def zip解压2(压缩包的路径: str, 解压目录: str, 允许解压路径前缀: Sequence[str] = ()) -> bool:
+    """按归档内路径前缀解压，空序列选择全部。恢复普通权限和目录内软链接。
+
+    成功返回 True。非法路径或读写错误返回 False，已写入的文件不会回滚。
+    """
+    _解压(压缩包的路径, 解压目录, 允许解压路径前缀, True)
+    return True
+
+
+def zip解压系统命令(压缩包的路径: str, 解压目录: str) -> None:
+    """调用系统 unzip 覆盖解压可信归档，命令失败时抛出 CalledProcessError。"""
+    subprocess.run(["unzip", "-o", str(Path(压缩包的路径).absolute()), "-d", 解压目录], check=True)

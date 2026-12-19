@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from copy import copy
 from datetime import datetime as _datetime
@@ -237,7 +238,13 @@ def 取现行时间2(格式: int | str, 自定义: bool = False) -> str | None:
         模板 = _预设格式[格式]
     else:
         return None
-    return time.strftime(模板, time.localtime())
+    时刻 = time.localtime()
+    # Windows 3.11 的 C 运行库可能无法按当前区域设置处理中文格式字面量。
+    # 保留连续的 ASCII 格式指令，非 ASCII 文本直接拼接。
+    return "".join(
+        time.strftime(片段, 时刻) if 片段.isascii() else 片段
+        for 片段 in re.findall(r"[\x00-\x7f]+|[^\x00-\x7f]+", 模板)
+    )
 
 
 def now() -> 日期时间:

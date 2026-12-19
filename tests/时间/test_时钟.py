@@ -62,3 +62,19 @@ def test_装饰器注册并保留原函数():
 def test_非法周期(周期):
     with pytest.raises(ValueError):
         时钟(lambda: False, 周期)
+
+
+def test_旧版数字零停止():
+    次数 = []
+
+    def 回调():
+        次数.append(1)
+        return 0
+
+    任务 = 时钟(回调, 1)
+    try:
+        任务.join(timeout=2)
+        assert 次数 == [1]
+        assert not 任务.is_alive()
+    finally:
+        任务.cancel()

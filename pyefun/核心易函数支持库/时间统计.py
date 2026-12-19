@@ -19,6 +19,7 @@ class 时间统计:
         self.zstart = self.start
 
     def __enter__(self) -> Self:
+        """返回已开始计时的当前实例。"""
         return self
 
     def 开始(self) -> None:
@@ -56,6 +57,7 @@ class 时间统计:
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
     ) -> None:
+        """若已命名则打印总耗时，让上下文异常继续传播。"""
         if self.名称:
             print(
                 f"时间统计: {self.名称} 结束 {self.取总耗时()}ms {datetime.now():%Y-%m-%d %H:%M:%S}"

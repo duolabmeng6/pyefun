@@ -18,7 +18,7 @@ class _周期时钟(Timer):
     def run(self) -> None:
         try:
             while not self.finished.wait(self.interval):
-                if self.function() is False:
+                if self.function() == 0:  # 兼容旧版 False 和数值零，None 仍继续。
                     break
         finally:
             self.finished.set()
@@ -27,7 +27,7 @@ class _周期时钟(Timer):
 def 时钟(func: Callable[[], object], 时钟周期: float) -> Timer:
     """等待指定毫秒数后调用 func，回调结束后再次等待同样的时间。
 
-    回调返回 False 或调用返回对象的 cancel() 时停止后续调度。
+    回调返回 False 或数值 0 或调用返回对象的 cancel() 时停止后续调度。
     已经开始执行的回调会正常结束。周期必须是有限正数。
     """
     if not isfinite(时钟周期) or 时钟周期 <= 0:
@@ -38,7 +38,7 @@ def 时钟(func: Callable[[], object], 时钟周期: float) -> Timer:
 
 
 def 时钟周期事件(时钟周期: float) -> Callable[[_回调], _回调]:
-    """装饰无参函数时启动时钟，并保留原函数。回调返回 False 即停止。"""
+    """装饰无参函数时启动时钟，并保留原函数。回调返回 False 或数值 0 即停止。"""
 
     def 注册(func: _回调) -> _回调:
         时钟(func, 时钟周期)

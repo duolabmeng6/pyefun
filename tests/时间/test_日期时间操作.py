@@ -89,6 +89,16 @@ def test_现行时间和别名():
 def test_现行本地格式(monkeypatch):
     指定时刻 = time.struct_time((2024, 1, 2, 3, 4, 5, 1, 2, -1))
     monkeypatch.setattr(time, "localtime", lambda: 指定时刻)
+    原格式化 = time.strftime
+
+    def 仅支持ASCII(模板, 时间):
+        assert 模板.isascii()
+        return 原格式化(模板, 时间)
+
+    monkeypatch.setattr(time, "strftime", 仅支持ASCII)
+    assert (
+        取现行时间2("今天是%Y年%m月%d日，完成度100%%", True) == "今天是2024年01月02日，完成度100%"
+    )
     assert 取现行时间2(1) == "2024-01-02 03:04:05"
     assert 取现行时间2(2) == "2024-01-02"
     assert 取现行时间2(3) == "03:04:05"

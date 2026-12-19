@@ -11,6 +11,33 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.worksheet.worksheet import Worksheet
 
 
+def _取行列值(对象: Excel, 序号: int, *, 按行: bool) -> list[Any]:
+    """沿工作表的一行或一列读取，只读工作表也只扫描一次。"""
+    表 = 对象.st
+    长度 = 表.max_column if 按行 else 表.max_row
+    工作簿 = getattr(对象, "wb", None)
+    # 普通模式逐格读取更快。自定义表和非法位置也交给原来的 cell 处理。
+    if not (
+        type(工作簿) is Workbook
+        and 工作簿.read_only
+        and any(表 is 页 for 页 in 工作簿.worksheets)
+        and 长度
+        and type(序号) is int
+        and 序号 > 0
+    ):
+        if 按行:
+            return [对象.st.cell(row=序号, column=i).value for i in range(1, 长度 + 1)]
+        return [对象.st.cell(row=i, column=序号).value for i in range(1, 长度 + 1)]
+
+    首行, 末行 = (序号, 序号) if 按行 else (1, 长度)
+    首列, 末列 = (1, 长度) if 按行 else (序号, 序号)
+    区域 = 表.iter_rows(min_row=首行, max_row=末行, min_col=首列, max_col=末列, values_only=True)
+    内容 = [值 for 行 in 区域 for 值 in 行]
+    # 只读模式可能跳过未写入文件的尾部空行。
+    内容.extend([None] * (长度 - len(内容)))
+    return 内容
+
+
 class Excel:
     """读写 XLSX 文件。先打开或创建工作簿，行号和列号均从 1 开始。"""
 
@@ -54,21 +81,11 @@ class Excel:
 
     def 取某列的所有内容(self, 第几列: int) -> list[Any]:
         """按行返回指定列的值，空单元格用 None 表示。"""
-        rows = self.st.max_row
-        column_data = []
-        for i in range(1, rows + 1):
-            cell_value = self.st.cell(row=i, column=第几列).value
-            column_data.append(cell_value)
-        return column_data
+        return _取行列值(self, 第几列, 按行=False)
 
     def 取某行的所有内容(self, 第几行: int) -> list[Any]:
         """按列返回指定行的值，空单元格用 None 表示。"""
-        columns = self.st.max_column
-        row_data = []
-        for i in range(1, columns + 1):
-            cell_value = self.st.cell(row=第几行, column=i).value
-            row_data.append(cell_value)
-        return row_data
+        return _取行列值(self, 第几行, 按行=True)
 
     def 置图片(
         self,

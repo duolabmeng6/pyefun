@@ -1,0 +1,84 @@
+"""验证 XLSX 整行整列读取时的数据、空位与只读扫描次数。"""
+
+from io import BytesIO
+from types import SimpleNamespace
+from unittest.mock import patch
+from zipfile import ZipFile
+
+import pytest
+from hypothesis import example, given, settings
+from hypothesis import strategies as st
+
+
+@given(
+    单元格=st.dictionaries(
+        st.tuples(st.integers(1, 6), st.integers(1, 6)),
+        st.sampled_from([None, 0, False, 3.5, "中文", "=1+2"]),
+        max_size=12,
+    )
+)
+@example(单元格={})
+@example(单元格={(2, 1): "茶", (4, 6): 7, (6, 2): None})
+@settings(max_examples=20, deadline=None)
+def test_整行整列读取与逐格读取一致(单元格):
+    pytest.importorskip("openpyxl")
+    from pyefun.excel.excel_openpyxl2 import 表格
+
+    数据 = BytesIO()
+    表 = 表格()
+    表.创建空白工作簿()
+    for (行, 列), 值 in 单元格.items():
+        表.置内容(行, 列, 值)
+    表.保存(数据)
+    表.关闭()
+
+    for 只读 in (True, False):
+        表.读取_工作簿对象(数据, 只读=只读)
+        try:
+            行数, 列数 = 表.取行数(), 表.取列数()
+            for 行 in range(1, 行数 + 1):
+                assert 表.取某行的所有内容(行) == [表.取内容(行, i) for i in range(1, 列数 + 1)]
+            for 列 in range(1, 列数 + 1):
+                assert 表.取某列的所有内容(列) == [表.取内容(i, 列) for i in range(1, 行数 + 1)]
+            assert 表.取某行的所有内容(行数 + 1) == [None] * 列数
+            for 读取 in (表.取某行的所有内容, 表.取某列的所有内容):
+                with pytest.raises(ValueError):
+                    读取(0)
+                with pytest.raises(TypeError):
+                    读取(None)
+        finally:
+            表.关闭()
+
+
+def test_只读模式每次至多打开一次工作表():
+    pytest.importorskip("openpyxl")
+    from pyefun.excel.excel_openpyxl2 import 表格
+
+    数据 = BytesIO()
+    表 = 表格()
+    表.创建空白工作簿()
+    表.置内容(32, 8, "末尾")
+    表.保存(数据)
+    表.关闭()
+    表.读取_工作簿对象(数据, 只读=True)
+    try:
+        with patch.object(ZipFile, "open", autospec=True, side_effect=ZipFile.open) as 打开:
+            assert 表.取某列的所有内容(8) == [None] * 31 + ["末尾"]
+            assert 打开.call_count <= 1
+            打开.reset_mock()
+            assert 表.取某行的所有内容(32) == [None] * 7 + ["末尾"]
+            assert 打开.call_count <= 1
+    finally:
+        表.关闭()
+
+
+def test_自定义工作表只需提供原有的逐格接口():
+    pytest.importorskip("openpyxl")
+    from pyefun.excel import Excel
+
+    对象 = Excel()
+    对象.st = SimpleNamespace(
+        max_row=2, max_column=3, cell=lambda row, column: SimpleNamespace(value=(row, column))
+    )
+    assert 对象.取某行的所有内容(2) == [(2, 1), (2, 2), (2, 3)]
+    assert 对象.取某列的所有内容(3) == [(1, 3), (2, 3)]

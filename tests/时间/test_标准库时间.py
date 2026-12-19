@@ -14,6 +14,10 @@ from pyefun.核心支持库._日历 import _区间, _时刻
 def test_无可选库时所有入口使用标准库():
     with patch.object(日期, "_兼容库", return_value=None):
         assert isinstance(日期.now().datetime(), datetime)
+        本地 = 日期.日期时间(0).datetime()
+        assert 本地.timezone_name == "Asia/Shanghai"
+        assert 本地.to_datetime_string() == "1970-01-01 08:00:00"
+        assert 本地.on(2024, 2, 29).to_date_string() == "2024-02-29"
         assert 日期.取现行时间().datetime().timezone_name == "UTC"
         时间 = 日期.创建日期时间("2024-02-29T12:34:56.123456+08:00")
         assert 时间.datetime().timezone_name == "+08:00"
@@ -108,3 +112,15 @@ def test_相同步长下正反区间与可选库一致(日, 步长, 单位):
         assert [d.isoformat() for d in 内置.range(单位, 步长)] == [
             d.isoformat() for d in 旧.range(单位, 步长)
         ]
+
+
+def test_仅在兼容库本身缺失时允许回退():
+    for 名称 in ["pendulum", "内部缺失依赖"]:
+        缺失 = ModuleNotFoundError(name=名称)
+        with patch.object(日期, "import_module", side_effect=缺失):
+            if 名称 == "pendulum":
+                assert 日期._兼容库.__wrapped__() is None
+            else:
+                with pytest.raises(ModuleNotFoundError) as 错误:
+                    日期._兼容库.__wrapped__()
+                assert 错误.value is 缺失

@@ -6,7 +6,7 @@ from datetime import date, datetime, time, timedelta, timezone
 
 # 限定日期与时间的分隔符，并在交给 fromisoformat 前排除 Python 3.14 接受的 24:00。
 _小时 = r"(?:[01]\d|2[0-3])"
-_偏移 = rf"(?:Z|[+-]{_小时}(?::?[0-5]\d)?)?"
+_偏移 = rf"(?:Z|[+-]{_小时}(?::?\d{{2}})?)?"
 _完整时刻 = _小时 + r"(?::\d{2}(?::\d{2}(?:[.,]\d+)?)?)?" + _偏移
 _紧凑时刻 = _小时 + r"(?::\d{2}|\d{2}(?:\d{2}(?:[.,]\d+)?)?)?" + _偏移
 _完整日期 = re.compile(
@@ -25,13 +25,19 @@ _普通日期 = re.compile(
 
 
 def _补全日期(日期: str) -> str:
-    """将年内序号和省略日期的年月补成公历日期，ISO 周留给标准库。"""
+    """将年内序号和省略日期的年月补成公历日期，兼容旧版的零周输入。"""
+    if "W" in 日期:
+        # 旧接口允许零周和星期零，分别回退一周和一天。其他越界值仍由标准库拒绝。
+        年, 周日 = 日期.replace("-", "").split("W")
+        周, 星期 = int(周日[:2]), int(周日[2:] or 1)
+        基准 = date.fromisocalendar(int(年), 周 or 1, 星期 or 1)
+        return (基准 - timedelta(weeks=int(周 == 0), days=int(星期 == 0))).isoformat()
     if 匹配 := _年内日.fullmatch(日期):
         年, 序号 = map(int, 匹配.groups())
         if not 1 <= 序号 <= 365 + isleap(年):
             raise ValueError(f"年内日越界：{日期}")
         return (date(年, 1, 1) + timedelta(days=序号 - 1)).isoformat()
-    if len(日期) == 7 and "W" not in 日期:
+    if len(日期) == 7:
         return 日期 + "-01"
     return 日期
 

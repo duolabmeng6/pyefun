@@ -38,7 +38,7 @@ def _日历分量(起点: datetime, 终点: datetime) -> tuple[int, int, int, in
             日 += max(上月天数, 起日)
     if 月 < 0:
         # 跨时区后两个时间的本地月份顺序可能与实际先后相反。
-        return 0, 0, 0, 0, 0
+        return 0, 0, 0, 0, 秒 % 60
     return 月, abs(日), 时 + 24 * (时 < 0), 分 + 60 * (分 < 0), 秒 % 60
 
 

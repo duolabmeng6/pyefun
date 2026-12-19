@@ -78,6 +78,10 @@ def test_月末时区和进位边界与可选库对照():
     p = pytest.importorskip("pendulum")
     上海 = ZoneInfo("Asia/Shanghai")
     样本 = [
+        (
+            datetime.fromisoformat("2024-01-31T23:10:10-10:00"),
+            datetime.fromisoformat("2024-02-01T00:40:40+12:00"),
+        ),
         (datetime.fromtimestamp(684869400, 上海), datetime.fromtimestamp(684865800, 上海)),
         (datetime.fromisoformat("2024-01-15T15:00+02:00"), datetime(2024, 2, 15, 14, tzinfo=UTC)),
         (datetime.fromisoformat("2020-12-31T01:35+12:00"), datetime(2021, 3, 27, 0, tzinfo=UTC)),

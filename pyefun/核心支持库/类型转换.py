@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+import sys
 from typing import Any
 
 from .日期时间操作 import 创建日期时间, 日期时间
 
 __all__ = ["json到文本", "json解析", "到字节集", "到数值", "到整数", "到文本", "到时间"]
+
+_文本类型 = (str, bytes)
+_位数检查下限 = sys.int_info.str_digits_check_threshold
 
 
 def 到文本(bytes: bytes | bytearray | memoryview) -> str:
@@ -26,13 +30,21 @@ def 到数值(val: str | bytes | float) -> float:
 
 
 def 到整数(val: str | bytes | float) -> int:
-    """转换为整数，保留大整数精度。小数和科学计数法文本按浮点数向零截断。"""
+    """保留整数精度。整数文本超出 Python 位数限制抛出 ValueError。小数和科学计数法按浮点数向零截断。"""
     # 常见的小数文本直接解析，避免批量转换时每一项都先触发 ValueError。
     if type(val) is str and "." in val:
         val = float(val)
     try:
         return int(val)
     except ValueError:
+        # 位数上限由 int 执行。超长整数若经 float 重试，可能丢失低位或溢出。
+        if isinstance(val, _文本类型) and len(val) > _位数检查下限:
+            if isinstance(val, bytes):
+                是整数 = bytes.strip(val).lstrip(b"+-").replace(b"_", b"").isdigit()
+            else:
+                是整数 = str.strip(val).lstrip("+-").replace("_", "").isdecimal()
+            if 是整数:
+                raise
         return int(float(val))
 
 

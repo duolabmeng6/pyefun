@@ -2,6 +2,7 @@
 
 import math
 import random
+import sys
 
 import pytest
 from hypothesis import example, given
@@ -23,6 +24,39 @@ def test_整数和十进制整数文本往返不经过浮点数(数):
     assert 数学.取整数(val=数) == 数学.取整数(val=文本) == 数
     assert 到整数(数) == 到整数(文本) == 到整数(文本.encode()) == 数
     assert 数学.取整(文本) == 数
+
+
+@given(st.integers(0, 10**60))
+@example(2**53 + 1)
+@example(0)
+def test_超限整数保留解释器异常而非舍入或溢出(整数):
+    """前导零计入位数，符号、空白和下划线不计入。"""
+    上限 = sys.get_int_max_str_digits()
+    if not 0 < 上限 <= 100_000:
+        pytest.skip("当前进程未限制十进制位数或上限过大")
+    边界 = str(整数).zfill(上限)
+    for 转换 in (数学.取整数, 到整数):
+        assert 转换(f" -0_{边界[1:]}\n") == -整数
+        with pytest.raises(ValueError):
+            转换(f"　-０_{边界}　")
+        for 文本 in ("0" + 边界, f"\t+0_{边界} ", f" -0_{边界}\n", "9" * (上限 + 1)):
+            for 输入 in (文本, 文本.encode()):
+                with pytest.raises(ValueError) as 原异常:
+                    int(输入)
+                with pytest.raises(ValueError) as 实际异常:
+                    转换(输入)
+                assert 实际异常.value.args == 原异常.value.args
+
+
+def test_长浮点文本仍按浮点数规则截断或报错():
+    填充 = "0" * sys.int_info.str_digits_check_threshold
+    for 转换 in (数学.取整数, 到整数):
+        for 文本 in (填充 + "123.75", 填充 + "12375e-2"):
+            assert 转换(文本) == 转换(文本.encode()) == 123
+        with pytest.raises(OverflowError):
+            转换(" " * len(填充) + "-inf")
+        with pytest.raises(ValueError):
+            转换(b" " * len(填充) + b"NaN")
 
 
 @given(st.floats(allow_nan=False, allow_infinity=False))

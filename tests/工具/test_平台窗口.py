@@ -282,3 +282,19 @@ def test_对话框(模拟桌面):
     assert 桌面.弹出密码输入框("内容", "标题") is None
     后端.password.assert_called_once_with(text="内容", title="标题", default="", mask="*")
     assert 桌面.获取窗口句柄("标题") == [11]
+
+
+def test_鼠标动作完整覆盖按下和弹起并拒绝不可哈希的参数(视窗):
+    事件 = 视窗.win32api.mouse_event
+    for 按键, 按下, 释放 in [(0, 2, 4), (1, 32, 64), (2, 8, 16), (3, 2, 4)]:
+        for 类型 in (0, 1, 2, -1, 1.0):
+            事件.reset_mock()
+            视窗.鼠标_点击(按键, 类型)
+            预期 = [按下, 释放]
+            if 按键 != 3 and 类型 in (1, 2):
+                预期 = [预期[int(类型) - 1]]
+            assert 事件.call_args_list == [call(码, 0, 0, 0, 0) for 码 in 预期]
+    for 按键, 类型 in ((3, []), ([], 1), (1, {})):
+        事件.reset_mock()
+        assert 视窗.鼠标_点击(按键, 类型) is False
+        事件.assert_not_called()

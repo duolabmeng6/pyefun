@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable as _Callable
 from typing import Any
 
 
@@ -24,33 +25,28 @@ class 自动化模块:
         """返回主屏幕宽度和高度。"""
         return self._gui.size()
 
-    def 找图(self, 图片路径: str) -> Any:
-        """查找首个匹配的图像区域，未找到时返回 False。"""
+    def _查图(self, 查找: _Callable, 图片路径: str, **选项: bool) -> Any:
+        """仅处理底层立即报告的未找到异常，不提前消耗多结果迭代器。"""
         try:
-            return self._gui.locateOnScreen(图片路径) or False
+            return 查找(图片路径, **选项)
         except self._gui.ImageNotFoundException:
             return False
+
+    def 找图(self, 图片路径: str) -> Any:
+        """查找首个匹配的图像区域，未找到时返回 False。"""
+        return self._查图(self._gui.locateOnScreen, 图片路径) or False
 
     def 找图灰度模式(self, 图片路径: str) -> Any:
         """使用灰度图查找首个匹配区域，未找到时返回 False。"""
-        try:
-            return self._gui.locateOnScreen(图片路径, grayscale=True) or False
-        except self._gui.ImageNotFoundException:
-            return False
+        return self._查图(self._gui.locateOnScreen, 图片路径, grayscale=True) or False
 
     def 找图所有(self, 图片路径: str) -> Any:
         """返回所有匹配区域的迭代器，创建失败返回 False。"""
-        try:
-            return self._gui.locateAllOnScreen(图片路径)
-        except self._gui.ImageNotFoundException:
-            return False
+        return self._查图(self._gui.locateAllOnScreen, 图片路径)
 
     def 找图_中心点坐标(self, 图片路径: str) -> Any:
         """返回首个匹配区域的中心点，未找到时返回 False。"""
-        try:
-            return self._gui.locateCenterOnScreen(图片路径) or False
-        except self._gui.ImageNotFoundException:
-            return False
+        return self._查图(self._gui.locateCenterOnScreen, 图片路径) or False
 
     def 获取中心点位置(self, 坐标: tuple[int, int, int, int]) -> tuple[int, int]:
         """按左、上、宽、高计算矩形中心点。"""

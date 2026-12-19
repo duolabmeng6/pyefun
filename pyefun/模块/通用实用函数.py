@@ -65,8 +65,7 @@ def 字典_取最小值(indexable: Any, key: Any = None) -> Any:
 
 def 字典_分组(数组: Any, 类别数组: Iterable | Callable) -> dict:
     """按类别序列或函数分类，保留各组成员的原顺序。"""
-    groups = ub.group_items(数组, 类别数组)
-    return groups
+    return ub.group_items(数组, 类别数组)
 
 
 def 字典_统计(
@@ -76,16 +75,14 @@ def 字典_统计(
     labels: Iterable | None = None,
 ) -> dict:
     """统计各项次数，传入 weights 时改为累计权重。"""
-    data = ub.dict_hist(数组, weights, ordered, labels)
-    return data
+    return ub.dict_hist(数组, weights, ordered, labels)
 
 
 def 字典_取子集(
     数组: Any, key: Any, default: Any = ub.util_const.NoParam, cls: type = OrderedDict
 ) -> dict:
     """按给定键顺序建立子集，未给默认值且键缺失时抛出 KeyError。"""
-    data = ub.dict_subset(数组, key, default, cls)
-    return data
+    return ub.dict_subset(数组, key, default, cls)
 
 
 def 字典_取值(字典: dict, key: Any, default: Any = None) -> list:
@@ -95,50 +92,42 @@ def 字典_取值(字典: dict, key: Any, default: Any = None) -> list:
 
 def 字典_合并(*args: Any) -> dict:
     """从左至右合并字典，后面的值覆盖同名键。"""
-    data = ub.dict_union(*args)
-    return data
+    return ub.dict_union(*args)
 
 
 def 字典_差集(*args: Any) -> dict:
     """返回首个字典中其余参数都未包含的键值对。"""
-    data = ub.dict_diff(*args)
-    return data
+    return ub.dict_diff(*args)
 
 
 def 字典_根据值重建(func: Any, dict_: Any) -> dict:
     """对各值应用映射并保留原键。"""
-    data = ub.map_vals(func, dict_)
-    return data
+    return ub.map_vals(func, dict_)
 
 
 def 字典_根据健重建(func: Any, dict_: Any) -> dict:
     """根据映射重建键。保留旧名中的“健”以兼容已有代码。"""
-    data = ub.map_keys(func, dict_)
-    return data
+    return ub.map_keys(func, dict_)
 
 
 def 字典_根据值排序(dict_: Any, key: Any = None, reverse: bool = False) -> dict:
     """根据值排序，reverse 为真时降序。"""
-    data = ub.sorted_vals(dict_, key, reverse)
-    return data
+    return ub.sorted_vals(dict_, key, reverse)
 
 
 def 字典_根据键排序(dict_: Any, key: Any = None, reverse: bool = False) -> dict:
     """根据键排序，reverse 为真时降序。"""
-    data = ub.sorted_keys(dict_, key, reverse)
-    return data
+    return ub.sorted_keys(dict_, key, reverse)
 
 
 def 字典_交换健值(dict_: Any, 唯一值: bool = True) -> dict:
     """反转键值。唯一值为假时将相同值对应的键归为一组。"""
-    data = ub.invert_dict(dict_, unique_vals=唯一值)
-    return data
+    return ub.invert_dict(dict_, unique_vals=唯一值)
 
 
 def 字典_查找重复项(items: Any, 至少出现: int = 2, key: Any = None) -> dict:
     """返回出现次数达到下限的值及其从零开始的索引列表。"""
-    data = ub.find_duplicates(items, 至少出现, key)
-    return data
+    return ub.find_duplicates(items, k=至少出现, key=key)
 
 
 def 灵活字典() -> ub.AutoDict:
@@ -168,8 +157,7 @@ def 创建连接(文件路径: str, 目标路径: str, 覆盖: bool = False, 显
 
 def 数组_查找重复项(items: Any, 至少出现: int = 2) -> dict:
     """返回重复值及其所有出现位置，索引从零开始。"""
-    data = ub.find_duplicates(items, k=至少出现)
-    return data
+    return 字典_查找重复项(items, 至少出现)
 
 
 def 命令行_获取参数(
@@ -477,7 +465,7 @@ def 数组_排序索引(indexable: Any, key: Any = None, reverse: bool = False) 
 
 def 数组_取最小值(indexable: Any, key: Any = None) -> Any:
     """返回最小值首次出现的位置或对应的键。"""
-    return ub.argmin(indexable, key)
+    return 字典_取最小值(indexable, key)
 
 
 def 数组_弹出(iterable: Iterable) -> Any:

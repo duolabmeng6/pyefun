@@ -1,84 +1,61 @@
-"""
-用于飞浆的分类模型 onnx 推理
+"""使用 ONNX Runtime 对 224 × 224 RGB 输入做分类。"""
 
-需要安装 onnxruntime
+from pathlib import Path
 
-"""
-
-import time
-import cv2
 import numpy as np
-import onnxruntime
-from pyefun import *
 
 
-def 输入图像预处理(输入数据):
-    # 将输入数据转换为浮动32输入
-    图像数据 = 输入数据.astype('float32')
-    # 图像均值
-    图像均值 = np.array([0.485, 0.456, 0.406])
-    # 图像方差
-    图像方差 = np.array([0.229, 0.224, 0.225])
-
-    # 获得图像的矩阵用0填充
-    标准图像数据 = np.zeros(图像数据.shape).astype('float32')
-    # 图像归一化
-    for i in range(图像数据.shape[0]):
-        标准图像数据[i, :, :] = (图像数据[i, :, :] / 255 - 图像均值[i]) / 图像方差[i]
-
-    # 添加输入通道
-    标准图像数据 = 标准图像数据.reshape(1, 3, 224, 224).astype('float32')
-    return 标准图像数据
+def 输入图像预处理(输入数据: np.ndarray) -> np.ndarray:
+    """将 CHW 排列的 0 到 255 RGB 通道归一化，返回带批次维度的 float32 张量。"""
+    if 输入数据.shape != (3, 224, 224):
+        raise ValueError("预期输入为 (3,224,224) RGB 图像")
+    mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)[:, None, None]
+    std = np.array([0.229, 0.224, 0.225], dtype=np.float32)[:, None, None]
+    return ((输入数据.astype(np.float32) / 255 - mean) / std)[None, ...]
 
 
-def softmax(x):
+def softmax(x: np.ndarray) -> np.ndarray:
+    """展平输入并转为总和为 1 的概率向量。"""
     x = x.reshape(-1)
-    e_x = np.exp(x - np.max(x))
-    return e_x / e_x.sum(axis=0)
+    exp = np.exp(x - np.max(x))
+    return exp / exp.sum()
 
 
-def 加载标签数据(标签文件路径):
-    return 读入文本(标签文件路径).rstrip('\n').split('\n')
+def 加载标签数据(标签文件路径: str | Path) -> list[str]:
+    """按行读取 UTF-8 标签，保留中间的空标签。"""
+    return Path(标签文件路径).read_text(encoding="utf-8").splitlines()
 
 
 class 分类模型:
-    def __init__(self, 模型文件路径, 标签文件路径=""):
-        try:
-            self.标签数据 = 读入文本(标签文件路径).rstrip('\n').split('\n')
-        except:
-            self.标签数据 = []
-        self.模型 = onnxruntime.InferenceSession(模型文件路径)
+    """加载单输入的图像分类模型，可选提供每行一个类别的标签文件。"""
 
-    def 预测(self, 图片路径):
-        图像 = cv2.imread(图片路径)
-        # bgr 数据 转换为 rgb数据
-        图像 = cv2.cvtColor(图像, cv2.COLOR_BGR2RGB)
-        # 重置图像大小
-        图像 = cv2.resize(图像, (224, 224))  # shape (224, 224, 3)  对应轴0 1 2
-        图像数据 = np.array(图像).transpose(2, 0, 1)  # shape (3, 224, 224) 对应轴 2 1 0
-        输入数据图像 = 输入图像预处理(图像数据)
-        输出数据 = self.模型.run(output_names=None, input_feed={'image': 输入数据图像})
-        self.result = softmax(np.array(输出数据)).tolist()
-        idx = np.argmax(self.result)
-        try:
-            标签文本 = self.标签数据[idx]
-        except:
-            pass
-            标签文本 = ""
-        return idx, 标签文本
+    def __init__(self, 模型文件路径: str, 标签文件路径: str = "") -> None:
+        import onnxruntime
 
-    def 取top1(self):
-        return np.argmax(self.result)
+        self.标签数据 = 加载标签数据(标签文件路径) if 标签文件路径 else []
+        self.模型 = onnxruntime.InferenceSession(str(模型文件路径))
 
-    def 取top5(self):
-        """前5预测结果"""
-        sort_idx = np.flip(np.argsort(self.result))
-        # print(分类标签[sort_idx[:5]])
-        lable = []
-        for k in sort_idx[:5]:
-            try:
-                lable.append(self.标签数据[k])
-            except:
-                pass
-        return sort_idx[:5], lable
+    def 预测(self, 图片路径: str) -> tuple[int, str]:
+        """缩放图片并返回概率最高的类别索引及标签，缺少标签时返回空串。"""
+        import cv2
 
+        image = cv2.imdecode(np.fromfile(图片路径, dtype=np.uint8), cv2.IMREAD_COLOR)
+        if image is None:
+            raise ValueError("无法解码图片")
+        rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        tensor = 输入图像预处理(cv2.resize(rgb, (224, 224)).transpose(2, 0, 1))
+        output = self.模型.run(
+            output_names=None, input_feed={self.模型.get_inputs()[0].name: tensor}
+        )
+        self.result = softmax(output[0]).tolist()
+        idx = self.取top1()
+        return idx, self.标签数据[idx] if idx < len(self.标签数据) else ""
+
+    def 取top1(self) -> int:
+        """读取最近一次预测的最高概率类别索引。"""
+        return int(np.argmax(self.result))
+
+    def 取top5(self) -> tuple[np.ndarray, list[str]]:
+        """按概率降序取前五个索引及已知标签。"""
+        indices = np.argsort(self.result)[::-1][:5]
+        return indices, [self.标签数据[i] for i in indices if i < len(self.标签数据)]

@@ -309,6 +309,7 @@ class 临时目录:
     __enter__ = start
 
     def __exit__(self, *异常: object) -> None:
+        """离开上下文时清理临时目录，异常继续向外传播。"""
         self.清理()
 
 

@@ -1,55 +1,55 @@
+"""SQLite 查询与事务。"""
+
 import sqlite3
+from collections.abc import Mapping, Sequence
+from os import PathLike
+from typing import Any, Self
 
 
 class sqlite工具类:
-    """
-    sqlite数据库操作工具类
-    database: 数据库文件地址，例如：db/mydb.db
-    """
-    _connection = None
+    """连接本地数据库或 :memory:，支持 with 结束事务并释放连接。"""
 
-    def __init__(self, database):
-        # 连接数据库
+    def __init__(self, database: str | PathLike[str]) -> None:
         self._connection = sqlite3.connect(database)
 
-    def _dict_factory(self, cursor, row):
-        d = {}
-        for idx, col in enumerate(cursor.description):
-            d[col[0]] = row[idx]
-        return d
+    @staticmethod
+    def _dict_factory(cursor: sqlite3.Cursor, row: tuple) -> dict[str, Any]:
+        """将列名映射到对应的值，重名时保留最后一列。"""
+        return dict(zip((col[0] for col in cursor.description), row))
 
-    def execute(self, sql, args=[], result_dict=True, commit=True) -> list:
+    def execute(
+        self,
+        sql: str,
+        args: Sequence | Mapping[str, Any] = (),
+        result_dict: bool = True,
+        commit: bool = True,
+    ) -> list:
+        """执行一条 SQL 并取回所有行，默认返回字典列表并立即提交。
+
+        用问号或命名占位符绑定参数。result_dict=False 返回元组列表。
+        需要多语句事务时，在 with 块内对每次写入都传 commit=False。
         """
-        执行数据库操作的通用方法
-        Args:
-        sql: sql语句
-        args: sql参数
-        result_dict: 操作结果是否用dict格式返回
-        commit: 是否提交事务
-        Returns:
-        list 列表，例如：
-        [{'id': 1, 'name': '张三'}, {'id': 2, 'name': '李四'}]
-        """
-        if result_dict:
-            self._connection.row_factory = self._dict_factory
-        else:
-            self._connection.row_factory = None
-        # 获取游标
-        _cursor = self._connection.cursor()
-        # 执行SQL获取结果
-        _cursor.execute(sql, args)
-        if commit:
-            self._connection.commit()
-        data = _cursor.fetchall()
-        _cursor.close()
-        return data
+        cursor = self._connection.cursor()
+        try:
+            cursor.row_factory = self._dict_factory if result_dict else None
+            data = cursor.execute(sql, args).fetchall()
+            if commit:
+                self._connection.commit()
+            return data
+        finally:
+            cursor.close()
 
+    def 关闭(self) -> None:
+        """关闭连接，未提交的更改不会保存。"""
+        self._connection.close()
 
-# if __name__ == '__main__':
-#     db = sqlite工具类('browser.db')
-    # print(db.execute("select name from sqlite_master where type=?", ['table']))
-    # print(db.execute("pragma table_info([user])"))
-    # print(db.execute("insert into user(id, name, password) values (?, ?, ?)", [2, "李四", "123456"]))
-    # print(db.execute("select id, name userName, password pwd from user"))
-    # print(db.execute("select * from user", result_dict=False))
-    # print(db.execute("select * from user"))
+    def __enter__(self) -> Self:
+        """返回当前连接包装对象供 with 块使用。"""
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        """完成提交或回滚并关闭连接，不吞掉原始异常。"""
+        try:
+            self._connection.__exit__(exc_type, exc, tb)
+        finally:
+            self.关闭()

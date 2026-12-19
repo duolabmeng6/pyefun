@@ -1,64 +1,59 @@
-"""
+"""使用 openpyxl 读写 XLSX 工作簿。"""
 
-.. Hint::
-    openpyxl 封装的excel操作
+from __future__ import annotations
 
-    需要安装 openpyxl
+from os import PathLike
+from typing import Any
 
-    pip install openpyxl
-
-
-.. literalinclude:: ../../../example/excel_openpyxl_使用例子.py
-    :language: python
-    :caption: 代码示例
-    :linenos:
-
-"""
-
-from openpyxl import Workbook
-from openpyxl import load_workbook
-from openpyxl.styles import Font, Alignment  # 导入字体模块
-from openpyxl.styles import PatternFill  # 导入填充模块
-from openpyxl.styles import Border, Side
+from openpyxl import Workbook, load_workbook
 from openpyxl.drawing.image import Image
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.worksheet.worksheet import Worksheet
 
 
+class Excel:
+    """读写 XLSX 文件。先打开或创建工作簿，行号和列号均从 1 开始。"""
 
-class Excel():
-    def 打开Excel(self, 文件路径):
-        pass
+    def 打开Excel(self, 文件路径: str | PathLike[str]) -> None:
+        """载入工作簿并选择活动工作表。"""
         self.wb = load_workbook(filename=文件路径)
         self.st = self.wb.active
 
-    def 创建空白工作簿(self):
-        pass
+    def 创建空白工作簿(self) -> None:
+        """创建带一张工作表的内存工作簿。"""
         self.wb = Workbook()
         self.st = self.wb.active
 
-    def 置当前sheet名称(self, 名称):
+    def 置当前sheet名称(self, 名称: str) -> None:
+        """修改当前工作表的标题。"""
         self.st.title = 名称
 
-    def 取当前sheet对象(self):
+    def 取当前sheet对象(self) -> Worksheet:
+        """返回当前的 openpyxl 工作表。"""
         return self.st
 
-    def 取当前sheet名称(self):
+    def 取当前sheet名称(self) -> str:
+        """返回当前工作表的标题。"""
         return self.st.title
 
-    def 创建Sheet(self, 名称):
-        pass
+    def 创建Sheet(self, 名称: str) -> None:
+        """在末尾添加工作表并选中。"""
         self.st = self.wb.create_sheet(名称)
 
-    def 取所有sheet名称(self):
+    def 取所有sheet名称(self) -> list[str]:
+        """按工作簿顺序返回标题列表。"""
         return self.wb.sheetnames
 
-    def 保存(self, 文件路径):
+    def 保存(self, 文件路径: str | PathLike[str]) -> None:
+        """写入 XLSX 文件，覆盖同名文件。"""
         self.wb.save(文件路径)
 
-    def 置当前sheet(self, 名称):
-        pass
+    def 置当前sheet(self, 名称: str) -> None:
+        """按名称选择工作表，名称不存在时抛出 KeyError。"""
         self.st = self.wb[名称]
 
-    def 取某列的所有内容(self, 第几列):
+    def 取某列的所有内容(self, 第几列: int) -> list[Any]:
+        """按行返回指定列的值，空单元格用 None 表示。"""
         rows = self.st.max_row
         column_data = []
         for i in range(1, rows + 1):
@@ -66,7 +61,8 @@ class Excel():
             column_data.append(cell_value)
         return column_data
 
-    def 取某行的所有内容(self, 第几行):
+    def 取某行的所有内容(self, 第几行: int) -> list[Any]:
+        """按列返回指定行的值，空单元格用 None 表示。"""
         columns = self.st.max_column
         row_data = []
         for i in range(1, columns + 1):
@@ -74,103 +70,97 @@ class Excel():
             row_data.append(cell_value)
         return row_data
 
-    def 置图片(self, 单元格位置="A1", 宽=100, 高=100, 图片路径=""):
+    def 置图片(
+        self,
+        单元格位置: str = "A1",
+        宽: int = 100,
+        高: int = 100,
+        图片路径: str | PathLike[str] = "",
+    ) -> None:
+        """用单元格地址作为图片锚点，宽高以像素为单位。"""
         img = Image(图片路径)
         img.width = 宽
         img.height = 高
         self.st.add_image(img, 单元格位置)
 
-    def 置内容(self, 行, 列, 内容):
-        pass
+    def 置内容(self, 行: int, 列: int, 内容: Any) -> None:
+        """向指定行列的单元格写入值。"""
         self.st.cell(row=行, column=列, value=内容)
 
-    def 取内容(self, 行, 列):
-        pass
+    def 取内容(self, 行: int, 列: int) -> Any:
+        """读取单元格的值，空单元格返回 None。"""
         return self.st.cell(row=行, column=列).value
 
-    def 取行数(self):
-        pass
+    def 取行数(self) -> int:
+        """返回已使用的最大行号。"""
         return self.st.max_row
 
-    def 取列数(self):
-        pass
+    def 取列数(self) -> int:
+        """返回已使用的最大列号。"""
         return self.st.max_column
 
-    def 置列宽(self, 列, 宽度):
-        "列 A B C D E "
+    def 置列宽(self, 列: str, 宽度: float) -> None:
+        """按列字母设置宽度，例如 A。"""
         self.st.column_dimensions[列].width = 宽度
 
-    def 置行高(self, 行, 高度):
-        "行 1 2 3 4 5 "
+    def 置行高(self, 行: int, 高度: float) -> None:
+        """按行号设置高度，单位为磅。"""
         self.st.row_dimensions[行].height = 高度
 
-    def 合并单元格(self, 范围="A1:A10"):
-        "A2:A10 合并A2到A10之间的单元格"
+    def 合并单元格(self, 范围: str = "A1:A10") -> None:
+        """合并指定区域，仅保留左上角的值。"""
         self.st.merge_cells(范围)
 
-    def 置单元格背景颜色(self, 行: int, 列: int, 颜色="ffffff"):
-        '# 1开始 注意：fill_type为填充类型，如果不写的话，则没有效果。 默认纯色填充 颜色代号 白=ffffff 红=ff0000 黄=ffff00 绿=33ff00 蓝=0000ff 黑=000000 紫=9900ff'
-        fill = PatternFill(fill_type='solid', fgColor=颜色)
+    def 置单元格背景颜色(self, 行: int, 列: int, 颜色: str = "ffffff") -> None:
+        """使用十六进制 RGB 颜色填充背景。"""
+        fill = PatternFill(fill_type="solid", fgColor=颜色)
         self.st.cell(row=行, column=列).fill = fill
 
-    def 置单元格对齐方式(self, 行: int, 列: int, 对齐方式=Alignment(horizontal="justify", vertical="justify")):
-        """
-        horizontal代表水平方向，可以左对齐left，还有居中center和右对齐right，分散对齐distributed，跨列居中centerContinuous，两端对齐justify，填充fill，常规general
+    def 置单元格对齐方式(self, 行: int, 列: int, 对齐方式: Alignment | None = None) -> None:
+        """传入 Alignment 指定对齐方式，默认水平和垂直两端对齐。"""
+        self.st.cell(row=行, column=列).alignment = (
+            对齐方式
+            if 对齐方式 is not None
+            else Alignment(horizontal="justify", vertical="justify")
+        )
 
-        vertical代表垂直方向，可以居中center，还可以靠上top，靠下bottom，两端对齐justify，分散对齐distributed
-
-        另外还有自动换行：wrap_text，这是个布尔类型的参数，这个参数还可以写作wrapText
-
-
-        """
-        self.st.cell(row=行, column=列).alignment = 对齐方式
-
-    def 置单元格字体风格(self, 行: int, 列: int,
-                 字体名称=u"微软雅黑",
-                 字体大小=11,
-                 加粗=False,
-                 斜体=False,
-                 删除线=False,
-                 颜色="ffffff"):
-        ' 白=ffffff 红=ff0000 黄=ffff00 绿=33ff00 蓝=0000ff 黑=000000 紫=9900ff'
+    def 置单元格字体风格(
+        self,
+        行: int,
+        列: int,
+        字体名称: str = "微软雅黑",
+        字体大小: float = 11,
+        加粗: bool = False,
+        斜体: bool = False,
+        删除线: bool = False,
+        颜色: str = "ffffff",
+    ) -> None:
+        """设置字体、字号和颜色等格式。"""
         font = Font(字体名称, size=字体大小, bold=加粗, italic=斜体, strike=删除线, color=颜色)
         self.st.cell(row=行, column=列).font = font
 
-    def 置单元格边框(self, 行: int, 列: int,
-               left=Side(border_style="thin", color="000000"),
-               right=Side(border_style="thin", color="000000"),
-               top=Side(border_style="thin", color="000000"),
-               bottom=Side(border_style="thin", color="000000"),
-               ):
-        # dashDot,
-        # dashDotDot,
-        # dashed,
-        # dotted,
-        # double,
-        # hair,
-        # medium,
-        # mediumDashDot,
-        # mediumDashDotDot,
-        # mediumDashed,
-        # slantDashDot,
-        # thick,
-        # thin,
-        border = Border(left=left,
-                        right=right,
-                        top=top,
-                        bottom=bottom)
+    def 置单元格边框(
+        self,
+        行: int,
+        列: int,
+        left: Side = Side(border_style="thin", color="000000"),
+        right: Side = Side(border_style="thin", color="000000"),
+        top: Side = Side(border_style="thin", color="000000"),
+        bottom: Side = Side(border_style="thin", color="000000"),
+    ) -> None:
+        """按左、右、上、下顺序设置边框，默认黑色细线。"""
+        border = Border(left=left, right=right, top=top, bottom=bottom)
         self.st.cell(row=行, column=列).border = border
 
-    def 删除当前sheet(self, sheet名称=None):
-        '不设置名称则删除当前sheet 若设置则删除指定的sheet'
-        try:
-            if sheet名称 == None:
-                self.wb.remove(self.st)
-            else:
-                del self.wb[sheet名称]
-        except IndexError:
-            print('最少保留一个表格对象')
+    def 删除当前sheet(self, sheet名称: str | None = None) -> None:
+        """删除指定表或当前表，移除最后一张工作表时抛出 ValueError。"""
+        target = self.st if sheet名称 is None else self.wb[sheet名称]
+        if len(self.wb.sheetnames) == 1:
+            raise ValueError("工作簿必须至少保留一张工作表")
+        self.wb.remove(target)
+        if self.st is target:
+            self.st = self.wb.worksheets[0]
 
-    def 关闭(self):
+    def 关闭(self) -> None:
+        """释放工作簿资源，关闭前应自行保存。"""
         self.wb.close()
-

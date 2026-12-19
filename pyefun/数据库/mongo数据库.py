@@ -1,9 +1,3 @@
-"""
-mongodb
+"""沿用 MongoEngine 的公共接口，需另装 mongoengine。"""
 
-https://github.com/MongoEngine/mongoengine
-
-
-"""
-
-from mongoengine import *
+from mongoengine import *  # noqa: F403

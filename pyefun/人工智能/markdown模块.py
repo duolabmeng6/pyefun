@@ -1,3 +1,5 @@
+"""将可信 Markdown 转换为含高亮资源引用的 HTML 文档。"""
+
 import markdown
 
 html模板 = """<!doctype html>
@@ -18,13 +20,8 @@ html模板 = """<!doctype html>
 </script>
 </html>
 """
-def markdown转换为html(内容):
-    global html模板
-    extensions = ['markdown.extensions.fenced_code']
-    md = markdown.Markdown(extensions=extensions)
-    html = md.convert(内容)
-    html =  html模板.format(body=html)
-    return html
 
-# from pyefun import *
-# 写到文件("1.html", markdown转换为html(读入文本("1.md")))
+
+def markdown转换为html(内容: str) -> str:
+    """保留嵌入的 HTML，仅应用于可信来源，展示前需另行处理不可信输入。"""
+    return html模板.format(body=markdown.markdown(内容, extensions=["fenced_code"]))

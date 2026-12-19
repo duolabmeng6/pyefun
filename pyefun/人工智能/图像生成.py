@@ -1,20 +1,33 @@
-import openai
-from pyefun import *
-from pyefun.模块.文件下载 import *
+"""通过 OpenAI 官方 SDK 请求图片，使用前需确认模型可用性和费用。"""
 
-def 图像生成(api_key,描述,清晰度=256,是否保存图片=False):
-  openai.api_key = api_key
-  response = openai.Image.create(
-    prompt= 描述 ,
-    n=1,
-    size="{0}x{0}".format(清晰度),
-  )
-  # print(response)
-  image_url = response['data'][0]['url']
-  if 是否保存图片 == False:
-    return image_url
-  print(image_url)
-  文件保存地址 = 取运行目录()+"/{0}-{1}.png".format(取现行时间().取时间戳(),文本_取随机字母(4))
-  下载文件(image_url,文件保存地址)
-  return 文件保存地址
+import base64
+import os
+from pathlib import Path
+from uuid import uuid4
 
+
+def 图像生成(api_key: str, 描述: str, 清晰度: int = 256, 是否保存图片: bool = False) -> str:
+    """返回图片地址，要求保存时写入当前目录并返回文件路径。
+
+    清晰度为正方形边长。旧调用的 256 和 512 由 GPT Image 使用 1024 生成。
+    若服务返回内联图片且不保存，则返回 data URL。
+    """
+    from openai import OpenAI
+
+    model = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-1")
+    size = 1024 if model.startswith("gpt-image") and 清晰度 in (256, 512) else 清晰度
+    with OpenAI(api_key=api_key) as client:
+        image = client.images.generate(model=model, prompt=描述, n=1, size=f"{size}x{size}").data[0]
+    if not 是否保存图片:
+        return image.url or f"data:image/png;base64,{image.b64_json}"
+    if image.b64_json:
+        data = base64.b64decode(image.b64_json, validate=True)
+    else:
+        import requests
+
+        with requests.get(image.url, timeout=30) as response:
+            response.raise_for_status()
+            data = response.content
+    path = Path.cwd() / f"{uuid4().hex}.png"
+    path.write_bytes(data)
+    return str(path)

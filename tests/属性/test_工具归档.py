@@ -88,7 +88,10 @@ def test_仅允许恢复指向解压目录内的链接(子目录, 越界):
             if 越界:
                 创建链接.assert_not_called()
             else:
-                创建链接.assert_called_once_with(根.joinpath("目标", *子目录, "引用"), 引用)
+                # 解压器先解析根路径。macOS 临时目录可能经符号链接，Windows 可能使用短路径。
+                创建链接.assert_called_once_with(
+                    (根 / "目标").resolve().joinpath(*子目录, "引用"), 引用
+                )
 
 
 @given(文件记录, st.sets(目录名, max_size=3))

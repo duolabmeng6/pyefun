@@ -1,6 +1,6 @@
 """只操作 WebDriver 替身，验证 Selenium 4 的元素定位、等待和页面操作。"""
 
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 from hypothesis import example, given, settings
@@ -52,7 +52,11 @@ def test_直接定位与等待使用相同策略且保留元素顺序(编号, �
         驱动.find_element.return_value = 元素[0]
     else:
         驱动.find_element.side_effect = NoSuchElementException
-    assert 浏览器.等待元素加载(编号, 查询, 等待秒数=0) is bool(元素)
+    # Windows 的单调时钟可能连续返回相同值，Selenium 此时会再轮询一次。
+    with patch("selenium.webdriver.support.wait.time") as 时钟:
+        时钟.monotonic.side_effect = [0, 1]
+        assert 浏览器.等待元素加载(编号, 查询, 等待秒数=0) is bool(元素)
+        时钟.sleep.assert_not_called()
     驱动.find_element.assert_called_once_with(策略, 查询)
 
 

@@ -37,6 +37,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0  # 对照已迁出组件在修复前后的语法树。
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.11"
@@ -47,6 +49,7 @@ jobs:
       - run: uv run --no-sync python scripts/manual.py --check
       - run: uv run --no-sync mkdocs build --strict
       - run: uv run --no-sync python -m pytest -ra --cov=pyefun
+      - run: uv run --no-sync python -m pytest -q tests/历史/check_旧实现.py
       - run: uv run --no-sync python -m build --no-isolation
       - run: uv run --no-sync python -m twine check --strict dist/*
       - run: uv run --no-sync python scripts/check_dist.py

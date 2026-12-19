@@ -1,8 +1,2 @@
-#pyperclip
-#pypinyin
-#ubelt
-# chardet
-# python-dotenv
-requests
-#pendulum
-# ujson
+# 保留 pip install -r requirements.txt 的安装入口。依赖统一维护在 pyproject.toml。
+.

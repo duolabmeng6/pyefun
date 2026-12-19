@@ -1,0 +1,70 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyefun"
+version = "2.0.0a1"
+description = "用中文命令处理 Python 文本、文件、日期、网络和数据"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{name = "duolabmeng6"}]
+dependencies = ["requests>=2.32", "pendulum>=3,<4"]
+
+[project.urls]
+Repository = "https://github.com/duolabmeng6/pyefun"
+Documentation = "https://github.com/duolabmeng6/pyefun/blob/master/docs/文档导航.md"
+Issues = "https://github.com/duolabmeng6/pyefun/issues"
+
+[project.optional-dependencies]
+text = ["pypinyin", "chardet"]
+config = ["python-dotenv>=1"]
+excel = ["openpyxl>=3.1", "Pillow>=10", "xlwt", "xlrd", "xlutils"]
+mysql = ["PyMySQL"]
+redis = ["redis"]
+orm = ["peewee"]
+mongo = ["mongoengine"]
+image = ["Pillow>=10", "numpy", "opencv-python", "qrcode", "pyzbar", "matplotlib"]
+automation = ["selenium>=4.11", "PyAutoGUI", "PyGetWindow", "pywin32; sys_platform=='win32'", "pyperclip", "PyExecJS"]
+ai = ["openai>=1", "Flask>=3", "Markdown"]
+ocr = ["rapidocr-onnxruntime"]
+onnx = ["onnxruntime", "numpy", "opencv-python"]
+video = ["moviepy>=2"]
+mail = ["zmail", "DingtalkChatbot"]
+tools = ["ubelt>=1.4,<2", "tqdm", "watchdog", "apscheduler>=3,<4", "gevent"]
+devtools = ["psutil", "ubelt", "icecream", "ujson"]
+cloud = ["oss2", "aliyun-fc2"]
+translate = ["volcengine", "tencentcloud-sdk-python-tmt", "aliyun-python-sdk-core", "aliyun-python-sdk-alimt", "pyttsx3"]
+
+[dependency-groups]
+dev = [
+    "build", "pytest>=8", "pytest-cov", "ruff", "pyright", "mkdocs-material",
+    "mkdocstrings[python]", "pypinyin", "chardet", "python-dotenv", "Pillow", "openpyxl",
+    "ubelt", "ujson", "psutil", "setuptools>=77", "wheel", "twine",
+]
+
+[tool.setuptools.packages.find]
+include = ["pyefun", "pyefun.*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+pyefun = ["py.typed", "**/*.js"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --import-mode=importlib"
+markers = ["integration: 依赖外部服务或特定运行平台的手动验证"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+extend-exclude = ["venv"]
+
+[tool.pyright]
+include = ["pyefun/核心支持库", "pyefun/核心易函数支持库"]
+pythonVersion = "3.11"
+typeCheckingMode = "basic"
+venvPath = "."
+venv = ".venv"

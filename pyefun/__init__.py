@@ -276,7 +276,6 @@ from .系统 import (
     层信息,
     延时,
     异常处理返回类型逻辑型,
-    异常显示信息,
     执行python代码,
     报错_列表索引,
     报错_层级,
@@ -312,6 +311,18 @@ from .网络 import (
     检测端口是否被占用,
     网址_取域名,
 )
+
+异常显示信息: int
+
+
+def __getattr__(name: str) -> int:
+    """按需读取当前异常显示级别，避免设置后仍持有初始整数值。"""
+    if name == "异常显示信息":
+        from pyefun.核心支持库 import 公用函数
+
+        return 公用函数.异常显示信息
+    raise AttributeError(f"模块 {__name__!r} 没有属性 {name!r}")
+
 
 __all__ = [
     "四舍五入",

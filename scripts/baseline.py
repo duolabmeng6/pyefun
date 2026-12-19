@@ -12,9 +12,7 @@ TARGET = Path("docs/技术资料/旧版接口.json")
 def snapshot() -> dict[str, dict[str, list[str]]]:
     """保留模块、类、方法以及函数参数次序，供逐版本比对。"""
     files = (
-        subprocess.check_output(
-            ["git", "ls-tree", "-r", "-z", "--name-only", REV, "pyefun"]
-        )
+        subprocess.check_output(["git", "ls-tree", "-r", "-z", "--name-only", REV, "pyefun"])
         .decode()
         .split("\0")
     )

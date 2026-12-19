@@ -1,0 +1,25 @@
+site_name: PyEfun 中文手册
+site_description: 用熟悉的中文命令开发 Python 程序
+repo_url: https://github.com/duolabmeng6/pyefun
+edit_uri: edit/master/docs/
+theme:
+  name: material
+  language: zh
+  features:
+    - navigation.indexes
+    - navigation.top
+    - content.code.copy
+plugins:
+  - search:
+      lang: [zh, en]
+  - mkdocstrings:
+      handlers:
+        python:
+          options:
+            docstring_style: google
+            show_source: false
+markdown_extensions:
+  - tables
+  - fenced_code
+  - toc:
+      permalink: true

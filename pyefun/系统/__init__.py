@@ -4,7 +4,6 @@ from ..核心支持库.公用函数 import (
     参考_enter,
     层信息,
     异常处理返回类型逻辑型,
-    异常显示信息,
     报错_列表索引,
     报错_层级,
     报错_按索引取项,
@@ -47,6 +46,18 @@ from ..核心易函数支持库.实用函数 import (
     运行python代码,
     进度条,
 )
+
+异常显示信息: int
+
+
+def __getattr__(name: str) -> int:
+    """按需读取当前异常显示级别，避免设置后仍持有初始整数值。"""
+    if name == "异常显示信息":
+        from pyefun.核心支持库 import 公用函数
+
+        return 公用函数.异常显示信息
+    raise AttributeError(f"模块 {__name__!r} 没有属性 {name!r}")
+
 
 __all__ = [
     "参考_enter",

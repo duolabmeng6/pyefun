@@ -21,28 +21,29 @@ Issues = "https://github.com/duolabmeng6/pyefun/issues"
 [project.optional-dependencies]
 text = ["pypinyin", "chardet"]
 config = ["python-dotenv>=1"]
-excel = ["openpyxl>=3.1", "Pillow>=10", "xlwt", "xlrd", "xlutils"]
+excel = ["openpyxl>=3.1", "Pillow>=13", "xlwt", "xlrd", "xlutils"]
 mysql = ["PyMySQL"]
 redis = ["redis"]
 orm = ["peewee"]
 mongo = ["mongoengine"]
-image = ["Pillow>=10", "numpy", "opencv-python", "qrcode", "pyzbar", "matplotlib"]
+image = ["Pillow>=13", "numpy", "opencv-python", "qrcode", "pyzbar", "matplotlib"]
 automation = ["selenium>=4.11", "PyAutoGUI", "PyGetWindow", "pywin32; sys_platform=='win32'", "pyperclip", "PyExecJS"]
 ai = ["openai>=1", "Flask>=3", "Markdown"]
 ocr = ["rapidocr-onnxruntime"]
 onnx = ["onnxruntime", "numpy", "opencv-python"]
-video = ["moviepy>=2"]
+video = ["imageio-ffmpeg>=0.6"]
 mail = ["zmail", "DingtalkChatbot"]
 tools = ["ubelt>=1.4,<2", "tqdm", "watchdog", "apscheduler>=3,<4", "gevent"]
 devtools = ["psutil", "ubelt", "icecream", "ujson"]
 cloud = ["oss2", "aliyun-fc2"]
-translate = ["volcengine", "tencentcloud-sdk-python-tmt", "aliyun-python-sdk-core", "aliyun-python-sdk-alimt", "pyttsx3"]
+translate = ["volcengine; python_full_version>='3.11.5'", "tencentcloud-sdk-python-tmt", "aliyun-python-sdk-core", "aliyun-python-sdk-alimt", "pyttsx3"]
 
 [dependency-groups]
 dev = [
     "build", "pytest>=8", "pytest-cov", "ruff", "pyright", "mkdocs-material",
-    "mkdocstrings[python]", "pypinyin", "chardet", "python-dotenv", "Pillow", "openpyxl",
+    "mkdocstrings[python]", "pypinyin", "chardet", "python-dotenv", "Pillow>=13", "openpyxl",
     "ubelt", "ujson", "psutil", "setuptools>=77", "wheel", "twine",
+    "xlrd", "xlwt", "xlutils", "pymysql", "redis", "Flask", "Markdown", "selenium", "imageio-ffmpeg",
 ]
 
 [tool.setuptools.packages.find]

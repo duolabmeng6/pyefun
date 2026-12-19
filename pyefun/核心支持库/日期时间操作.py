@@ -47,7 +47,8 @@ class 日期时间:
         import pendulum
 
         if isinstance(str, int):
-            self.t = pendulum.from_timestamp(str, tz="Asia/Shanghai")
+            起点 = pendulum.datetime(1970, 1, 1, tz="UTC")
+            self.t = 起点.add(seconds=str).in_timezone("Asia/Shanghai")
         else:
             时间 = pendulum.parse(str)
             if isinstance(时间, pendulum.DateTime):

@@ -20,6 +20,40 @@ def 源码树(版本, 文件):
     return ast.parse(源码, filename=文件)
 
 
+def test_移除根包直接导入的四个ubelt依赖点():
+    """区分 932e77b 的导入隔离和 b20bc31 早先仅更换 Timerit 导入路径的改动。"""
+    版本 = "932e77b57c4be1fcbbda90702815b4615d6ef3dc"
+    旧模块 = {"pyefun.cacheUtil", "pyefun.commonlyUtil", "pyefun.progiterUtil", "pyefun.timeUtil"}
+    候选 = 旧模块 | {"pyefun.ubelt.timerit"}
+    for 提交 in [版本 + "^", 版本]:
+        入口 = {
+            节点.module
+            for 节点 in 源码树(提交, "pyefun/__init__.py").body
+            if isinstance(节点, ast.ImportFrom)
+        }
+        文件 = subprocess.check_output(
+            [
+                "git",
+                "grep",
+                "--no-color",
+                "-l",
+                "-E",
+                r"^(from|import) ubelt(\.| |$)",
+                提交,
+                "--",
+                *(名称.replace(".", "/") + ".py" for 名称 in sorted(候选)),
+            ],
+            cwd=根,
+        )
+        依赖 = {
+            行.split(":", 1)[1].removesuffix(".py").replace("/", ".")
+            for 行 in 文件.decode().splitlines()
+        }
+        assert "pyefun.timeUtil" in 入口
+        assert 入口 & 依赖 == (set() if 提交 == 版本 else 旧模块)
+        assert ("pyefun.ubelt.timerit" in 依赖) == (提交 == 版本)
+
+
 def test_按钮模块大小写与公开类名严格一致():
     版本 = "07ee167de9073020d400e2a7afa54781697b8799"
     定义 = 源码树(版本, f"{组件}/Button.py")

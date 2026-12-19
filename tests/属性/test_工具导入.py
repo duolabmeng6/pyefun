@@ -2,6 +2,7 @@
 
 import ast
 import runpy
+import subprocess
 import sys
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
@@ -10,11 +11,54 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 项目 = Path(__file__).resolve().parents[2]
 示例 = sorted((项目 / "示例代码").rglob("*.py"))
+
+
+@given(
+    st.booleans(), st.permutations(["pyefun", "pyefun.时间", "pyefun.核心易函数支持库.时间统计"])
+)
+@example(False, ["pyefun", "pyefun.时间", "pyefun.核心易函数支持库.时间统计"])
+@example(True, ["pyefun.核心易函数支持库.时间统计", "pyefun.时间", "pyefun"])
+@settings(max_examples=12, deadline=None)
+def test_计时入口不依赖ubelt或其旧子模块(仅有父包, 顺序):
+    """用隔离解释器分别模拟未安装 ubelt 和已安装但没有 timerit 的环境。"""
+    脚本 = """
+import sys
+from importlib import import_module
+from types import ModuleType
+
+sys.path.insert(0, sys.argv[1])
+if sys.argv[2] == "1":
+    父包 = ModuleType("ubelt")
+    父包.__path__ = []
+    sys.modules["ubelt"] = 父包
+入口 = [import_module(名称) for 名称 in sys.argv[3:]]
+for 模块 in 入口:
+    assert 模块.时间统计 is 入口[0].时间统计
+    assert type(模块.计时器()) is 入口[0].时间统计
+assert "ubelt.timerit" not in sys.modules
+"""
+    subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-S",
+            "-B",
+            "-X",
+            "utf8",
+            "-c",
+            脚本,
+            str(项目),
+            str(int(仅有父包)),
+            *顺序,
+        ],
+        check=True,
+        timeout=20,
+    )
 
 
 class _导入阶段(ast.NodeTransformer):

@@ -171,3 +171,55 @@ def test_IP匹配保留传入对象和标准库边界(原文):
             assert 文本.正则匹配IP地址(输入) is None
         else:
             assert 文本.正则匹配IP地址(输入) is 输入
+
+
+@given(st.text(st.characters(max_codepoint=127), max_size=512), st.integers(-20, 24))
+@example("abc123" * 100, 8)
+@example("A" * 256 + "\t\r\n", -1)
+def test_ASCII按原顺序保留字母和数字并沿用制表位(原文, 宽度):
+    class 自定义(str):
+        def translate(self, 表):
+            return "不能调用"
+
+        def expandtabs(self, tabsize=8):
+            return "遵循子类"
+
+    for 值 in (原文, 自定义(原文)):
+        assert 文本.文本_TAB转空格(值, 宽度) == 值.expandtabs(宽度)
+        for 类型, 模式 in enumerate(("[a-zA-Z]+", "[A-Z]+", "[a-z]+")):
+            assert 文本.文本区分_只取字母(值, 类型) == ("".join(re.findall(模式, 原文)) or None)
+        assert 文本.文本区分_只取数字(值) == ("".join(re.findall(r"\d+", 原文)) or None)
+
+
+def test_无制表符时也检查宽度和保留自定义编码():
+    class 自定义(str):
+        def encode(self, *args, **kwargs):
+            return b"custom"
+
+    from pyefun import 编码_USC2到ANSI
+
+    assert 编码_USC2到ANSI(自定义("中文")) == "custom"
+    for 宽度 in (1.5, None, 2**100, -(2**100)):
+        with pytest.raises((TypeError, OverflowError)) as 预期:
+            "中文".expandtabs(宽度)
+        with pytest.raises(type(预期.value)):
+            文本.文本_TAB转空格("中文", 宽度)
+
+
+@given(
+    st.text(st.characters(max_codepoint=127), max_size=200),
+    st.integers(0, 3),
+    st.booleans(),
+    st.integers(0, 1),
+    st.booleans(),
+)
+@example("a\x00b\tc\r\n", 2, True, 1, False)
+@example("", 3, False, 0, True)
+def test_纯ASCII拼音与整段非汉字处理一致(原文, 风格, 多音, 处理, 严格):
+    库 = pytest.importorskip("pypinyin")
+    类型 = (库.Style.NORMAL, 库.Style.TONE, 库.Style.INITIALS, 库.Style.FIRST_LETTER)
+    列表 = 库.pinyin(
+        原文, style=类型[风格], heteronym=多音, errors=("default", "ignore")[处理], strict=严格
+    )
+    预期 = "-".join(音 for 组 in 列表 for 音 in 组)
+    assert 文本.文本_汉字转拼音(原文, "-", 风格, 多音, 处理, 严格) == 预期

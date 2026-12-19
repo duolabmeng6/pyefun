@@ -213,3 +213,30 @@ def test_逐段穷举IPv4地址十进制写法():
                     assert 正则匹配IP地址(地址) is 地址
                     合法.add(四段[i])
         assert 合法 == set(map(str, range(256)))
+
+
+def test_无反斜杠时转义还原在所有码点上恒等():
+    """ASCII 原样通过，其他码点各产生一段完整的定长转义，不会跨界吞掉后续十六进制数字。"""
+    from pyefun import 编码_USC2到ANSI
+
+    # 按块枚举，包含独立的代理码点和非 BMP 字符。
+    for 开始 in range(0, 0x110000, 4096):
+        原文 = "".join(map(chr, range(开始, 开始 + 4096))).replace("\\", "")
+        旧结果 = 原文.encode("ascii", "backslashreplace").decode("unicode_escape")
+        assert 编码_USC2到ANSI(原文) == 旧结果 == 原文
+    assert 编码_USC2到ANSI(r"\u4e2d") == "中"
+
+
+def test_ASCII筛选在全部单字符上符合原规则():
+    """逐码点筛选保持顺序，非空片段通过拼接组合，空结果用 None 表示。"""
+    import string
+
+    from pyefun import 文本区分_只取字母, 文本区分_只取数字
+
+    for 码点 in range(128):
+        字 = chr(码点)
+        assert 文本区分_只取数字(字) == (字 if 字 in string.digits else None)
+        for 类型, 字表 in enumerate(
+            (string.ascii_letters, string.ascii_uppercase, string.ascii_lowercase)
+        ):
+            assert 文本区分_只取字母(字, 类型) == (字 if 字 in 字表 else None)

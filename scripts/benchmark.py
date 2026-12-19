@@ -10,6 +10,7 @@ import subprocess
 import sys
 import timeit
 import zipfile
+from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType
@@ -18,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = "156d34926183720e8ad10d001ede3ab93d188afa"
 
 
-def load(root: Path) -> ModuleType:
+def load(root: Path) -> tuple[ModuleType, type]:
     """分别加载两份完整的包，保留已绑定的函数和全局变量。"""
     for name in list(sys.modules):
         if name == "pyefun" or name.startswith("pyefun."):
@@ -27,7 +28,7 @@ def load(root: Path) -> ModuleType:
     try:
         module = importlib.import_module("pyefun")
         assert Path(module.__file__ or "").resolve().parent == root / "pyefun"
-        return module
+        return module, importlib.import_module("pyefun.excel.excel_openpyxl2").表格
     finally:
         sys.path.pop(0)
 
@@ -87,6 +88,20 @@ def cases(root: Path):
         (network.replace("192.0.2.10:8080", "https://example.org"),),
     )
     yield "文本_取网址", "连续 1000 网址", ("https://example.org " * 1000,)
+    chinese = "订单已提交，正在配送。订单号 20260123。\n" * 2048
+    yield "编码_USC2到ANSI", "普通中文记录", (chinese,)
+    yield "编码_USC2到ANSI", "含转义记录", (r"\u8ba2\u5355=20260123\n" * 2048,)
+    yield "文本_TAB转空格", "无制表符", (log * 32,)
+    yield "文本_TAB转空格", "制表符分列", ("甲\t10\t0.25\n" * 4000,)
+    for command in ("文本区分_只取数字", "文本区分_只取字母"):
+        yield command, "日志字段", (log * 32,)
+        yield command, "短编号", ("AB-8072-R",)
+        yield command, "中英文与非 ASCII 数字", ("第１２组 ID=31\n" * 200,)
+    yield "文本_汉字转拼音", "英文文件名", ("monthly-reports_2026_12_19.xlsx",)
+    yield "文本_汉字转拼音", "英文日志", (log * 16,)
+    yield "文本_汉字转拼音", "中英文混合", ("上海 2026 年 12 月工作安排", "-")
+    yield "文本_取出文本中汉字", "英文日志", (log * 16,)
+    yield "文本_取双字节字符", "英文日志", (log * 16,)
 
 
 def measure(fn, args):
@@ -97,6 +112,45 @@ def measure(fn, args):
     return lambda: timer.timeit(number) * 1e6 / number
 
 
+def compare(name, label, args, before, after):
+    previous, result = before(*args), after(*args)
+    if type(previous) is not type(result) or previous != result:
+        raise ValueError(f"{name} 的 {label} 结果不一致")
+    timers = [measure(fn, args) for fn in (before, after)]
+    samples: list[list[float]] = [[], []]
+    for i in range(7):
+        for j in (i % 2, 1 - i % 2):
+            samples[j].append(timers[j]())
+    a, b = map(statistics.median, samples)
+    print(f"| {name} | {label} | {a:.4f} | {b:.4f} | {a / b:.2f}× |", flush=True)
+
+
+def compare_excel(path: Path, old_table: type, new_table: type):
+    """两份库分别打开同一个文件。仅测读取本列，建表与打开工作簿不计时。"""
+    from openpyxl import Workbook
+
+    book = Workbook()
+    sheet = book.active
+    assert sheet is not None
+    for i in range(300):
+        sheet.append([i, "商品", i % 17, 100 + i])
+    book.save(path)
+    book.close()
+    for readonly, label in [(False, "普通"), (True, "只读")]:
+        with ExitStack() as stack:
+            old, new = old_table(), new_table()
+            for table in (old, new):
+                table.读取_工作簿对象(path, 只读=readonly)
+                stack.callback(table.关闭)
+            compare(
+                "表格.取某列的所有内容",
+                f"{label} 300 行",
+                (3,),
+                old.取某列的所有内容,
+                new.取某列的所有内容,
+            )
+
+
 def main():
     archive = subprocess.check_output(
         ["git", "archive", "--format=zip", BASE, "pyefun", "pyproject.toml"], cwd=ROOT
@@ -104,7 +158,7 @@ def main():
     with TemporaryDirectory() as checkout, TemporaryDirectory() as data:
         with zipfile.ZipFile(io.BytesIO(archive)) as files:
             files.extractall(checkout)
-        old, new = load(Path(checkout).resolve()), load(ROOT)
+        (old, old_table), (new, new_table) = load(Path(checkout).resolve()), load(ROOT)
         assert old.__all__ == new.__all__
         print(
             platform.python_implementation(), platform.python_version(), platform.system(), BASE[:7]
@@ -113,16 +167,8 @@ def main():
         print("| --- | --- | ---: | ---: | ---: |")
         for name, label, args in cases(Path(data)):
             before, after = getattr(old, name), getattr(new, name)
-            previous, result = before(*args), after(*args)
-            if type(previous) is not type(result) or previous != result:
-                raise ValueError(f"{name} 的 {label} 结果不一致")
-            timers = [measure(fn, args) for fn in (before, after)]
-            samples: list[list[float]] = [[], []]
-            for i in range(7):
-                for j in (i % 2, 1 - i % 2):
-                    samples[j].append(timers[j]())
-            a, b = map(statistics.median, samples)
-            print(f"| {name} | {label} | {a:.4f} | {b:.4f} | {a / b:.2f}× |", flush=True)
+            compare(name, label, args, before, after)
+        compare_excel(Path(data) / "订单.xlsx", old_table, new_table)
 
 
 if __name__ == "__main__":

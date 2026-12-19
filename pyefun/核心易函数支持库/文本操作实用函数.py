@@ -95,6 +95,12 @@ _邮箱域名 = (
     "yeah.net",
 )
 _英文字母 = {0: re.compile(r"[a-zA-Z]+"), 1: re.compile(r"[A-Z]+"), 2: re.compile(r"[a-z]+")}
+_十进制数字 = re.compile(r"\d+")
+# 从同一组正则派生 ASCII 删除表。非 ASCII 文本仍按原表达式识别各语言的十进制数字。
+_筛选表 = {
+    格式: tuple(i if 格式.fullmatch(chr(i)) else None for i in range(128))
+    for 格式 in (*_英文字母.values(), _十进制数字)
+}
 _邮箱格式 = re.compile(r"[a-zA-Z0-9_.+-]{1,64}@[a-zA-Z0-9.-]+\.[a-zA-Z]{1,63}")
 _网址格式 = re.compile(r"(?<![a-zA-Z0-9+.-])[a-zA-Z][a-zA-Z0-9+.-]*://\S+")
 _地址格式 = re.compile(r"(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])")
@@ -227,12 +233,18 @@ def 文本区分_只取字母(欲处理文本: str, type: int = 0) -> str | None
     格式 = _英文字母.get(type)
     if 格式 is None:
         raise ValueError("type 应为 0、1 或 2")
-    return "".join(格式.findall(欲处理文本)) or None
+    return _按字符筛选(欲处理文本, 格式)
 
 
 def 文本区分_只取数字(欲处理文本: str) -> str | None:
     """按原顺序拼接十进制数字，未匹配时返回 None。"""
-    return "".join(re.findall(r"\d+", 欲处理文本)) or None
+    return _按字符筛选(欲处理文本, _十进制数字)
+
+
+def _按字符筛选(原文: str, 格式: re.Pattern[str]) -> str | None:
+    if str.isascii(原文):
+        return str.translate(原文, _筛选表[格式]) or None
+    return "".join(格式.findall(原文)) or None
 
 
 def 判断文本(文本: str, 关键字: str | Iterable[str]) -> bool:
@@ -418,6 +430,10 @@ def 文本_判断文本后缀(
 
 def 文本_TAB转空格(欲处理文本: str, 转换的数量: int = 8) -> str:
     """按制表位宽度将制表符展开为空格，默认每 8 列对齐。"""
+    if type(欲处理文本) is str and "\t" not in 欲处理文本:
+        # 没有制表符也要按当前解释器的规则检查宽度，空串可避免再次扫描全文。
+        "".expandtabs(tabsize=转换的数量)
+        return 欲处理文本
     return 欲处理文本.expandtabs(tabsize=转换的数量)
 
 
@@ -479,11 +495,21 @@ def 文本_汉字转拼音(
         raise ModuleNotFoundError("汉字转拼音需要 pypinyin，请安装 pyefun[text]") from exc
     风格 = {0: Style.NORMAL, 1: Style.TONE, 2: Style.INITIALS, 3: Style.FIRST_LETTER}
     处理 = {0: "default", 1: "ignore", 2: "replace"}
+    风格值 = 风格.get(拼音风格, Style.NORMAL)
+    处理值 = 处理.get(无拼音处理, "default")
+    # 纯 ASCII 按整段无拼音文本处理。保留上面的导入及参数检查，十六进制形式仍由原库处理。
+    if (
+        type(欲处理文本) is str
+        and 欲处理文本.isascii()
+        and type(连接符) is str
+        and 处理值 != "replace"
+    ):
+        return 欲处理文本 if 处理值 == "default" else ""
     读音列表 = pinyin(
         hans=欲处理文本,
-        style=风格.get(拼音风格, Style.NORMAL),
+        style=风格值,
         heteronym=遍历多音,
-        errors=处理.get(无拼音处理, "default"),
+        errors=处理值,
         strict=严格规范,
     )
     return 连接符.join(读音 for 一字多音 in 读音列表 for 读音 in 一字多音)

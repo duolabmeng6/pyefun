@@ -100,6 +100,9 @@ def 编码_ANSI到USC2(内容: str) -> str | Literal[False]:
 @异常处理返回类型逻辑型
 def 编码_USC2到ANSI(内容: str) -> str | Literal[False]:
     """还原 Python 转义序列，保留原有引号与未转义的中文。"""
+    # 没有转义起点时，重新编码再解码只会还原原文。
+    if type(内容) is str and "\\" not in 内容:
+        return 内容
     return 内容.encode("ascii", errors="backslashreplace").decode("unicode_escape")
 
 

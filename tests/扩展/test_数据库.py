@@ -42,6 +42,15 @@ def test_mysql参数绑定及事务(monkeypatch):
     conn = Mock()
     monkeypatch.setattr(pymysql, "connect", Mock(return_value=conn))
     db = 连接Mysql("localhost", "user", "", "db", 3306)
+    pymysql.connect.assert_called_once_with(
+        host="localhost",
+        port=3306,
+        user="user",
+        password="",
+        database="db",
+        charset="utf8",
+        autocommit=True,
+    )
     c = db.获取游标()
     cursor = conn.cursor.return_value
     c.执行SQL语句("select %s", ("中文",))
@@ -164,5 +173,9 @@ def test_mysql查询与游标():
     db = 数据库类(connection)
     assert isinstance(db.获取游标(True), 游标类)
     assert db.是否在线()
+    connection.ping.assert_called_once_with()
+    connection.ping.side_effect = [ConnectionError, None]
+    assert db.是否在线()
+    connection.connect.assert_called_once_with()
     connection.ping.side_effect = ConnectionError
     assert not db.是否在线()

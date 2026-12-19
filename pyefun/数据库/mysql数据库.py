@@ -25,8 +25,8 @@ def 连接Mysql(
         host=连接地址,
         port=int(端口号),
         user=用户名,
-        passwd=密码,
-        db=数据库名,
+        password=密码,
+        database=数据库名,
         charset=编码,
         autocommit=自动提交,
     )
@@ -266,9 +266,13 @@ class 数据库类:
         return True
 
     def 是否在线(self) -> bool:
-        """在线返回True"""
+        """检查连接，失败时尝试重连一次。重连不会恢复旧事务。"""
         try:
-            self.__dc.ping(reconnect=True)
-            return True
+            self.__dc.ping()
         except Exception:
-            return False
+            try:
+                self.__dc.connect()
+                self.__dc.ping()
+            except Exception:
+                return False
+        return True

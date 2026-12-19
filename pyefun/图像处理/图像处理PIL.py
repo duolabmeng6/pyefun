@@ -9,6 +9,8 @@ from typing import Any, Self
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
+from ._字体 import _加载字体
+
 
 class 图像操作PIL类(object):
     """包装 Pillow 图片。可传入文件路径或 Image 对象，变换通常直接更新当前对象。"""
@@ -99,11 +101,16 @@ class 图像操作PIL类(object):
         y1: int,
         color: tuple[int, int, int] = (255, 0, 0),
         font_size: int = 20,
+        *,
+        font: str | PathLike[str] | ImageFont.BaseImageFont | None = None,
     ) -> Self:
-        """使用微软雅黑字体绘制文本。"""
+        """在指定位置绘制文本。默认优先使用微软雅黑，再尝试其他系统中文字体。
+
+        font 可指定字体文件名、路径或 Pillow 字体对象。传入对象时沿用其字号，
+        否则使用 font_size。指定的字体无法加载或找不到默认中文字体时抛出 OSError。
+        """
         draw = ImageDraw.Draw(self.img)
-        font = ImageFont.truetype("msyh.ttc", font_size, encoding="utf-8")
-        draw.text((x1, y1), text, color, font)
+        draw.text((x1, y1), text, color, _加载字体(font, font_size))
         return self
 
     def 绘制填充矩形(

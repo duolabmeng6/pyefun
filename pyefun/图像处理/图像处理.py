@@ -11,6 +11,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from ._字体 import _加载字体
+
 
 class 图像操作类(object):
     """包装 OpenCV 数组，彩色像素按 BGR 顺序存储。裁剪、翻转和二值化返回新包装对象。"""
@@ -206,12 +208,17 @@ class 图像操作类(object):
         y: int,
         color: tuple[int, int, int] = (255, 0, 0),
         font_size: int = 30,
+        *,
+        font: str | PathLike[str] | ImageFont.BaseImageFont | None = None,
     ) -> Self:
-        """使用系统字体 msyh.ttc 绘制中文。"""
+        """使用 RGB 颜色绘制中文。默认优先使用微软雅黑，再尝试其他系统中文字体。
+
+        font 可指定字体文件名、路径或 Pillow 字体对象。传入对象时沿用其字号，
+        否则使用 font_size。指定的字体无法加载或找不到默认中文字体时抛出 OSError。
+        """
         img = self.到PIL()
         draw = ImageDraw.Draw(img)
-        fontStyle = ImageFont.truetype("msyh.ttc", font_size, encoding="utf-8")
-        draw.text((x, y), text, color, font=fontStyle)
+        draw.text((x, y), text, color, font=_加载字体(font, font_size))
         self.img = cv2.cvtColor(np.asarray(img), cv2.COLOR_RGB2BGR)
         return self
 

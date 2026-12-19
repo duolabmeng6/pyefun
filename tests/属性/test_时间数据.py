@@ -231,3 +231,20 @@ def test_取消时钟不再调度(次数, 毫秒):
     with patch.object(定时器.finished, "wait", side_effect=lambda 间隔: 定时器.finished.is_set()):
         定时器.run()
     assert len(记录) == 次数 and 定时器.finished.is_set()
+
+
+@given(st.binary(), st.text(), st.text("汉字abc123\r\n"))
+def test_Base64区分字节文本且GBK可表示字符往返(原始, 文字, 汉字):
+    assert ef.编码_BASE64解码(ef.编码_BASE64编码(原始), True) == 原始
+    assert ef.编码_BASE64解码(ef.编码_BASE64编码(文字)) == 文字
+    assert ef.编码_GBK解码(ef.编码_GBK编码(汉字)) == 汉字
+    转义 = ef.编码_ANSI到USC2(文字)
+    assert 转义.isascii()
+    assert ef.编码_USC2到ANSI(转义[1:-1]) == 文字
+
+
+@given(st.text("ab汉字", min_size=1), st.text("cd中文", min_size=1), st.booleans())
+def test_环境加载仅覆盖选择的旧值(原始, 更新, 覆盖):
+    with patch("os.environ", {"PYEFUN_KEY": 原始}):
+        ef.环境变量_从文本中加载至系统(f"PYEFUN_KEY={更新}\nPYEFUN_NEW=1", 覆盖)
+        assert ef.取系统所有环境变量() == {"PYEFUN_KEY": 更新 if 覆盖 else 原始, "PYEFUN_NEW": "1"}

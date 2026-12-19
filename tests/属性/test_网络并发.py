@@ -148,3 +148,52 @@ def test_等待限时返回实际存活状态(存活, 毫秒):
         对象.join.assert_called_once_with(毫秒 / 1000)
         对象.is_alive.return_value = False
     assert 组.等待线程结束()
+
+
+@given(st.ip_addresses(), st.integers(0, 3))
+def test_外网地址忽略错误响应且首次有效即停止(地址, 成功位置):
+    响应 = [
+        Mock(状态码=500, 文本=""),
+        Mock(状态码=200, 文本='{"ip":"bad"}'),
+        Mock(状态码=200, 文本=""),
+    ]
+    if 成功位置 < 3:
+        键 = ["cip", "ip", "addr"][成功位置]
+        响应[成功位置] = Mock(状态码=200, 文本=f'{{"{键}":"{地址}"}}')
+    with patch.object(ef.eRequests, "get", side_effect=响应) as 取:
+        assert ef.网页_取外网IP() == (str(地址) if 成功位置 < 3 else "")
+        assert 取.call_count == min(成功位置 + 1, 3)
+        assert all(c.kwargs["超时"] == 5 for c in 取.call_args_list)
+
+
+@given(st.ip_addresses(v=4), st.integers(1, 65535), st.booleans())
+def test_端口与主机信息在连接后释放(地址, 端口, 能连接):
+    主机 = str(地址)
+    assert ef.网址_取域名(f"https://{主机}:{端口}/目录") == f"{主机}:{端口}"
+    with patch("socket.create_connection") as 连接:
+        if not 能连接:
+            连接.side_effect = TimeoutError
+        assert ef.检测端口是否被占用(主机, 端口) is 能连接
+        连接.assert_called_once_with((主机, 端口), timeout=3)
+        if 能连接:
+            连接.return_value.__exit__.assert_called_once()
+    with patch("socket.socket") as 套接字:
+        实例 = 套接字.return_value.__enter__.return_value
+        实例.getsockname.return_value = (主机, 端口)
+        assert ef.取本机ip地址() == 主机
+        实例.send.assert_not_called()
+        套接字.return_value.__exit__.assert_called_once()
+
+
+@given(st.lists(st.integers(), max_size=6), st.booleans())
+def test_线程句柄和调用线程相互独立(参数, 守护):
+    当前 = ef.线程_取当前线程()
+    assert 当前.ident == ef.线程_取线程标识符()
+    assert 当前.name == ef.取当前线程名称()
+    assert 当前 in ef.线程_取所有活动对象()
+    assert ef.线程_取主线程() in ef.线程_取所有活动对象()
+    assert ef.线程_取活动对象数() >= 1
+    with patch("threading.Thread") as 创建:
+        assert ef.启动线程(tuple, iter(参数), 守护) is 创建.return_value
+        创建.assert_called_once_with(target=tuple, args=tuple(参数), daemon=守护)
+        创建.return_value.start.assert_called_once_with()

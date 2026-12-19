@@ -5,7 +5,7 @@ import re
 import string
 from collections.abc import Iterable
 
-from .正则表达式实用函数 import 正则匹配IP地址
+from .正则表达式实用函数 import 正则匹配IP地址, _基本区汉字
 
 _部分汉字 = (
     "的一是了我不人在他有这个上们来到时大地为子中你说生国年着就那和要她出也得里后自以会家可下而过"
@@ -94,6 +94,8 @@ _邮箱域名 = (
     "foxmail.com",
     "yeah.net",
 )
+_英文字母 = {0: re.compile(r"[a-zA-Z]+"), 1: re.compile(r"[A-Z]+"), 2: re.compile(r"[a-z]+")}
+_邮箱格式 = re.compile(r"[a-zA-Z0-9_.+-]{1,64}@[a-zA-Z0-9.-]+\.[a-zA-Z]{1,63}")
 _地址格式 = r"(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])"
 
 
@@ -117,7 +119,7 @@ def 文本_取右边(需取文本: str, 欲寻找的文本: str) -> str:
 
 def 文本_取出中间文本(需取文本: str, 左边文本: str, 右边文本: str) -> str:
     """返回第一对边界之间的文本。空边界表示开头或结尾，找不到指定边界时返回空串。"""
-    开始 = 需取文本.find(左边文本)
+    开始 = 需取文本.find(左边文本) if 左边文本 else 0
     if 开始 == -1:
         return ""
     开始 += len(左边文本)
@@ -168,7 +170,7 @@ def 文本_取随机邮箱() -> str:
 
 def 文本_删左边(欲处理文本: str, 删除长度: int) -> str:
     """从左侧删除指定数量的字符，长度非正时保留原文。"""
-    return 欲处理文本[max(0, 删除长度) :]
+    return 欲处理文本[删除长度 if 删除长度 > 0 else 0 :]
 
 
 def 文本_删右边(欲处理文本: str, 删除长度: int) -> str:
@@ -178,14 +180,16 @@ def 文本_删右边(欲处理文本: str, 删除长度: int) -> str:
 
 def 文本_删中间(欲处理文本: str, 起始位置: int, 删除长度: int) -> str:
     """从零基索引开始删除指定数量的字符，负索引从末尾算起。"""
+    if 删除长度 <= 0:
+        return 欲处理文本[:]
     if 起始位置 < 0:
         起始位置 = max(0, len(欲处理文本) + 起始位置)
-    return 欲处理文本[:起始位置] + 欲处理文本[起始位置 + max(0, 删除长度) :]
+    return 欲处理文本[:起始位置] + 欲处理文本[起始位置 + 删除长度 :]
 
 
 def 文本_取出文本中汉字(欲处理文本: str) -> str:
     """按原顺序拼接 Unicode 基本区汉字。"""
-    return "".join(re.findall(r"[\u4e00-\u9fff]+", 欲处理文本))
+    return "" if str.isascii(欲处理文本) else "".join(_基本区汉字.findall(欲处理文本))
 
 
 def 文本_逐字分割(欲处理文本: str) -> list[str]:
@@ -200,7 +204,7 @@ def 文本_颠倒(欲处理文本: str) -> str:
 
 def 文本_是否为汉字(欲处理文本: str) -> bool:
     """判断非空文本是否全由基本区汉字组成。"""
-    return re.fullmatch(r"[\u4e00-\u9fff]+", 欲处理文本) is not None
+    return _基本区汉字.fullmatch(欲处理文本) is not None
 
 
 def 文本区分_只取字母(欲处理文本: str, type: int = 0) -> str | None:
@@ -216,10 +220,10 @@ def 文本区分_只取字母(欲处理文本: str, type: int = 0) -> str | None
     Raises:
         ValueError: 类型不在 0 至 2 之间。
     """
-    格式 = {0: r"[a-zA-Z]+", 1: r"[A-Z]+", 2: r"[a-z]+"}
-    if type not in 格式:
+    格式 = _英文字母.get(type)
+    if 格式 is None:
         raise ValueError("type 应为 0、1 或 2")
-    return "".join(re.findall(格式[type], 欲处理文本)) or None
+    return "".join(格式.findall(欲处理文本)) or None
 
 
 def 文本区分_只取数字(欲处理文本: str) -> str | None:
@@ -273,11 +277,15 @@ def 文本_取身份证号码(欲处理文本: str) -> list[str] | None:
 
 def 文本_取双字节字符(欲处理文本: str) -> str:
     """沿用旧名，提取码点大于 255 的字符，与具体字节编码无关。"""
+    if str.isascii(欲处理文本):
+        return ""
     return "".join(re.findall(r"[^\x00-\xff]+", 欲处理文本))
 
 
 def 文本_取网址(欲处理文本: str) -> list[str] | None:
     """提取带协议的网址，遇到空白结束，无匹配时返回 None。"""
+    if type(欲处理文本) is str and ":" not in 欲处理文本:
+        return None
     return re.findall(r"(?<![a-zA-Z0-9+.-])[a-zA-Z][a-zA-Z0-9+.-]*://\S+", 欲处理文本) or None
 
 
@@ -291,7 +299,28 @@ def 文本_取IP跟端口(欲处理文本: str) -> list[str] | None:
 
 def 文本_取邮箱号码(欲处理文本: str) -> list[str] | None:
     """提取常见的 ASCII 邮箱地址，无匹配时返回 None。"""
-    return re.findall(r"[a-zA-Z0-9_.+-]{1,64}@[a-zA-Z0-9.-]+\.[a-zA-Z]{1,63}", 欲处理文本) or None
+    位置 = str.find(欲处理文本, "@")
+    if 位置 < 0:
+        return None
+    # 短文本或首批地址密集时，一次 findall 能省去逐项匹配的开销。
+    if (
+        type(欲处理文本) is not str
+        or len(欲处理文本) <= 256
+        or 欲处理文本.find("@", 位置 + 1, 位置 + 256) >= 0
+    ):
+        return _邮箱格式.findall(欲处理文本) or None
+
+    结果 = []
+    起点 = 0
+    while 位置 >= 0:
+        # 用户名至多 64 个字符，跳过更早的起点，同时保留域名的完整搜索范围。
+        匹配 = _邮箱格式.search(欲处理文本, max(起点, 位置 - 64))
+        if not 匹配:
+            break
+        结果.append(匹配[0])
+        起点 = 匹配.end()
+        位置 = 欲处理文本.find("@", 起点)
+    return 结果 or None
 
 
 def 文本_大小写翻转(欲处理文本: str) -> str:

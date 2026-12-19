@@ -17,7 +17,17 @@ def 输入图像预处理(输入数据: np.ndarray) -> np.ndarray:
 def softmax(x: np.ndarray) -> np.ndarray:
     """展平输入并转为总和为 1 的概率向量。"""
     x = x.reshape(-1)
-    exp = np.exp(x - np.max(x))
+    最大值 = np.max(x)
+    if x.dtype.kind in "iu":
+        # 量化分数直接相减会回绕。64 位大整数还须先精确求差，避免转换时抹掉单位差。
+        if x.dtype.itemsize == 8:
+            峰值 = int(最大值)
+            差值 = np.fromiter((int(分数) - 峰值 for 分数 in x), dtype=np.float64, count=x.size)
+        else:
+            差值 = np.subtract(x, 最大值, dtype=np.float64)
+    else:
+        差值 = x - 最大值
+    exp = np.exp(差值)
     return exp / exp.sum()
 
 

@@ -39,5 +39,10 @@ def DeepL翻译(欲翻译文本: str, 源语言: str = "auto", 目标语言: str
         data=json.dumps(data).encode("utf-8"),
         timeout=15,
     )
-    result = response.json()
-    return result.get("result", {}).get("texts", [{}])[0].get("text", "")
+    响应 = response.json()
+    结果 = 响应.get("result") if isinstance(响应, dict) else None
+    候选 = 结果.get("texts") if isinstance(结果, dict) else None
+    if not isinstance(候选, list) or not 候选 or not isinstance(候选[0], dict):
+        return ""
+    译文 = 候选[0].get("text")
+    return 译文 if isinstance(译文, str) else ""

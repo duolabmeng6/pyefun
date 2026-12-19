@@ -1,7 +1,8 @@
 """列表、字典和数组的增删查改、排序与抽样。索引从 0 开始。"""
 
 import random
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from operator import itemgetter as _取子项
 from typing import Any, TypeVar
 
 _T = TypeVar("_T")
@@ -48,11 +49,11 @@ class 数组:
 
     def 从大到小(self, 下标: int = 0) -> None:
         """原地降序排列。元组及列表按指定下标的值比较。"""
-        self.排序(reverse=True, key=lambda d: _func_key(d, 下标))
+        self.排序(reverse=True, key=_排序键(下标))
 
     def 从小到大(self, 下标: int = 0) -> None:
         """原地升序排列。元组及列表按指定下标的值比较。"""
-        self.排序(key=lambda d: _func_key(d, 下标))
+        self.排序(key=_排序键(下标))
 
     def 取所有成员(self) -> list[Any]:
         """返回内部列表，调用者可直接修改。"""
@@ -63,9 +64,10 @@ class 数组:
         self.val = []
 
 
-def _func_key(d: Any, 下标: int = 0) -> Any:
+def _排序键(下标: int) -> Callable[[Any], Any]:
     """只对元组和列表取子成员，字符串等直接比较。"""
-    return d[下标] if isinstance(d, (tuple, list)) else d
+    子序列 = (tuple, list)
+    return lambda 项: 项[下标] if isinstance(项, 子序列) else 项
 
 
 def 字典_取值并删除(字典: dict, 键: Any, 失败返回值: Any = None) -> Any:
@@ -190,7 +192,7 @@ def 数组_按成员长度排序(数组: Iterable[Any]) -> list:
 
 def 数组_按子成员大小排序(数组: Iterable[Sequence], 成员索引: int) -> list:
     """按指定子成员升序返回新列表，索引越界引发 IndexError。"""
-    return sorted(数组, key=lambda i: i[成员索引])
+    return sorted(数组, key=_取子项(成员索引))
 
 
 def 数组_取随机成员数组(数组: Sequence[_T], 数量: int) -> list[_T]:

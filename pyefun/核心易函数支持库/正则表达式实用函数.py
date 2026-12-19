@@ -3,6 +3,8 @@
 import re
 from ipaddress import IPv4Address
 
+_基本区汉字 = re.compile(r"[\u4e00-\u9fff]+")
+
 
 def _整串匹配(表达式: str, 内容: str) -> str | None:
     return 内容 if re.fullmatch(表达式, 内容) else None
@@ -10,17 +12,17 @@ def _整串匹配(表达式: str, 内容: str) -> str | None:
 
 def 正则匹配数字(数字: str) -> str | None:
     """要求全文为一个或多个 ASCII 数字。"""
-    return _整串匹配(r"[0-9]+", 数字)
+    return 数字 if str.isascii(数字) and str.isdecimal(数字) else None
 
 
 def 正则匹配英文(英文: str) -> str | None:
     """要求全文为一个或多个英文字母。"""
-    return _整串匹配(r"[a-zA-Z]+", 英文)
+    return 英文 if str.isascii(英文) and str.isalpha(英文) else None
 
 
 def 正则匹配中文(中文: str) -> str | None:
     """要求全文为一个或多个基本区汉字。"""
-    return _整串匹配(r"[\u4e00-\u9fff]+", 中文)
+    return 中文 if _基本区汉字.fullmatch(中文) else None
 
 
 def 正则匹配手机号码(手机号: str) -> str | None:
@@ -48,7 +50,7 @@ def 正则匹配银行卡号(银行卡号: str) -> str | None:
 
 def 正则匹配邮政编码(邮政编码: str) -> str | None:
     """匹配六位邮政编码，允许前导零。"""
-    return _整串匹配(r"[0-9]{6}", 邮政编码)
+    return 正则匹配数字(邮政编码) if str.__len__(邮政编码) == 6 else None
 
 
 def 正则匹配IP地址(IP地址: str) -> str | None:

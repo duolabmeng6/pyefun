@@ -1,5 +1,6 @@
 """搜狗免费翻译适配器。调用会将文本发送给第三方，服务可用性需单独验证。"""
 
+import json
 import re
 
 import requests
@@ -18,7 +19,12 @@ def 搜狗翻译(欲翻译文本: str, 源语言: str = "auto", 目标语言: st
     response = requests.get(url, headers=headers, params=params, timeout=15)
     data = response.text
 
-    pattern = r'"dit":"([^"]*)"'
-    match = re.search(pattern, data)
-    text = match.group(1) if match else ""
-    return text
+    # 网页在脚本中嵌入 JSON，只解析首个 dit 字符串，保留引号、换行和 Unicode。
+    字段 = re.search(r'"dit"\s*:\s*(?=")', data)
+    if 字段 is None:
+        return ""
+    try:
+        译文, _ = json.JSONDecoder().raw_decode(data, 字段.end())
+    except json.JSONDecodeError:
+        return ""
+    return 译文

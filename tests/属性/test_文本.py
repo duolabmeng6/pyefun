@@ -1,0 +1,246 @@
+"""检查两套中文接口在 Unicode、分隔符和临时正则模式下的一致性。"""
+
+import re
+import string
+from enum import Enum
+
+from hypothesis import example, given
+from hypothesis import strategies as st
+
+from pyefun import 文本
+
+_混排 = st.text("aAbB中汉字🙂０3²ßİ\u0301\t\n　，￥\0", max_size=48)
+_原文 = _混排 | st.text(max_size=48)
+_位置 = st.integers(-60, 60) | st.integers()
+_标记 = st.text("ab中$[]|", max_size=3)
+
+
+@given(_原文, _位置, _位置)
+@example("甲🙂乙", -2, 2)
+@example("甲🙂乙", 0, -1)
+def test_按长度截取与删除互补(原文, 起点, 数量):
+    """c72ade2 修复负索引及非正长度。用删除后可复原的条件交叉检验。"""
+    左 = 文本.取文本左边(原文, 数量)
+    右 = 文本.取文本右边(原文, 数量)
+    assert 左 + 文本.文本_删左边(原文, 数量) == 原文
+    assert 文本.文本_删右边(原文, 数量) + 右 == 原文
+    assert len(左) == len(右) == min(len(原文), max(数量, 0))
+
+    剩余 = 原文[起点:]
+    插入点 = len(原文) - len(剩余)
+    片段 = 文本.取文本中间(原文, 起点, 数量)
+    删除后 = 文本.文本_删中间(原文, 起点, 数量)
+    assert 片段 == 文本.取文本左边(剩余, 数量)
+    assert 删除后[:插入点] + 片段 + 删除后[插入点:] == 原文
+
+
+@given(_原文, _标记, _标记, st.integers(-60, 60))
+@example("甲", "", "乙", -1)
+@example("aaaaa", "aa", "b", 1)
+def test_替换等于分割再连接且保留空目标例外(原文, 目标, 新串, 次数):
+    """7c86fa1 保留空目标原文，其他情况按不重叠分割的边界替换。"""
+    结果 = 文本.子文本替换(原文, 目标, 新串, 替换进行的次数=次数)
+    if not 目标:
+        assert 结果 == 原文
+    else:
+        分段 = 文本.分割文本(原文, 目标, 要返回的子文本数目=次数)
+        assert 目标.join(分段) == 原文
+        assert 新串.join(分段) == 结果
+
+
+@given(st.text("ab中[]|$\n", max_size=60), _标记, _标记)
+@example("|甲||乙|", "|", "|")
+@example("[][甲][乙", "[", "]")
+@example("ab", "", "b")
+def test_批量边界等价于最短非重叠匹配(原文, 左, 右):
+    """c72ade2 规定空边界返回空列表，单次取中间仍接受开放边界。"""
+    全部 = 文本.文本_取中间_批量(原文, 左, 右)
+    if 左 and 右:
+        匹配 = re.findall(re.escape(左) + "(.*?)" + re.escape(右), 原文, re.DOTALL)
+        assert 全部 == [项 for 项 in 匹配 if 项]
+        assert 文本.文本_取出中间文本(原文, 左, 右) == (匹配[0] if 匹配 else "")
+    else:
+        assert 全部 == []
+
+
+@given(st.text("ab中$[]|", max_size=40), _标记)
+@example("春夏秋冬", "夏秋")
+@example("abc", "ac")
+@example("abc", "")
+def test_分隔符检索和整词判断(原文, 标记):
+    """7da1bbf 用空串表示边界缺失。5d1e909 将单个字符串视作整个关键字。"""
+    位置 = 文本.寻找文本(原文, 标记)
+    assert 文本.判断文本(原文, 标记) == (位置 != -1)
+    assert 文本.判断文本s(原文, 标记) == (标记 if 标记 in 原文 else "")
+    之前 = 文本.文本_取左边(原文, 标记)
+    之后 = 文本.文本_取右边(原文, 标记)
+    if not 标记:
+        assert 之前 == 之后 == 原文
+    elif 标记 not in 原文:
+        assert 位置 == -1
+        assert 之前 == 之后 == ""
+    else:
+        assert 之前 + 标记 + 之后 == 原文
+        assert 位置 == len(之前) == 原文.index(标记)
+
+
+@given(_原文, st.lists(_标记, max_size=15))
+@example("乙甲乙", ["丙", "甲", "乙"])
+@example("甲", ["", "甲"])
+def test_多关键字按传入顺序选择首个命中(原文, 关键字):
+    命中 = [词 for 词 in 关键字 if 词 in 原文]
+    assert 文本.判断文本(原文, iter(关键字)) == bool(命中)
+    assert 文本.判断文本s(原文, iter(关键字)) == (命中[0] if 命中 else "")
+
+
+@given(st.lists(st.integers(0, 9999), max_size=12))
+@example([])
+@example([3, 8, 3])
+def test_混合记录提取只保留目标字段及顺序(编号):
+    网址 = [f"https://example.org/item/{i}" for i in 编号]
+    邮箱 = [f"a.{i}+tag@example.org" for i in 编号]
+    原文 = "无链接记录\n" + "\n".join(f"订单 {链接} {地址}" for 链接, 地址 in zip(网址, 邮箱))
+    assert 文本.文本_取邮箱号码(原文) == (邮箱 or None)
+    assert 文本.文本_取网址(原文) == (网址 or None)
+
+
+_邮箱片段 = (
+    st.text("ab9._+-@\n中 ", max_size=40)
+    | st.sampled_from(("a@b.cc", "foo+bar@example.test", "@", "a@x.", "日志 " * 100))
+    | st.integers(62, 66).map(lambda n: "x" * n + "@a." + "b" * n)
+)
+
+
+@given(st.lists(_邮箱片段, max_size=12).map("".join))
+@example("x" * 350 + "@a.b")
+@example("a@b.cc" + " " * 256 + "c@" + "d" * 300 + ".cn@e.fa")
+@example("错误@ " + "记录" * 300 + "a@b.c")
+@example("a@b.cc " * 80)
+@example("列表" * 200 + "x@")
+def test_稀疏与密集邮箱提取等价于完整扫描(原文):
+    """覆盖用户名截断、长域名、紧邻地址及无效 @，检查贪婪且互不重叠的匹配。"""
+    预期 = re.findall(r"[a-zA-Z0-9_.+-]{1,64}@[a-zA-Z0-9.-]+\.[a-zA-Z]{1,63}", 原文)
+    assert 文本.文本_取邮箱号码(原文) == (预期 or None)
+
+
+class _枚举文本(str, Enum):
+    英文 = "abc"
+    混排 = "ａｂｃ中"
+
+
+@given(st.sampled_from(list(_枚举文本)), _位置, st.integers(max_value=0))
+@example(_枚举文本.英文, 0, 0)
+def test_字符串枚举沿用切片和转换的返回类型(原文, 起点, 数量):
+    for 结果 in (文本.文本_删左边(原文, 数量), 文本.文本_删中间(原文, 起点, 数量)):
+        assert type(结果) is str and 结果 == 原文.value
+    半角 = 文本.到半角(原文)
+    assert type(半角) is str and 半角 == 文本.到半角(原文.value)
+
+
+@given(_原文)
+@example("！!　 ")
+def test_宽度转换是幂等投影(原文):
+    """混合全半角会合并字符，只有规范化后的文本才能无损往返。"""
+    半角 = 文本.到半角(原文)
+    全角 = 文本.到全角(原文)
+    assert len(原文) == len(半角) == len(全角)
+    assert 文本.到半角(半角) == 文本.到半角(全角) == 半角
+    assert 文本.到全角(全角) == 文本.到全角(半角) == 全角
+    if 原文.isascii():
+        assert 半角 == 原文
+
+
+@given(_原文)
+@example("０0AＢ中²a")
+@example("abc123XYZ")
+def test_筛选按码点保序且不混淆汉字与非ASCII(原文):
+    汉字 = "".join(字 for 字 in 原文 if "\u4e00" <= 字 <= "\u9fff")
+    assert 文本.文本_取出文本中汉字(原文) == 汉字
+    assert 文本.文本_是否为汉字(原文) == bool(汉字 and 原文 == 汉字)
+    assert 文本.文本_取双字节字符(原文) == "".join(字 for 字 in 原文 if ord(字) > 255)
+    for 类型, 字表 in enumerate(
+        (string.ascii_letters, string.ascii_uppercase, string.ascii_lowercase)
+    ):
+        预期 = "".join(字 for 字 in 原文 if 字 in 字表)
+        assert 文本.文本区分_只取字母(原文, type=类型) == (预期 or None)
+    数字 = "".join(字 for 字 in 原文 if 字.isdecimal())
+    assert 文本.文本区分_只取数字(原文) == (数字 or None)
+
+
+@given(_原文 | st.text(string.ascii_letters, max_size=20) | st.text(string.digits, max_size=20))
+@example("０１２３４５")
+@example("012345")
+@example("13900000000")
+@example("abc\n")
+def test_整串校验须与原正则的字符集合相同(原文):
+    for 函数, 模式 in (
+        (文本.正则匹配数字, r"[0-9]+"),
+        (文本.正则匹配英文, r"[a-zA-Z]+"),
+        (文本.正则匹配中文, r"[\u4e00-\u9fff]+"),
+        (文本.正则匹配邮政编码, r"[0-9]{6}"),
+        (文本.正则匹配手机号码, r"1[3-9][0-9]{9}"),
+    ):
+        assert 函数(原文) == (原文 if re.fullmatch(模式, 原文) else None)
+
+
+class _重载文本(str):
+    def __len__(self):
+        return 0
+
+    def __contains__(self, 内容):
+        return False
+
+    def find(self, *参数):
+        return -1
+
+    def isascii(self):
+        return False
+
+    isdecimal = isalpha = isascii
+
+    def translate(self, 表):
+        return super().translate(表) + "!"
+
+
+@given(_原文)
+@example("000001")
+@example("AbC")
+@example("https://example.org/ a@b.cn")
+def test_正则按底层文本匹配而半角转换保留自定义方法(原文):
+    值 = _重载文本(原文)
+    for 校验 in (文本.正则匹配数字, 文本.正则匹配英文, 文本.正则匹配邮政编码):
+        assert 校验(值) is (值 if 校验(原文) else None)
+    assert 文本.文本_取邮箱号码(值) == 文本.文本_取邮箱号码(原文)
+    assert 文本.文本_取网址(值) == 文本.文本_取网址(原文)
+    assert 文本.到半角(值) == 文本.到半角(原文) + "!"
+
+
+_表达式 = st.lists(
+    st.sampled_from(("a", "b", "()", "(x?)", "#", "(a)?", "\n", " ", "(中)", "(a|b)")),
+    min_size=1,
+    max_size=8,
+).map("".join)
+
+
+@given(
+    _表达式, st.text("aA b#中x\n", max_size=20), st.sampled_from([re.I, re.M, re.X, re.X | re.I])
+)
+@example("#()", "", re.X)
+@example("(a|b)#(中)", "A#中b", re.X | re.I)
+def test_临时正则模式下分组与本次匹配一致(表达式, 内容, 临时模式):
+    """ce7c99c 的精易接口与 c72ade2 的临时模式应按同一组匹配读取。"""
+    对象 = 文本.正则表达式类(表达式, 内容)
+    del 对象._捕获组数  # 模拟从旧版本恢复的实例。
+    for 模式 in (None, 临时模式, 0):
+        if 模式 is not None:
+            对象.匹配(内容, 模式=模式)
+        模板 = re.compile(表达式, 模式 or re.I | re.M)
+        匹配 = list(模板.finditer(内容))
+        assert 对象.取匹配数量() == len(匹配)
+        assert 对象.取子匹配数量() == (模板.groups if 匹配 else 0)
+        for i, 项 in enumerate(匹配):
+            分组 = 项.groups(default="")
+            for j, 值 in enumerate(分组):
+                assert 对象.取子匹配文本(i, j) == 值
+            assert 对象.取子匹配文本(i, len(分组)) is False
+        assert 对象.取匹配文本(len(匹配)) is False

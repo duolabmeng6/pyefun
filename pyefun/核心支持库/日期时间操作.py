@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import time
+from builtins import str as _str
 from copy import copy
 from datetime import datetime as _datetime
 from typing import TYPE_CHECKING, Self
@@ -207,8 +208,26 @@ def 取现行时间戳() -> int:
     return int(time.time())
 
 
+_纪元 = _datetime(1970, 1, 1)
+# Python 3.14 的 fromisoformat 接受 24:00:00，旧接口把它交给 Pendulum 处理。
+_标准日期 = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[ T](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9])?"
+)
+
+
 def 日期到时间戳(str: str | int = "now") -> int:
     """将日期时间文本或 Unix 秒时间戳转换为整数秒，默认使用当前时间。"""
+    # 仅处理 UTC 和上海本地时间都能表示的整数秒，保留越界和子类行为。
+    if type(str) is int and -62_135_596_800 <= str <= 253_402_271_999:
+        return str
+    if type(str) is _str and len(str) in (10, 19) and _标准日期.fullmatch(str):
+        try:
+            差值 = _datetime.fromisoformat(str) - _纪元
+        except ValueError:
+            pass  # 让原解析器决定是否接受及抛出哪种异常。
+        else:
+            # 无偏移文本一直按 UTC 解释，避免 timestamp() 使用系统本地时区。
+            return 差值.days * 86_400 + 差值.seconds
     return 日期时间(str).取时间戳()
 
 
@@ -244,6 +263,8 @@ def 取现行时间2(格式: int | str, 自定义: bool = False) -> str | None:
     else:
         return None
     时刻 = time.localtime()
+    if 模板.isascii():
+        return time.strftime(模板, 时刻)
     # Windows 3.11 的 C 运行库可能无法按当前区域设置处理中文格式字面量。
     # 保留连续的 ASCII 格式指令，非 ASCII 文本直接拼接。
     return "".join(

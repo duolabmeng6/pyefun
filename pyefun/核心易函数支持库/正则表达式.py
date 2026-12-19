@@ -83,9 +83,11 @@ class 正则表达式类:
 
     def 匹配(self, 被搜索的文本: str, 模式: int = 0) -> Self:
         """保存全部匹配并返回当前对象。非零模式只覆盖本次搜索的标志。"""
-        self.被搜索的文本 = 被搜索的文本
         表达式 = re.compile(self.prog.pattern, flags=模式) if 模式 else self.prog
         self.res: list[_匹配项] = 表达式.findall(被搜索的文本)
+        self.被搜索的文本 = 被搜索的文本
+        # 允许注释等临时模式可能改变表达式实际包含的捕获组数量。
+        self._捕获组数 = 表达式.groups
         return self
 
     def 取匹配数量(self) -> int:
@@ -101,7 +103,7 @@ class 正则表达式类:
 
     def 取子匹配文本(self, 匹配索引: int, 子表达式索引: int) -> str | Literal[False]:
         """返回指定捕获组的完整文本。没有捕获组或索引越界时返回 False。"""
-        if not self.prog.groups:
+        if not self.取子匹配数量():
             return False
         try:
             匹配项 = self.res[匹配索引]
@@ -112,7 +114,8 @@ class 正则表达式类:
 
     def 取子匹配数量(self) -> int:
         """返回每项的捕获组数，无匹配时返回 0。"""
-        return self.prog.groups if self.res else 0
+        # 旧版实例只保存了默认表达式和匹配结果。
+        return getattr(self, "_捕获组数", self.prog.groups) if self.res else 0
 
     def 取结果(self) -> list[_匹配项]:
         """返回最近一次搜索的 re.findall 结果。"""

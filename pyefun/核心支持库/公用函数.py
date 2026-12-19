@@ -73,6 +73,12 @@ def 报错信息(例外: Exception) -> list[str]:
     return 各行
 
 
+# 同行任一单引号能匹配时，首个单引号也能匹配，贪婪分组会吸收中间的引号。
+# 每行只从首个引号尝试一次，避免缺少后缀时从每个引号重复扫描整行。
+_不可取项 = re.compile(r"(?m)^[^'\n]*+'(.*)' object is not subscriptable")
+_缺少属性 = re.compile(r"(?m)^[^'\n]*+'(.*)' object has no attribute '(.*)'")
+
+
 def 提示(类型: str, 原信息: str) -> str:
     """翻译常见 Python 异常。无法识别时保留原始信息。"""
     if 类型 == "NameError":
@@ -94,7 +100,7 @@ def 提示(类型: str, 原信息: str) -> str:
         模式 = r'can only concatenate str \(not "(.*)"\) to str'
         if re.match(模式, 原信息):
             return re.sub(模式, r"字符串只能拼接字符串，请将“\1”先用 str() 转换", 原信息)
-        匹配 = re.search("'(.*)' object is not subscriptable", 原信息)
+        匹配 = _不可取项.search(原信息) if "'" in 原信息 else None
         if 匹配:
             return f"{类型中文化(匹配.group(1))}{报错_按索引取项}"
         参数缺失 = "(.*) missing 1 required positional argument: '(.*)'"
@@ -105,7 +111,7 @@ def 提示(类型: str, 原信息: str) -> str:
     if 类型 == "AttributeError":
         if 原信息 == "__enter__":
             return "需要添加此属性：" + 原信息 + 参考_enter
-        匹配 = re.search("'(.*)' object has no attribute '(.*)'", 原信息)
+        匹配 = _缺少属性.search(原信息) if "'" in 原信息 else None
         if 匹配:
             return f"{类型中文化(匹配.group(1))}{报错_无属性}‘{匹配.group(2)}’"
     if 类型 == "FileNotFoundError":

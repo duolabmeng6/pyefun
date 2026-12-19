@@ -331,16 +331,28 @@ def 文件_修改权限(路径: _路径, 权限: int = stat.S_IRWXU) -> None:
     os.chmod(路径, 权限)
 
 
-def _枚举路径(路径: _路径, 递归: bool) -> Iterator[tuple[str, bool]]:
-    """按目录顺序返回路径及其目录标志，避免跟随目录符号链接形成循环。"""
-    for 名称 in os.listdir(路径):
-        子路径 = os.path.join(路径, 名称)
-        if os.path.isdir(子路径):
-            yield 子路径, True
-            if 递归 and not os.path.islink(子路径):
-                yield from _枚举路径(子路径, 递归)
-        elif os.path.isfile(子路径):
-            yield 子路径, False
+def _枚举路径(路径: _路径, 递归: bool, *, 只取目录: bool, 名称: str = "") -> Iterator[str]:
+    """利用目录项已有的类型和名称，保留原来的深度优先顺序。"""
+    # 只缓存命中的路径和待展开的目录项，进入下一层前关闭当前目录句柄。
+    待处理: list[str | os.DirEntry[str]] = []
+    with os.scandir(路径) as 扫描:
+        for 项 in 扫描:
+            try:
+                if 项.is_dir():
+                    if 只取目录:
+                        待处理.append(项.path)
+                    if 递归 and not 项.is_symlink():
+                        待处理.append(项)
+                elif not 只取目录 and 项.is_file() and 名称 in 项.name:
+                    待处理.append(项.path)
+            except OSError:
+                # 沿用 os.path.isdir/isfile 的行为，跳过无法查询的条目。
+                continue
+    for 内容 in 待处理:
+        if isinstance(内容, os.DirEntry):
+            yield from _枚举路径(内容.path, True, 只取目录=只取目录, 名称=名称)
+        else:
+            yield 内容
 
 
 def 文件_枚举(欲寻找的目录: _路径 = ".", name: str = ".jpg", 递归子目录: bool = True) -> list[str]:
@@ -351,16 +363,12 @@ def 文件_枚举(欲寻找的目录: _路径 = ".", name: str = ".jpg", 递归�
         name: 区分大小写的子串，空字符串匹配所有文件。
         递归子目录: 是否进入子目录，不跟随目录符号链接。
     """
-    return [
-        路径
-        for 路径, 是目录 in _枚举路径(欲寻找的目录, 递归子目录)
-        if not 是目录 and name in os.path.basename(路径)
-    ]
+    return list(_枚举路径(欲寻找的目录, 递归子目录, 只取目录=False, 名称=name))
 
 
 def 目录_枚举(欲寻找的目录: _路径 = ".", 递归子目录: bool = True) -> list[str]:
     """列出目录路径。目录符号链接会列出，但不进入其目标。"""
-    return [路径 for 路径, 是目录 in _枚举路径(欲寻找的目录, 递归子目录) if 是目录]
+    return list(_枚举路径(欲寻找的目录, 递归子目录, 只取目录=True))
 
 
 def 文件_删除(欲删除的文件名: _路径) -> bool:
@@ -412,6 +420,20 @@ def 读入文本(文件名: _路径) -> str | Literal[False]:
     return 读入文件(文件名).decode("utf-8")
 
 
+def _内容相同(文件名: _路径, 数据: bytes) -> bool:
+    """逐块核对内容及文件结尾，避免在内存中保留完整的旧文件。"""
+    块大小 = 256 * 1024
+    with open(os.fspath(文件名), "rb") as 文件:
+        if len(数据) < 块大小:
+            return 文件.read(len(数据) + 1) == 数据
+        位置 = 0
+        while 块 := 文件.read(块大小):
+            if not 数据.startswith(块, 位置):
+                return False
+            位置 += len(块)
+        return 位置 == len(数据)
+
+
 @异常处理返回类型逻辑型
 def 文件_保存(文件名: _路径, 欲写入文件的数据: _文件内容) -> bool:
     """仅在文件不存在或内容有变化时写入，自动创建缺失的父目录。
@@ -424,7 +446,7 @@ def 文件_保存(文件名: _路径, 欲写入文件的数据: _文件内容) -
         写入成功或内容相同时返回 True。读取或写入失败时返回 False。
     """
     数据 = _编码文件内容(欲写入文件的数据)
-    if 文件_是否为文件(文件名) and 读入文件(文件名) == 数据:
+    if 文件_是否为文件(文件名) and _内容相同(文件名, 数据):
         return True
     return 文件_写出(文件名, 数据)
 

@@ -4,6 +4,8 @@ import math
 import random
 from collections.abc import Iterable
 
+from .类型转换 import 到整数 as _到整数
+
 
 def 四舍五入(欲被四舍五入的数值: float, 被舍入的位置: int) -> float:
     """按 Python round 舍入，正位数保留小数，负位数舍入整数部分。
@@ -70,11 +72,16 @@ def 保留位数(数值: float, 位数: int = 2) -> str:
 
 def 取最小数(数值列表: Iterable[float]) -> float:
     """返回最小数值，空序列引发 ValueError。"""
+    # 非空 range 严格单调，末项由索引取得，不能假定步长能整除区间长度。
+    if type(数值列表) is range and 数值列表:
+        return 数值列表[0] if 数值列表.step > 0 else 数值列表[-1]
     return min(数值列表)
 
 
 def 取最大数(数值列表: Iterable[float]) -> float:
     """返回最大数值，空序列引发 ValueError。"""
+    if type(数值列表) is range and 数值列表:
+        return 数值列表[-1] if 数值列表.step > 0 else 数值列表[0]
     return max(数值列表)
 
 
@@ -89,5 +96,5 @@ def 向上取整(数值: float) -> int:
 
 
 def 取整数(val: str | float) -> int:
-    """先转为浮点数再向零截断，可处理含小数点的文本，大整数可能丢失精度。"""
-    return int(float(val))
+    """与到整数相同，保留整数精度。小数和科学计数法文本按浮点数向零截断。"""
+    return _到整数(val)

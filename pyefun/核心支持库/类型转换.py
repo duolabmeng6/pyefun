@@ -27,6 +27,9 @@ def 到数值(val: str | bytes | float) -> float:
 
 def 到整数(val: str | bytes | float) -> int:
     """转换为整数，保留大整数精度。小数和科学计数法文本按浮点数向零截断。"""
+    # 常见的小数文本直接解析，避免批量转换时每一项都先触发 ValueError。
+    if type(val) is str and "." in val:
+        val = float(val)
     try:
         return int(val)
     except ValueError:

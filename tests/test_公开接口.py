@@ -85,3 +85,17 @@ def test_运行时类型可解析():
             for 方法 in vars(对象).values():
                 if inspect.isfunction(方法):
                     get_type_hints(方法)
+
+
+def test_领域和根包按相同顺序导出同一对象():
+    领域 = [ef.基础, ef.文本, ef.时间, ef.文件, ef.系统, ef.网络, ef.数据处理, ef.并发]
+    assert ef.__all__ == [名称 for 模块 in 领域 for 名称 in 模块.__all__]
+    for 模块 in 领域:
+        for 名称 in 模块.__all__:
+            assert getattr(ef, 名称) is getattr(模块, 名称)
+    # 同时捕获根包显式导入后未在领域公开的遗漏。
+    assert {
+        名称
+        for 名称, 值 in vars(ef).items()
+        if not 名称.startswith("_") and not inspect.ismodule(值)
+    } == set(ef.__all__) - {"异常显示信息"}

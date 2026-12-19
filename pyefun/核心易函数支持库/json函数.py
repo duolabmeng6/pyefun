@@ -7,8 +7,6 @@ from typing import Any
 
 __all__ = ["json到文本", "json加载"]
 
-_HTML转义表 = str.maketrans({"<": r"\u003c", ">": r"\u003e", "&": r"\u0026"})
-
 
 def json到文本(
     data: Any,
@@ -29,7 +27,7 @@ def json到文本(
         separators=(",", ": " if 缩进 else ":"),
     )
     if html编码:
-        文本 = 文本.translate(_HTML转义表)
+        文本 = 文本.replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
     if 斜杠转义:
         文本 = 文本.replace("/", r"\/")
     return 文本

@@ -1,0 +1,59 @@
+"""HTTP 返回成功后，断流和进度回调异常也不能破坏目标文件。"""
+
+import sys
+from unittest.mock import MagicMock
+
+import pytest
+import requests
+
+from pyefun.模块.文件下载 import 下载文件, 下载文件进度条
+
+
+@pytest.mark.parametrize("入口", ["下载文件", "进度条", "Selenium"])
+@pytest.mark.parametrize("已有", [False, True])
+def test_中断时保留原件且首次下载不留半成品(tmp_path, monkeypatch, 入口, 已有):
+    路径 = tmp_path / "文件.bin"
+    if 已有:
+        路径.write_bytes(b"old")
+
+    def 响应块():
+        yield b"new"
+        raise requests.exceptions.ChunkedEncodingError("模拟断流")
+
+    请求 = MagicMock()
+    响应 = 请求.return_value.__enter__.return_value
+    响应.headers = {}
+    响应.iter_content.return_value = 响应块()
+    monkeypatch.setattr(requests, "get", 请求)
+    if 入口 == "Selenium":
+        pytest.importorskip("selenium")
+        from pyefun.seleniumUtil.seleniumUtil import 下载文件 as 浏览器下载
+
+        assert 浏览器下载("模拟", 路径) is None
+    else:
+        monkeypatch.setitem(sys.modules, "tqdm", MagicMock())
+        下载 = 下载文件 if 入口 == "下载文件" else 下载文件进度条
+        with pytest.raises(requests.exceptions.ChunkedEncodingError):
+            下载("模拟", 路径)
+    assert list(tmp_path.iterdir()) == ([路径] if 已有 else [])
+    if 已有:
+        assert 路径.read_bytes() == b"old"
+
+
+def test_回调取消前后旧文件都可读(tmp_path, monkeypatch):
+    路径 = tmp_path / "文件.bin"
+    路径.write_bytes(b"old")
+    请求 = MagicMock()
+    响应 = 请求.return_value.__enter__.return_value
+    响应.headers = {"content-length": "6"}
+    响应.iter_content.return_value = [b"123", b"456"]
+    monkeypatch.setattr(requests, "get", 请求)
+
+    def 取消(百分比, *其余):
+        assert 百分比 == 50 and 路径.read_bytes() == b"old"
+        raise RuntimeError("用户取消")
+
+    with pytest.raises(RuntimeError, match="用户取消"):
+        下载文件("模拟", 路径, 取消)
+    assert 路径.read_bytes() == b"old"
+    assert list(tmp_path.iterdir()) == [路径]

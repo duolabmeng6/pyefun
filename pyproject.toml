@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyefun"
-version = "2.0.0"
+version = "2.0.1.dev0"
 description = "用中文命令处理 Python 文本、文件、日期、网络和数据"
 readme = "README.md"
 requires-python = ">=3.11"

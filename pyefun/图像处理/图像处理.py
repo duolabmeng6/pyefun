@@ -11,6 +11,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from pyefun.核心支持库._安全写入 import _安全覆盖
+
 from ._字体 import _加载字体
 
 
@@ -207,7 +209,7 @@ class 图像操作类(object):
         return 图像操作类(self.img[y1:y2, x1:x2])
 
     def 保存为文件(self, path: str | PathLike[str] | None = None) -> Self:
-        """按扩展名选择格式并覆盖已有文件。
+        """按扩展名选择格式，保存成功后才替换已有文件。
 
         Args:
             path: 带格式扩展名的文件路径，例如 result.png。要保留原图，请使用新文件名。
@@ -225,7 +227,8 @@ class 图像操作类(object):
         success, data = cv2.imencode(target.suffix, self.img)
         if not success:
             raise OSError(f"无法编码图片 {path}")
-        target.write_bytes(data.tobytes())
+        with _安全覆盖(target) as 暂存:
+            暂存.write_bytes(data.tobytes())
         return self
 
     def 到字节集(self) -> bytes:

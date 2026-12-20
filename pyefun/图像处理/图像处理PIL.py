@@ -9,6 +9,8 @@ from typing import Any, Self
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
+from pyefun.核心支持库._安全写入 import _安全覆盖
+
 from ._字体 import _加载字体
 
 
@@ -131,7 +133,7 @@ class 图像操作PIL类(object):
         return self
 
     def 保存为文件(self, path: str | PathLike[str]) -> Self:
-        """按扩展名选择格式并覆盖已有文件。
+        """按扩展名选择格式，保存成功后才替换已有文件。
 
         Args:
             path: 带格式扩展名的文件路径，例如 result.png。要保留原图，请使用新文件名。
@@ -143,7 +145,8 @@ class 图像操作PIL类(object):
             ValueError: 无法从文件扩展名判断输出格式。
             OSError: 编码或写入图片失败。
         """
-        self.img.save(path)
+        with _安全覆盖(path) as 暂存:
+            self.img.save(暂存)
         return self
 
     def 二值化(self, threshold: int = 127) -> Self:

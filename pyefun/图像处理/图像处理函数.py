@@ -5,6 +5,8 @@ from pathlib import Path
 
 from PIL import Image, ImageGrab
 
+from pyefun.核心支持库._安全写入 import _安全覆盖
+
 
 def image到字节集(image对象: Image.Image) -> bytes:
     """将图片编码为 PNG。
@@ -46,7 +48,8 @@ def 图片_修改尺寸(图片路径: str | Path, 保存地址: str | Path, 横:
     """
     with Image.open(图片路径) as im:
         output = im.resize((横, 竖), Image.Resampling.LANCZOS)
-    output.save(保存地址)
+    with _安全覆盖(保存地址) as 暂存:
+        output.save(暂存)
 
 
 def 图片_压缩(
@@ -77,11 +80,12 @@ def 图片_压缩(
         raise ValueError("压缩时必须传入 outfile")
     with Image.open(infile) as im:
         output = im.copy()
-    for q in range(quality, -1, -step):
-        output.save(outfile, quality=q)
-        size = Path(outfile).stat().st_size / 1024
-        if size <= mb:
-            break
+    with _安全覆盖(outfile) as 暂存:
+        for q in range(quality, -1, -step):
+            output.save(暂存, quality=q)
+            size = 暂存.stat().st_size / 1024
+            if size <= mb:
+                break
     return outfile, size
 
 
@@ -91,5 +95,5 @@ def 截图_取当前屏幕(图片路径: str | Path = "picture.jpg") -> None:
     Args:
         图片路径: 截图的保存位置，默认写入当前目录的 picture.jpg，已有文件会被覆盖。
     """
-    with ImageGrab.grab() as pic:
-        pic.save(图片路径)
+    with ImageGrab.grab() as pic, _安全覆盖(图片路径) as 暂存:
+        pic.save(暂存)

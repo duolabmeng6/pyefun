@@ -5,13 +5,15 @@ import shutil
 import stat
 import subprocess
 from collections.abc import Sequence
+from contextlib import nullcontext
 from pathlib import Path, PureWindowsPath
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
+from pyefun.核心支持库._安全写入 import _安全覆盖
 from pyefun.核心支持库.公用函数 import 异常处理返回类型逻辑型
 
 
-def _写入(归档: ZipFile, 根: Path, 路径: Path, 保留空目录: bool) -> None:
+def _写入(归档: ZipFile, 根: Path, 路径: Path, 保留空目录: bool, 排除: list[Path]) -> None:
     """按根目录的上级计算归档名。链接只保存目标文本，不读取目标文件。"""
     名称 = 路径.relative_to(根.parent).as_posix()
     if 路径.is_symlink():
@@ -23,9 +25,9 @@ def _写入(归档: ZipFile, 根: Path, 路径: Path, 保留空目录: bool) -> 
         if 保留空目录:
             归档.write(路径, 名称)
         for 子项 in sorted(路径.iterdir()):
-            if not 子项.is_symlink() and 子项.samefile(归档.filename):
+            if not 子项.is_symlink() and any(子项.samefile(项) for 项 in 排除):
                 continue
-            _写入(归档, 根, 子项, 保留空目录)
+            _写入(归档, 根, 子项, 保留空目录, 排除)
     elif 路径.is_file():
         归档.write(路径, 名称, ZIP_DEFLATED)
     else:
@@ -37,8 +39,13 @@ def _压缩(目标: str, 来源: str, mode: str, 保留空目录: bool) -> bool:
     根 = Path(来源).absolute()
     if not 根.exists() or (Path(目标).exists() and 根.samefile(目标)):
         return False
-    with ZipFile(目标, mode=mode) as 归档:
-        _写入(归档, 根, 根, 保留空目录)
+    输出 = Path(目标)
+    with _安全覆盖(输出) if mode == "w" else nullcontext(输出) as 实际:
+        with ZipFile(实际, mode=mode) as 归档:
+            排除 = [输出] if 输出.exists() else []
+            if mode == "w":
+                排除.append(实际.parent)
+            _写入(归档, 根, 根, 保留空目录, 排除)
     return True
 
 
@@ -49,7 +56,7 @@ def zip压缩(保存压缩包的路径: str, 欲压缩文件或者文件夹: str
     Args:
         保存压缩包的路径: 包含压缩包文件名的输出路径，父目录应已存在。
         欲压缩文件或者文件夹: 来源文件或目录。递归归档时不单独保留空目录。
-        mode: 用 `w` 覆盖，`a` 追加，`x` 仅在目标不存在时创建。
+        mode: 用 `w` 完成归档后替换原文件，`a` 原地追加，`x` 仅在目标不存在时创建。
 
     Returns:
         成功返回 True。源路径不存在、与目标相同或写入失败时返回 False。

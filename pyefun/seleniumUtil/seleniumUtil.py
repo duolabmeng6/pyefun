@@ -24,6 +24,7 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.select import Select
 from selenium.webdriver.support.ui import WebDriverWait
 
+from pyefun.核心支持库._安全写入 import _安全覆盖
 from pyefun.核心支持库.磁盘操作 import 读入文本
 
 from .browserUtil import 浏览器_是否就绪, 浏览器_获取本地Firefox
@@ -130,7 +131,7 @@ def _滚动到边缘(驱动: WebDriver, 属性: Literal["scrollLeft", "scrollTop
 
 
 def 下载文件(url: str, save_file_path: str | Path | None = None) -> str | Path | None:
-    """将文件下载到本地，覆盖同名文件。传输中断可能留下不完整的文件。
+    """将文件下载到本地，传输成功后才替换同名文件。
 
     Args:
         url: 要下载的 HTTP 或 HTTPS 文件地址。
@@ -150,7 +151,7 @@ def 下载文件(url: str, save_file_path: str | Path | None = None) -> str | Pa
     try:
         with requests.get(url, stream=True, timeout=30) as response:
             response.raise_for_status()
-            with open(save_file_path, "wb") as f:
+            with _安全覆盖(save_file_path) as 暂存, 暂存.open("wb") as f:
                 for chunk in response.iter_content(chunk_size=8192):
                     f.write(chunk)
         return save_file_path

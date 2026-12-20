@@ -15,6 +15,7 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Literal
 
+from ._安全写入 import _安全覆盖
 from .公用函数 import 异常处理返回类型逻辑型
 
 __all__ = [
@@ -97,11 +98,16 @@ def 取当前目录() -> str:
 def 复制文件(被复制的文件名: _路径, 复制到的文件名: _路径) -> bool:
     """复制文件内容，覆盖已有目标文件。父目录不存在或复制失败时返回 False。
 
+    复制完成后才替换普通文件。源和目标指向同一文件时返回 False。
+
     Args:
         被复制的文件名: 已有的源文件路径。
         复制到的文件名: 目标路径须包含文件名。请先创建目标所在目录。
     """
-    shutil.copyfile(被复制的文件名, 复制到的文件名)
+    if os.path.exists(复制到的文件名) and os.path.samefile(被复制的文件名, 复制到的文件名):
+        return False
+    with _安全覆盖(复制到的文件名) as 暂存:
+        shutil.copyfile(被复制的文件名, 暂存)
     return True
 
 
@@ -194,6 +200,9 @@ def _编码文件内容(内容: _文件内容) -> bytes:
 def 写到文件(文件名: _路径, 欲写入文件的数据: _文件内容) -> bool:
     """覆盖写入文件，要求父目录已存在。
 
+    普通文件写完并关闭后才替换，失败保留原内容。需要在目标目录创建临时文件。
+    顺着符号链接写入。多个硬链接指向同一文件时，只有本次指定的路径获得新内容。
+
     Args:
         文件名: 目标路径。
         欲写入文件的数据: 字节数据原样写入，文本使用 UTF-8，字典和列表转换为 JSON。
@@ -202,8 +211,8 @@ def 写到文件(文件名: _路径, 欲写入文件的数据: _文件内容) ->
         写入成功返回 True。数据无法序列化或写入失败时返回 False。
     """
     数据 = _编码文件内容(欲写入文件的数据)
-    with open(os.fspath(文件名), "wb") as 文件:
-        文件.write(数据)
+    with _安全覆盖(文件名) as 暂存:
+        暂存.write_bytes(数据)
     return True
 
 

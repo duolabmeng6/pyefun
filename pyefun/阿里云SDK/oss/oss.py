@@ -4,6 +4,8 @@ from collections.abc import Callable, Mapping
 from itertools import islice
 from typing import Any
 
+from pyefun.核心支持库._安全写入 import _安全覆盖
+
 from .. import _加载SDK
 
 oss2 = _加载SDK("oss2")
@@ -145,10 +147,7 @@ class 初始化Bucket(oss2.Bucket):
         process: str | None = None,
         params: _查询参数 = None,
     ) -> Any:
-        """将对象下载到本地文件。oss2 2.19.1 在发出请求前就会清空同名文件。
-
-        如果要保留旧文件，请先下载到新的临时路径，确认下载成功后再替换原文件。
-        请求失败时，目标路径可能只留下空文件或不完整的数据。
+        """将对象下载到本地文件。下载成功后才替换同名文件，SDK 异常会传给调用方。
 
         Args:
             key: 桶内的对象键，包含完整前缀，例如 `images/logo.png`。
@@ -162,15 +161,16 @@ class 初始化Bucket(oss2.Bucket):
         Raises:
             oss2.exceptions.NoSuchKey: 存储桶中没有指定的对象。
         """
-        return self.get_object_to_file(
-            key,
-            filename,
-            byte_range=byte_range,
-            headers=headers,
-            progress_callback=progress_callback,
-            process=process,
-            params=params,
-        )
+        with _安全覆盖(filename) as 暂存:
+            return self.get_object_to_file(
+                key,
+                str(暂存),
+                byte_range=byte_range,
+                headers=headers,
+                progress_callback=progress_callback,
+                process=process,
+                params=params,
+            )
 
     def 列举文件(
         self,

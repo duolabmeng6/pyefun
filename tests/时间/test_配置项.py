@@ -47,3 +47,59 @@ def test_文件读写和失败后保留原路径(tmp_path):
     配置.写配置项("界面", "名称", "新名称")
     配置.保存()
     assert 配置项().加载从文件(str(文件)).读配置项("界面", "名称") == "新名称"
+
+
+@pytest.mark.parametrize(
+    ("错误内容", "异常"),
+    [
+        ("[窗口]\n宽度=1024\n宽度=1300", configparser.DuplicateOptionError),
+        ("[窗口]\n宽度=1024\n[窗口]", configparser.DuplicateSectionError),
+        ("[窗口]\n宽度=1024\n缺少等号", configparser.ParsingError),
+    ],
+)
+def test_合并失败保留原配置与写回位置(tmp_path, 错误内容, 异常):
+    原件, 新件 = tmp_path / "甲.ini", tmp_path / "乙.ini"
+    原件.write_text(
+        "[DEFAULT]\n单位=px\n[窗口]\n宽度=800\n高度=600\n显示=%(宽度)s%(单位)s", encoding="utf-8"
+    )
+    内容 = "[DEFAULT]\n单位=pt\n[新增]\n开关=1\n" + 错误内容
+    新件.write_text(内容, encoding="utf-8")
+    设置 = 配置项().加载从文件(原件)
+    窗口 = 设置["窗口"]
+    with pytest.raises(异常):
+        设置.加载从文件(新件)
+    assert 设置.文件路径 == 原件
+    assert 窗口["显示"] == "800px"
+    assert 设置.取所有节名() == ["窗口"]
+    设置.写配置项("窗口", "高度", "720")
+    设置.保存()
+    另读 = 配置项().加载从文件(原件)
+    assert 另读["窗口"]["显示"] == "800px"
+    assert 另读["窗口"]["高度"] == "720"
+    assert 新件.read_text(encoding="utf-8") == 内容
+
+
+def test_加载失败不留下半个节且成功合并保留插值():
+    设置 = 配置项()
+    with pytest.raises(configparser.DuplicateOptionError):
+        设置.加载("[窗口]\nName=旧\nNAME=新")
+    assert 设置.取所有节名() == []
+    设置.加载("[DEFAULT]\n目录=文档\n[窗口]\n标题=%(名称)s")
+    assert 设置.加载("[窗口]\n名称=今天") is 设置
+    assert 设置["窗口"]["标题"] == "今天"
+    assert 设置.加载("[DEFAULT]\n目录=资料")["窗口"]["目录"] == "资料"
+    设置.optionxform = str
+    设置.加载("[窗口]\nName=甲\nNAME=乙")
+    assert 设置["窗口"]["Name"] == "甲"
+
+
+def test_配置保存编码失败不清空旧文件(tmp_path):
+    文件 = tmp_path / "设置.ini"
+    文件.write_text("[窗口]\n宽度=800", encoding="utf-8")
+    原件 = 文件.read_bytes()
+    设置 = 配置项().加载从文件(文件)
+    设置.写配置项("窗口", "备注", chr(0xDCFF))
+    with pytest.raises(UnicodeEncodeError):
+        设置.保存()
+    assert 文件.read_bytes() == 原件
+    assert list(tmp_path.iterdir()) == [文件]

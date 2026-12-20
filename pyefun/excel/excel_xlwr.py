@@ -8,6 +8,8 @@ import xlrd
 import xlwt
 from xlutils.copy import copy
 
+from pyefun.核心支持库._安全写入 import _安全覆盖
+
 
 class Excel:
     """打开 XLS 格式工作簿，编辑模式使用可写副本。"""
@@ -293,12 +295,16 @@ class Excel写工作簿:
         return ExcelSheet(sheetw=sh)
 
     def 保存(self, 文件路径: str) -> None:
-        """写出 XLS 文件，覆盖同名文件。
+        """写出 XLS 文件，保存成功后才替换同名文件。
 
         Args:
             文件路径: 要写入的 .xls 文件路径。要保留原文件，请指定另一个名称，保存前至少添加一张表。
         """
-        self.wb.save(文件路径)
+        if hasattr(文件路径, "write"):
+            self.wb.save(文件路径)
+            return
+        with _安全覆盖(文件路径) as 暂存:
+            self.wb.save(str(暂存))
 
 
 class Excel字体(xlwt.Font):

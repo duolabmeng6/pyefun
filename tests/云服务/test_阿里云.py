@@ -2,6 +2,7 @@
 
 import sys
 from importlib import import_module
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -173,7 +174,7 @@ def test_上传两种来源(桶):
     桶.put_object_from_file.assert_called_once_with("key", "demo.txt", **参数)
 
 
-def test_读取与下载(桶):
+def test_读取与下载(桶, tmp_path):
     参数 = dict(
         byte_range=(0, 5),
         headers={"Accept": "text/plain"},
@@ -183,8 +184,33 @@ def test_读取与下载(桶):
     )
     assert 桶.获取文件("key", **参数) is 桶.get_object.return_value
     桶.get_object.assert_called_once_with("key", **参数)
-    assert 桶.下载文件("key", "demo.txt", **参数) is 桶.get_object_to_file.return_value
-    桶.get_object_to_file.assert_called_once_with("key", "demo.txt", **参数)
+    目标 = tmp_path / "demo.txt"
+    目标.write_bytes(b"old")
+
+    def 下载(key, filename, **kwargs):
+        assert key == "key" and kwargs == 参数
+        Path(filename).write_bytes(b"abcdef")
+        return 桶.get_object_to_file.return_value
+
+    桶.get_object_to_file.side_effect = 下载
+    assert 桶.下载文件("key", str(目标), **参数) is 桶.get_object_to_file.return_value
+    assert 目标.read_bytes() == b"abcdef"
+    assert list(tmp_path.iterdir()) == [目标]
+
+
+def test_对象不存在时保留旧文件(桶, tmp_path):
+    目标 = tmp_path / "已有.txt"
+    目标.write_bytes(b"old")
+
+    def 下载(key, filename, **kwargs):
+        Path(filename).write_bytes(b"")
+        raise FileNotFoundError(key)
+
+    桶.get_object_to_file.side_effect = 下载
+    with pytest.raises(FileNotFoundError):
+        桶.下载文件("missing", str(目标))
+    assert 目标.read_bytes() == b"old"
+    assert list(tmp_path.iterdir()) == [目标]
 
 
 def test_删除保留版本与请求头(桶):

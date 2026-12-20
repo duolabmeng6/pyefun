@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from os import PathLike
 from typing import Any
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.drawing.image import Image
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.worksheet.worksheet import Worksheet
+from openpyxl.writer.excel import ExcelWriter
+
+from pyefun.核心支持库._安全写入 import _安全覆盖
 
 
 def _取行列值(对象: Excel, 序号: int, *, 按行: bool) -> list[Any]:
@@ -87,12 +92,20 @@ class Excel:
         return self.wb.sheetnames
 
     def 保存(self, 文件路径: str | PathLike[str]) -> None:
-        """写入 XLSX 文件，覆盖同名文件。
+        """写入 XLSX 文件，保存成功后才替换同名文件。
 
         Args:
             文件路径: 写入 .xlsx 文件的路径。要保留原文件，请指定另一个名称。
         """
-        self.wb.save(文件路径)
+        if hasattr(文件路径, "write") or self.wb.read_only:
+            self.wb.save(文件路径)
+            return
+        if self.wb.write_only and not self.wb.worksheets:
+            self.wb.create_sheet()
+        # openpyxl 写出中途异常时可能仍占用文件。显式关闭 ZIP，Windows 才能清理暂存目录。
+        with _安全覆盖(文件路径) as 暂存, ZipFile(暂存, "w", ZIP_DEFLATED) as 归档:
+            self.wb.properties.modified = datetime.now(timezone.utc).replace(tzinfo=None)
+            ExcelWriter(self.wb, 归档).write_data()
 
     def 置当前sheet(self, 名称: str) -> None:
         """按名称切换工作表。后续读写都作用于选中的表。

@@ -7,6 +7,8 @@ from io import StringIO
 from os import PathLike
 from pathlib import Path
 
+from pyefun.核心支持库._安全写入 import _安全覆盖
+
 __all__ = ["配置项"]
 
 
@@ -32,7 +34,7 @@ class 配置项(ConfigParser):
         """把 INI 文本合并到当前配置。同一节中的同名项会被覆盖，其他项保留。
 
         合并时可以更新已有键。一次传入的文本中，节名和同节内的键名不能重复。
-        如果解析中途失败，之前读到的内容仍可能留在当前配置中。
+        如果解析失败，已有的配置、默认值和保存路径保持不变。
 
         Args:
             内容: 包含节名和键值对的 INI 文本。读取文件请用 `加载从文件`。
@@ -54,6 +56,11 @@ class 配置项(ConfigParser):
             assert 设置.读配置项("窗口", "宽度") == "1024"
             assert 设置.读配置项("窗口", "高度") == "600"
         """
+        # ConfigParser 边读边修改。先单独检查完整输入，再按原规则合并，保留节引用和延迟插值。
+        校验 = ConfigParser(default_section=self.default_section)
+        校验.optionxform = self.optionxform
+        校验.SECTCRE = self.SECTCRE
+        校验.read_string(内容)
         self.read_string(内容)
         return self
 
@@ -69,15 +76,17 @@ class 配置项(ConfigParser):
         Raises:
             FileNotFoundError: 找不到指定的文件。
             UnicodeDecodeError: 文件内容无法按 UTF-8 解码。
+            Error: INI 语法错误时抛出对应的 configparser.Error 子类，保留原配置和保存路径。
         """
         self.加载(Path(文件路径).read_text(encoding="utf-8-sig"))
         self.文件路径 = 文件路径
         return self
 
     def 保存(self) -> None:
-        """以 UTF-8 写回文件，未指定文件路径时不执行写入。"""
+        """以 UTF-8 写回文件，失败时保留原件。未指定文件路径时不执行写入。"""
         if self.文件路径:
-            Path(self.文件路径).write_text(self.取数据(), encoding="utf-8")
+            with _安全覆盖(self.文件路径) as 暂存:
+                暂存.write_text(self.取数据(), encoding="utf-8")
 
     def 取所有项名(self, 节名: str) -> list[str]:
         """列出指定节的项名，包含从默认节继承的项。

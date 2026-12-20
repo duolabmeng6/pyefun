@@ -1,21 +1,23 @@
 """使用 requests 按块下载，支持进度回调或 tqdm 终端进度条。
 
-收到成功响应后才覆盖目标文件。写入中断时，目标路径可能留下部分内容。
+分块写入成功后才替换目标文件。传输、写入或进度回调失败时保留原文件。
 """
 
 import time
 from collections.abc import Callable
 from typing import BinaryIO
 
+from pyefun.核心支持库._安全写入 import _安全覆盖
+
 
 def _下载(url: str, 保存地址: str, 写入: Callable[[BinaryIO, bytes, int], None]) -> bool:
-    """确认状态成功后才覆盖文件，流式写入中断时可能留下部分内容。"""
+    """确认响应成功并收完数据后再替换文件。"""
     import requests
 
     with requests.get(url, stream=True, timeout=30) as 响应:
         响应.raise_for_status()
         总量 = int(响应.headers.get("content-length") or 0)
-        with open(保存地址, "wb") as 文件:
+        with _安全覆盖(保存地址) as 暂存, 暂存.open("wb") as 文件:
             for 数据 in 响应.iter_content(chunk_size=10240):
                 if 数据:
                     写入(文件, 数据, 总量)

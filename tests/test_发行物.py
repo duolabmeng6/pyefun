@@ -7,7 +7,7 @@ import pytest
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-from scripts.check_dist import check_public_paths
+from scripts.check_dist import check_public_paths, install_targets
 
 
 def test_备用转码器按需安装():
@@ -21,6 +21,22 @@ def test_备用转码器按需安装():
     assert "imageio-ffmpeg" in 包名(项目["optional-dependencies"]["video"])
     for 依赖 in (项目["dependencies"], 开发["dev"], 开发["verify"]):
         assert "imageio-ffmpeg" not in 包名(依赖)
+
+
+@pytest.mark.parametrize(
+    "用例, 预期",
+    [
+        ("pil", {"pillow"}),
+        ("qr", {"pillow", "qrcode"}),
+        ("qr-read", {"pillow", "qrcode", "pyzbar"}),
+        ("selenium", {"selenium"}),
+    ],
+)
+def test_单项安装不带入整组(tmp_path, 用例, 预期):
+    文件 = tmp_path / "示例.whl"
+    安装包, *依赖 = install_targets(文件, 用例)
+    assert 安装包 == str(文件)
+    assert {canonicalize_name(Requirement(项).name) for 项 in 依赖} == 预期
 
 
 @pytest.mark.parametrize(

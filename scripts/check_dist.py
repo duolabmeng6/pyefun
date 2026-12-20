@@ -15,11 +15,20 @@ from email.parser import BytesParser
 from pathlib import Path
 
 from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]
 VERSION = PROJECT["version"]
+
+# 单项用例复用选装组中的版本范围，不向安装包添加新的选装名。
+MINIMAL = {
+    "pil": ("image", ("pillow",)),
+    "qr": ("image", ("pillow", "qrcode")),
+    "qr-read": ("image", ("pillow", "qrcode", "pyzbar")),
+    "selenium": ("automation", ("selenium",)),
+}
 
 
 def check_public_paths(paths: Iterable[str]) -> None:
@@ -76,7 +85,9 @@ def check_files() -> Path:
             "pyproject.toml",
             "LICENSE",
             "README.md",
+            "scripts/check_dist.py",
             "tests/test_公开接口.py",
+            "tests/集成/check_选装.py",
             "示例代码/test.png",
             "示例代码/pandas/stock_data.csv",
             "示例代码/pandas/stock_data.xlsx",
@@ -87,9 +98,23 @@ def check_files() -> Path:
     return wheel
 
 
-def check_install(wheel: Path, group: str = "", pin: str = "") -> None:
+def install_targets(wheel: Path, case: str) -> list[str]:
+    """按用途选择安装包，单项安装保留原有的版本限制和平台标记。"""
+    if case == "base":
+        return [str(wheel)]
+    if case in MINIMAL:
+        group, names = MINIMAL[case]
+        requirements = {
+            canonicalize_name(Requirement(item).name): item
+            for item in PROJECT["optional-dependencies"][group]
+        }
+        return [str(wheel), *(requirements[name] for name in names)]
+    return [f"pyefun[{case}] @ {wheel.as_uri()}"]
+
+
+def check_install(wheel: Path, case: str = "base", pin: str = "") -> None:
     """从源码目录外用用户可见的依赖声明安装并执行真实调用。"""
-    print("正在验证", group or "基础包", pin, flush=True)
+    print("正在验证", case, pin, flush=True)
     with tempfile.TemporaryDirectory() as directory:
         python = (
             Path(directory) / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
@@ -97,50 +122,33 @@ def check_install(wheel: Path, group: str = "", pin: str = "") -> None:
         subprocess.run(
             ["uv", "venv", "-q", "--python", sys.executable, "venv"], cwd=directory, check=True
         )
-        target = f"pyefun[{group}] @ {wheel.as_uri()}" if group else str(wheel)
-        packages = [target, pin] if pin else [target]
+        packages = install_targets(wheel, case)
+        if pin:
+            packages.append(pin)
         subprocess.run(
             ["uv", "pip", "install", "-q", "--python", python, *packages], cwd=directory, check=True
         )
         subprocess.run(["uv", "pip", "check", "-q", "--python", python], cwd=directory, check=True)
-        if group:
-            script = ROOT / "tests" / "集成" / "check_选装.py"
-            subprocess.run([python, "-I", script, group, VERSION], cwd=directory, check=True)
-            return
-        smoke = """
-from importlib.util import find_spec
-from pathlib import Path
-import sys
-import pyefun as ef
-from pyefun import *
-from pyefun.文件 import 写到文件
-assert ef.__version__ == sys.argv[1]
-assert Path(ef.__file__).is_relative_to(sys.prefix)
-assert not any(find_spec(name) for name in ('selenium', 'cv2', 'PIL', 'dotenv', 'ujson', 'pendulum'))
-assert 取文本中间("甲A乙", 1, 2) == "A乙"
-assert 创建日期时间("2024-02-29").取日期() == "2024-02-29"
-assert 日期时间(0).到文本() == "1970-01-01 08:00:00"
-assert 日期时间("2024-01-31").增减日期时间(months=1).取日期() == "2024-02-29"
-assert [d.day for d in 时间迭代("2024-02-28", "2024-03-01").range("days")] == [28, 29, 1]
-assert 写到文件("验证.json", {"值": 3})
-assert json加载(读入文本("验证.json")) == {"值": 3}
-with eRequests() as client:
-    assert client.req is not None
-print(ef.__version__, "独立安装验证通过")
-"""
-        subprocess.run([python, "-I", "-c", smoke, VERSION], cwd=directory, check=True)
+        script = ROOT / "tests" / "集成" / "check_选装.py"
+        subprocess.run(
+            [python, "-I", "-W", "default", script, case, VERSION], cwd=directory, check=True
+        )
 
 
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("请禁用 Python 优化模式，以确保检查断言执行")
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--minimal", action="store_true", help="另测按用途单独安装的组合")
     parser.add_argument(
-        "--extras", action="store_true", help="逐组隔离安装选装依赖，另测 OpenAI 下限"
+        "--extras", action="store_true", help="验证单项安装、所有选装组和 OpenAI 下限"
     )
     args = parser.parse_args()
     wheel = check_files()
     check_install(wheel)
+    if args.minimal or args.extras:
+        for case in MINIMAL:
+            check_install(wheel, case)
     if args.extras:
         for group in PROJECT["optional-dependencies"]:
             check_install(wheel, group)

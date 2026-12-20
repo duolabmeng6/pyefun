@@ -2,16 +2,29 @@
 
 import json
 import os
+import shutil
 import sys
 from contextlib import chdir
 from importlib import import_module
+from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
+# 基础安装不应带入这些包。在已选装的环境中，导入根包时也不应提前加载它们。
+选装模块 = set(
+    "selenium cv2 PIL numpy matplotlib qrcode pyzbar dotenv ujson pendulum pypinyin "
+    "chardet imageio_ffmpeg openpyxl peewee oss2".split()
+)
+
 # 只导入无需桌面或用户配置的模块，另在专用任务里运行浏览器、模型和数据库。
 依赖 = {
+    "base": "",
+    "pil": "PIL",
+    "qr": "PIL qrcode",
+    "qr-read": "PIL qrcode pyzbar.pyzbar",
+    "selenium": "selenium pyefun.seleniumUtil",
     "time": "pendulum",
     "text": "pypinyin chardet",
     "config": "dotenv",
@@ -35,6 +48,60 @@ from unittest.mock import patch
         "aliyunsdkalimt.request.v20181012.TranslateRequest"
     ),
 }
+
+
+def 检查基础(ef):
+    """在只安装基础依赖的环境验证星号导入、标准库路径和 HTTP 会话。"""
+    from pyefun.数据处理 import 配置项
+    from pyefun.数据库 import SQLite数据库
+    from pyefun.文件 import 写到文件
+
+    assert not {名称 for 名称 in 选装模块 if find_spec(名称)}
+    命名空间 = {}
+    exec("from pyefun import *", 命名空间)
+    assert all(命名空间[名称] is getattr(ef, 名称) for 名称 in ef.__all__)
+    assert ef.取文本中间("甲A乙", 1, 2) == "A乙"
+    assert ef.文本编码转换("中文".encode("gbk"), "gbk", "utf-8") == "中文".encode()
+    assert ef.创建日期时间("2024-02-29").取日期() == "2024-02-29"
+    assert ef.日期时间(0).到文本() == "1970-01-01 08:00:00"
+    assert ef.日期时间("2024-01-31").增减日期时间(months=1).取日期() == "2024-02-29"
+    assert [d.day for d in ef.时间迭代("2024-02-28", "2024-03-01").range("days")] == [28, 29, 1]
+    assert 写到文件("验证.json", {"值": 3})
+    assert ef.json加载(ef.读入文本("验证.json")) == {"值": 3}
+    assert 配置项("[商品]\n名称=图书").读配置项("商品", "名称") == "图书"
+    with SQLite数据库(":memory:") as 数据库:
+        assert 数据库.execute("SELECT 17 AS 数量") == [{"数量": 17}]
+    with ef.eRequests() as 客户端:
+        assert 客户端.req is not None
+    if shutil.which("ffmpeg"):
+        检查音频()
+    else:
+        print("未安装系统 ffmpeg，跳过基础包音频截取")
+
+
+def 检查单项图像(组):
+    from PIL import Image
+
+    assert not any(find_spec(名称) for 名称 in ("numpy", "cv2", "matplotlib"))
+    if 组 == "pil":
+        from pyefun.图像处理 import 图像操作PIL类
+        from pyefun.图像处理.图像处理函数 import 图片_修改尺寸
+
+        assert find_spec("qrcode") is None
+        图像操作PIL类().创建空白图片(30, 20).保存为文件("原图.png")
+        图片_修改尺寸("原图.png", "缩略图.jpg", 15, 10)
+        with Image.open("缩略图.jpg") as 图片:
+            assert 图片.size == (15, 10)
+        return
+
+    from pyefun.模块.二维码 import 二维码生成, 二维码识别
+
+    图片数据 = 二维码生成("中文测试")
+    assert 图片数据.startswith(b"\x89PNG")
+    if 组 == "qr-read":
+        assert 二维码识别(图片数据) == "中文测试"
+    else:
+        assert find_spec("pyzbar") is None
 
 
 def 检查对话与图片():
@@ -127,15 +194,55 @@ def 检查音频():
         assert 输出.getnframes() == 4000
 
 
+def 检查工作簿():
+    from datetime import datetime, timezone
+    from zipfile import ZipFile
+
+    from PIL import Image
+
+    from pyefun.excel import Excel
+    from pyefun.excel.excel_openpyxl2 import 表格
+
+    Image.new("RGB", (8, 5), "red").save("插图.png")
+    工作簿 = 表格()
+    工作簿.创建空白工作簿()
+    工作簿.置内容(1, 1, "测试")
+    工作簿.置图片("B2", 图片路径="插图.png")
+    工作簿.保存("样本.xlsx")
+    工作簿.置内容(1, 2, datetime(2024, 1, 1, tzinfo=timezone.utc))
+    with TestCase().assertRaises(TypeError):
+        工作簿.保存("样本.xlsx")
+    工作簿.关闭()
+    工作簿.读取_工作簿对象("样本.xlsx", 只读=True)
+    assert 工作簿.取内容(1, 1) == "测试"
+    工作簿.关闭()
+
+    # 缺少 Pillow 时，openpyxl 可能正常保存文字却丢弃原有插图。
+    编辑 = Excel()
+    编辑.打开Excel("样本.xlsx")
+    编辑.置内容(1, 1, "修改")
+    编辑.保存("另存.xlsx")
+    编辑.关闭()
+    with ZipFile("另存.xlsx") as 文件:
+        with 文件.open("xl/media/image1.png") as 流, Image.open(流) as 图片:
+            assert 图片.size == (8, 5) and 图片.getpixel((0, 0)) == (255, 0, 0)
+
+
 def 检查(组, 版本):
     import pyefun as ef
 
     assert Path(ef.__file__).resolve().is_relative_to(sys.prefix)
     assert ef.__version__ == 版本
+    assert not 选装模块.intersection(sys.modules)
     for 名称 in 依赖[组].split():
         import_module(名称)
 
-    if 组 == "time":
+    if 组 == "base":
+        检查基础(ef)
+        print(版本, "独立安装验证通过")
+    elif 组 in ("pil", "qr", "qr-read"):
+        检查单项图像(组)
+    elif 组 == "time":
         from pendulum import DateTime
 
         assert isinstance(ef.日期时间(0).datetime(), DateTime)
@@ -150,21 +257,7 @@ def 检查(组, 版本):
     elif 组 == "config":
         assert ef.环境变量_从文本中解析("A=17\nB=ok")["A"] == "17"
     elif 组 == "excel":
-        from datetime import datetime, timezone
-
-        from pyefun.excel.excel_openpyxl2 import 表格
-
-        工作簿 = 表格()
-        工作簿.创建空白工作簿()
-        工作簿.置内容(1, 1, "测试")
-        工作簿.保存("样本.xlsx")
-        工作簿.置内容(1, 2, datetime(2024, 1, 1, tzinfo=timezone.utc))
-        with TestCase().assertRaises(TypeError):
-            工作簿.保存("样本.xlsx")
-        工作簿.关闭()
-        工作簿.读取_工作簿对象("样本.xlsx", 只读=True)
-        assert 工作簿.取内容(1, 1) == "测试"
-        工作簿.关闭()
+        检查工作簿()
     elif 组 == "mysql":
         from pymysql.cursors import Cursor
 
@@ -216,7 +309,9 @@ def 检查(组, 版本):
             assert 旧图.size == (80, 40)
     elif 组 == "ai":
         检查对话与图片()
-    elif 组 == "automation":
+    elif 组 in ("automation", "selenium"):
+        if 组 == "selenium":
+            assert not any(find_spec(名称) for 名称 in ("PIL", "pyautogui", "pygetwindow"))
         检查下载中断()
     elif 组 == "cloud":
         检查对象下载()

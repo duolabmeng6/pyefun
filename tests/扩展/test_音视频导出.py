@@ -125,6 +125,27 @@ def test_截图要求图片文件名():
         媒体.视频_截图("片段.mp4", "视频.mp4")
 
 
+def test_缩放保持音轨且可指定一个或两个尺寸(短片, tmp_path):
+    for 参数, 预期 in [
+        ({"宽度": 64}, (64, 32)),
+        ({"高度": 20}, (40, 20)),
+        ({"宽度": 50, "高度": 50}, (50, 50)),
+    ]:
+        目标 = tmp_path / f"缩放 {预期[0]}.mp4"
+        成片 = 媒体.视频_调整尺寸(短片, 目标, **参数)
+        宽, 高, _, 时长, 有声 = 实现._探测(成片)
+        assert (宽, 高) == 预期
+        assert 有声 and 时长 == pytest.approx(1, abs=0.1)
+
+
+@pytest.mark.parametrize(
+    "参数", [{}, {"宽度": 0}, {"高度": -1}, {"宽度": True}, {"宽度": 12.5}, {"高度": "2:4"}]
+)
+def test_缩放拒绝无效尺寸(参数):
+    with pytest.raises(ValueError, match="宽度|高度"):
+        媒体.视频_调整尺寸("输入.mp4", "输出.mp4", **参数)
+
+
 def test_导出只处理本地文件且不覆盖(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     输入 = Path("-输入 & 片段.mp4")

@@ -17,6 +17,8 @@ from tempfile import TemporaryDirectory
 
 from ..核心支持库._安全写入 import _文件路径
 
+_首路音视频 = ("-map", "0:V:0", "-map", "0:a:0?")
+
 
 def _转码(*参数: str | Path) -> None:
     """在非交互模式下执行，避免等待用户确认覆盖。"""
@@ -101,7 +103,39 @@ def 视频_转换格式(输入文件: str | Path, 保存地址: str | Path) -> P
         ValueError: 保存地址缺少扩展名或未得到单个非空文件。
         CalledProcessError: 没有可用画面、文件损坏或 FFmpeg 不支持所选格式。
     """
-    return _导出(输入文件, 保存地址, "-map", "0:V:0", "-map", "0:a:0?")
+    return _导出(输入文件, 保存地址, *_首路音视频)
+
+
+def 视频_调整尺寸(
+    输入文件: str | Path, 保存地址: str | Path, 宽度: int | None = None, 高度: int | None = None
+) -> Path:
+    """缩放视频，保留第一路音轨。只指定宽度或高度时按原画面像素比例计算另一边。
+
+    自动计算的一边取接近的偶数。两边都指定时按给定尺寸输出，比例不同会拉伸画面。
+    输出使用方形像素。常见 H.264 编码建议宽高都用偶数。
+
+    Args:
+        输入文件: 本地视频文件，无声视频也可以使用。
+        保存地址: 新视频路径，例如 `"预览.mp4"`。父目录须已存在。
+        宽度: 目标宽度，单位为像素。省略时按高度计算。
+        高度: 目标高度，单位为像素。省略时按宽度计算。
+
+    Returns:
+        缩放后视频的绝对路径。
+
+    Raises:
+        ValueError: 未指定宽高、尺寸不是正整数或输出格式不符合单文件要求。
+        FileNotFoundError: 找不到输入文件或目标父目录。
+        FileExistsError: 输出路径已存在。
+        CalledProcessError: 无法解码画面或编码器不支持指定尺寸或格式。
+    """
+    if 宽度 is None and 高度 is None:
+        raise ValueError("宽度和高度至少指定一项")
+    for 尺寸 in (宽度, 高度):
+        if 尺寸 is not None and (type(尺寸) is not int or 尺寸 <= 0):
+            raise ValueError("宽度和高度必须为正整数")
+    滤镜 = f"scale={宽度 or -2}:{高度 or -2},setsar=1"
+    return _导出(输入文件, 保存地址, *_首路音视频, "-vf", 滤镜)
 
 
 def 音频_转换格式(输入文件: str | Path, 保存地址: str | Path) -> Path:

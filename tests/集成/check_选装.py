@@ -261,14 +261,15 @@ def 检查音频():
 def 检查视频():
     from struct import unpack
 
-    from pyefun.ffmpeg import 视频_截图, 视频_转换格式
+    from pyefun.ffmpeg import 视频_截图, 视频_调整尺寸, 视频_转换格式
     from pyefun.ffmpeg.ffmpeg import _转码
 
     _转码("-v", "error", "-f", "lavfi", "-i", "testsrc2=s=96x48:d=1:r=10", "样片.mp4")
     成片 = 视频_转换格式("样片.mp4", "转换.mp4")
-    截图 = 视频_截图(成片, "预览.png", 时间=0.5)
+    缩小 = 视频_调整尺寸(成片, "缩小.mp4", 宽度=64)
+    截图 = 视频_截图(缩小, "预览.png", 时间=0.5)
     数据 = 截图.read_bytes()
-    assert 数据.startswith(b"\x89PNG") and unpack(">II", 数据[16:24]) == (96, 48)
+    assert 数据.startswith(b"\x89PNG") and unpack(">II", 数据[16:24]) == (64, 32)
 
 
 def 检查工作簿():

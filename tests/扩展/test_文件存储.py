@@ -9,13 +9,49 @@ from pathlib import Path
 
 import pytest
 
-from pyefun import efcFile
+from pyefun import efcFile, 文件存储
 from pyefun.文件存储 import FileStorageInterface, 文件存储管理器, 本地文件存储
 
 
-def test_英文列表方法的类型标注可在新版_python_解析():
-    for 类 in (FileStorageInterface, efcFile.FileStorageManager, efcFile.LocalFileStorage):
+def test_efcFile的六个类可使用原位置参数与英文关键字():
+    """以 duolabmeng6/efcFile 的 35f56b0 为准，离线核对 54 个操作、5 个构造和 3 个管理方法。"""
+
+    def 兼容(入口, *名称, 默认值=()):
+        签名 = inspect.signature(入口)
+        assert tuple(签名.parameters)[: len(名称)] == 名称
+        签名.bind(*名称)
+        签名.bind(**dict.fromkeys(名称))
+        if 默认值:
+            签名.bind(*名称[: -len(默认值)])
+            assert tuple(签名.parameters[k].default for k in 名称[-len(默认值) :]) == 默认值
+
+    构造 = {
+        "FileStorageManager": ("default_storage", ()),
+        "LocalFileStorage": ("storage_path", ("./storage/",)),
+        "OSSFileStorage": ("access_key secret_key endpoint bucket_name path_prefix", ("",)),
+        "S3FileStorage": (
+            "access_key secret_key endpoint_url region_name bucket_name path_prefix",
+            ("auto", "", ""),
+        ),
+        "QiniuFileStorage": ("access_key secret_key bucket_name domain path_prefix", ("",)),
+    }
+    for 名称 in ("FileStorageInterface", *构造):
+        assert 名称 in efcFile.__all__ and 名称 in 文件存储.__all__
+        类 = getattr(efcFile, 名称)
+        assert 类 is getattr(文件存储, 名称)
+        if 名称 in 构造:
+            参数, 默认值 = 构造[名称]
+            兼容(类, *参数.split(), 默认值=默认值)
+        兼容(类.put, "self", "key", "data")
+        for 方法 in (类.copy, 类.move):
+            兼容(方法, "self", "key", "to_key")
+        for 方法 in (类.get, 类.delete, 类.exists, 类.size, 类.list, 类.mime_type):
+            兼容(方法, "self", "key")
         assert inspect.signature(类.list).return_annotation == list[str]
+    管理 = efcFile.FileStorageManager
+    兼容(管理.set_storage, "self", "storage_name", "storage")
+    兼容(管理.disk, "self", "storage_name")
+    兼容(管理.get_disk, "self")
 
 
 def test_按本地路径上传和从当前位置写入二进制流(tmp_path):

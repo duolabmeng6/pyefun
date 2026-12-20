@@ -1,13 +1,44 @@
 """核对读者最常用的参数表、分册定位和返回说明。"""
 
 import ast
+import re
+from importlib import import_module
 from pathlib import Path
 
 import pytest
 
+import pyefun
 from scripts import manual
 
 手册 = Path(__file__).resolve().parents[1] / "docs" / "函数手册"
+
+
+@pytest.mark.parametrize(
+    "分册", [*manual.DOMAINS, "数据库", "调试", "编译器", "编码解码", "图像处理", "excel"]
+)
+def test_总索引覆盖包的显式导出(分册):
+    索引 = (手册 / manual.INDEX).read_text("utf-8")
+    入口 = import_module(f"pyefun.{分册}")
+    名称 = set(re.findall(rf"^\| \[(\w+)\]\({分册}\.md#", 索引, re.M))
+    assert set(入口.__all__) <= 名称
+    if 分册 in manual.DOMAINS:
+        assert set(入口.__all__) <= set(pyefun.__all__)
+
+
+def test_新增别名需要提供导入说明():
+    入口 = manual.Module("pyefun.系统", ast.parse('__all__ = ["新别名"]'), True)
+    with pytest.raises(ValueError, match="EXPORT_NOTES.*pyefun.系统.新别名"):
+        manual.chapter("系统", [入口])
+
+
+def test_总索引中的导入示例和同名接口():
+    索引 = (手册 / manual.INDEX).read_text("utf-8")
+    示例 = re.findall(r"`from (pyefun\.[\w.]+) import (\w+)`", 索引)
+    接口 = {(包名, 名称): getattr(import_module(包名), 名称) for 包名, 名称 in 示例}
+    assert 接口["pyefun.数据处理", "json到文本"] is pyefun.json到文本
+    旧接口 = 接口["pyefun.核心支持库.类型转换", "json到文本"]
+    assert 旧接口({"n": 2}) == '{"n": 2}'
+    assert pyefun.json到文本({"n": 2}) == '{"n":2}'
 
 
 def 条目(分册, 标题):

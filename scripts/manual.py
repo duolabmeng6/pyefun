@@ -73,6 +73,28 @@ PREREQUISITES = {
     "模块": "按下表选择子模块导入。普通下载、QQ 邮件和 asyncio 协程池随基础包提供。桌面操作需要可交互的图形环境。",
     "调试": "安装 `pyefun[devtools]` 中的 icecream 后，`ic` 才会输出调试信息。",
 }
+
+# 包入口还导出少量常量、实例和别名。名称取自 __all__，这里补充无法从函数签名推断的用法。
+EXPORT_NOTES = {
+    "系统": {
+        "异常显示信息": ("整数", "当前异常提示级别，修改后通过 `pyefun.异常显示信息` 读取最新值"),
+        "参考_enter": ("文本", "上下文管理器入口方法的参考链接"),
+        "报错_列表索引": ("文本", "列表索引越界提示"),
+        "报错_层级": ("文本", "调用层级的提示标题"),
+        "报错_按索引取项": ("文本", "对象不支持按索引取项的提示"),
+        "报错_无属性": ("文本", "对象没有指定属性的提示"),
+        "报错_递归": ("文本", "递归层数过深的提示"),
+        "报错_除零": ("文本", "除数为零的提示"),
+    },
+    "数据库": {"SQLite数据库": ("类别名", "`sqlite工具类` 的别名，随基础包提供")},
+    "调试": {"ic": ("可调用对象", "输出表达式和结果，缺少 icecream 时仅返回参数")},
+    "编译器": {
+        "pid": ("整数或 None", "当前受管子进程号，任务结束后恢复为 None"),
+        "上一次依赖": ("文本", "最近一次补齐依赖时成功复制的源路径，初始为空串"),
+        "日志": ("实例", "共享的日志类对象，可设置编译日志回调"),
+        "编译器配置": ("实例", "共享的编译器配置类对象，提供默认编译器路径"),
+    },
+}
 # 防止把意外写在文档字符串里的凭据示例直接发布。
 SENSITIVE = re.compile(
     r"""(?ix) (?:password|secret|api[_-]?key|token|密码|密钥)\s*[:=]\s*["'][^"']+["']
@@ -485,9 +507,20 @@ def chapter(group: str, items: list[Module]) -> tuple[str, str]:
             if exported:
                 extra = [name for name in exported if name not in defined]
                 summary = f"此入口显式导出 {len(exported)} 个名称。"
-                if extra:
+                if extra and module.name != f"pyefun.{group}":
                     summary += "其他导出项包括 " + "、".join(f"`{x}`" for x in extra) + "。"
                 lines.append(summary)
+                if extra and module.name == f"pyefun.{group}":
+                    export_rows = []
+                    notes = EXPORT_NOTES.get(group, {})
+                    target = f"{group}.md#{anchor(module.name)}"
+                    for item in extra:
+                        if item not in notes:
+                            raise ValueError(f"请在 EXPORT_NOTES 补充 {module.name}.{item} 的说明")
+                        kind, note = notes[item]
+                        export_rows.append([f"`{item}`", kind, note])
+                        rows.append(f"| [{item}]({target}) | {kind} | {note} |")
+                    lines.append(table(["包入口名称", "类型", "用途"], export_rows))
             else:
                 lines.append("此模块没有直接声明公开函数或类，动态导入与第三方接口不在此展开。")
         lines.extend(details)
@@ -519,9 +552,15 @@ def index(sources: dict[str, Module], sections: dict[str, str]) -> str:
         lines.append(f"## {title}")
         if title == "扩展和兼容模块":
             lines.append(
+                "扩展按子模块导入。表中包名链接到分册，具体导入路径见各组速查表上方的模块名。"
                 "部分扩展需要另装依赖或系统工具，详见[安装方法和支持范围](../使用教程/扩展.md)。"
             )
-        table = ["| 分类 | 常用功能 | 分册与包入口 |", "| --- | --- | --- |"]
+        else:
+            lines.append(
+                "八个领域包的公开名称也能从 `pyefun` 根包导入，支持 `from pyefun import *`。"
+                "同名的旧接口请按[导入示例](#按名称查找)区分。"
+            )
+        categories = []
         for group in names:
             label = LABELS.get(group, group)
             package = sources.get(f"pyefun.{group}")
@@ -529,12 +568,33 @@ def index(sources: dict[str, Module], sections: dict[str, str]) -> str:
                 brief(documentation(package.tree).text) if package else ""
             )
             target = f"#{anchor(label)}" if sections[group] else f"{group}.md"
-            table.append(f"| [{label}]({target}) | {intro} | [`pyefun.{group}`]({group}.md) |")
-        lines.append("\n".join(table))
+            categories.append([f"[{label}]({target})", intro, f"[`pyefun.{group}`]({group}.md)"])
+        lines.append(table(["分类", "常用功能", "分册与包入口"], categories))
     lines.extend(
         [
             "## 按名称查找",
-            "每张表对应一个实现模块。方法和属性按 `类名.成员名` 列出，点击属性名可查看读写用法。",
+            "方法和属性按 `类名.成员名` 列出。先导入类，再通过实例调用方法或读写属性。",
+            table(
+                ["要用的接口", "导入示例"],
+                [
+                    [
+                        "[紧凑 JSON](数据处理.md#json到文本)，与根包相同",
+                        "`from pyefun.数据处理 import json到文本`",
+                    ],
+                    [
+                        "[旧版 JSON](基础.md#json到文本)，保留标准库格式",
+                        "`from pyefun.核心支持库.类型转换 import json到文本`",
+                    ],
+                    [
+                        "[SQLite 数据库](数据库.md#类-sqlite工具类)",
+                        "`from pyefun.数据库 import SQLite数据库`",
+                    ],
+                    [
+                        "[带进度回调的下载](模块.md#下载文件)",
+                        "`from pyefun.模块.文件下载 import 下载文件`",
+                    ],
+                ],
+            ),
             '```python\nfrom pyefun.文本 import 取文本中间\n\nassert 取文本中间("123abc123", 3, 3) == "abc"\n```',
         ]
     )
@@ -552,9 +612,9 @@ def index(sources: dict[str, Module], sections: dict[str, str]) -> str:
         [
             "## 维护说明",
             "旧版的 `pyefun.核心支持库` 和 `pyefun.核心易函数支持库` 导入路径仍可用。"
-            "新代码可按页首分类从对应子包导入，也可使用 `import pyefun as ef`。",
+            "核心接口可用 `import pyefun as ef`。扩展接口请查对应分册的包入口和子模块。",
             f"此索引扫描了 {len(sources)} 个 Python 模块和包入口。通过 AST 读取非测试文件中的顶层公开定义，"
-            "不加载扩展、不执行示例，也不展开继承成员、动态生成接口或外部库。"
+            "另列出包入口显式导出的别名、常量和实例。生成时不加载扩展、不执行示例，也不展开继承成员或外部库。"
             "分册列出常用默认值，其他选填参数标为“可省略”。调用实例方法时无需传入 `self`。",
             "按[维护手册](../开发规范/维护手册.md)更新源码中的文档字符串，在仓库根目录生成并核对手册。"
             "手册由脚本维护，请勿直接修改生成文件。不要在文档字符串中填写真实账号、配置或凭据。",

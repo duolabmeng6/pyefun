@@ -75,13 +75,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.11", "3.14"]
-        include:
-          - os: windows-latest
-            python: "3.14"
-          - os: macos-latest
-            python: "3.14"
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7
@@ -107,6 +102,9 @@ jobs:
         run: |
           wheel=$(realpath dist/*.whl)
           uv pip install --python .venv-check/bin/python "pyefun[ocr,onnx] @ file://$wheel" onnx pillow pytest
+          uv pip check --python .venv-check/bin/python
+          versions=$(uv pip freeze --python .venv-check/bin/python | grep -Ei '^(onnxruntime|rapidocr-onnxruntime|onnx|opencv-python|pillow)==' | xargs)
+          echo "::notice::$versions"
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             echo "::notice::macOS $(sw_vers -productVersion) $(uname -m), $(.venv-check/bin/python -V)"
             .venv-check/bin/python -I -m pytest -q tests/集成/check_模型.py -k "not noto"
@@ -118,7 +116,9 @@ jobs:
         run: |
           $wheel = [Uri]::new((Resolve-Path dist/*.whl).Path).AbsoluteUri
           uv pip install --python .venv-check/Scripts/python.exe "pyefun[automation] @ $wheel" pytest
-          Write-Output "::notice::$env:ImageOS $env:RUNNER_ARCH, $(.venv-check/Scripts/python.exe -V)"
+          uv pip check --python .venv-check/Scripts/python.exe
+          $versions = (uv pip freeze --python .venv-check/Scripts/python.exe | Select-String '^(pywin32|pyautogui|pyscreeze)==') -join ' '
+          Write-Output "::notice::$env:ImageOS $env:RUNNER_ARCH, $(.venv-check/Scripts/python.exe -V), $versions"
           .venv-check/Scripts/python.exe -I -m pytest -q tests/集成/check_桌面.py
 
   integration:
@@ -144,7 +144,7 @@ jobs:
           python -I -m pytest -q tests/集成/check_数据库.py tests/集成/check_MongoDB.py tests/集成/check_浏览器.py
       - name: 无头 Firefox 读取本地中文页
         run: |
-          echo "::notice::$(firefox --version), $(geckodriver --version | head -1)"
+          echo "::notice::$(firefox --version), $(geckodriver --version | head -1), $(.venv-services/bin/python -I -c 'import selenium; print(selenium.__version__)')"
           .venv-services/bin/python -I -m pytest -q tests/集成/check_Firefox.py
       - name: 编译并从空目录运行独立程序
         run: |

@@ -7,14 +7,18 @@ from pathlib import Path
 
 import pytest
 
+import pyefun
 from pyefun.编译器 import 编译_nuitka, 编译_pyinstaller
 
 程序 = """\
 import sys
-from pyefun import __version__, 到整数, 日期时间
+import pyefun as ef
+from pyefun import *
 
+导入数 = sum(globals()[名称] is getattr(ef, 名称) for 名称 in ef.__all__)
 月末 = 日期时间("2024-01-31").增减日期时间(months=1).取日期()
-print(__version__, 月末, 到整数(sys.argv[1]), sys.argv[2])
+print(ef.__version__, 月末, 到整数(sys.argv[1]), sys.argv[2])
+print(导入数, 取文本左边("甲乙", 1), 文本_取左边("甲乙", "乙"))
 """
 
 
@@ -46,4 +50,6 @@ def test_编译并独立运行中文接口(工具: str, tmp_path: Path, monkeypa
         timeout=30,
     )
     assert 结果.returncode == 0, 结果.stderr
-    assert 结果.stdout == f"{version('pyefun')} 2024-02-29 9007199254740993 青禾 书店\n"
+    assert 结果.stdout == (
+        f"{version('pyefun')} 2024-02-29 9007199254740993 青禾 书店\n{len(pyefun.__all__)} 甲 甲\n"
+    )

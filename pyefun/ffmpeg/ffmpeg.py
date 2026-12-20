@@ -6,6 +6,7 @@
 """
 
 import json
+import math
 import os
 import shlex
 import shutil
@@ -51,7 +52,7 @@ def _另存新文件(临时: Path, 目标: Path) -> None:
             raise
 
 
-def _导出(输入文件: str | Path, 保存地址: str | Path, *选项: str) -> Path:
+def _导出(输入文件: str | Path, 保存地址: str | Path, *选项: str, 起点: str | None = None) -> Path:
     """把本地文件转为单个新文件。临时目录隔离半成品和 FFmpeg 的序列文件名。"""
     源 = _文件路径(os.fspath(输入文件)).absolute()
     目标 = _文件路径(os.fspath(保存地址)).absolute()
@@ -70,6 +71,7 @@ def _导出(输入文件: str | Path, 保存地址: str | Path, *选项: str) ->
             "empty_output",
             "-protocol_whitelist",
             "file",
+            *(["-ss", 起点] if 起点 is not None else []),
             "-i",
             源,
             *选项,
@@ -121,6 +123,43 @@ def 音频_转换格式(输入文件: str | Path, 保存地址: str | Path) -> P
         CalledProcessError: 缺少音轨、输入损坏或 FFmpeg 不支持所选格式。
     """
     return _导出(输入文件, 保存地址, "-map", "0:a:0", "-vn")
+
+
+def _时间偏移(时间: float | str) -> str:
+    """将秒数和带小数的时分秒统一为 FFmpeg 可读取的非负秒数。"""
+    if isinstance(时间, str) and ":" in 时间:
+        整秒, 点, 小数 = 时间.partition(".")
+        if 点 and not 小数.isdecimal():
+            raise ValueError("秒的小数部分需要填写数字")
+        时间 = str(_秒数(整秒)) + 点 + 小数
+    if isinstance(时间, bool) or not isinstance(时间, (int, float, str)):
+        raise ValueError("时间需要填写秒数或时间文本")
+    秒 = float(时间)
+    if not math.isfinite(秒) or 秒 < 0:
+        raise ValueError("时间需要填写非负有限秒数")
+    return f"{秒:.6f}"
+
+
+def 视频_截图(输入文件: str | Path, 保存地址: str | Path, 时间: float | str = 0) -> Path:
+    """从指定时间截取一帧，省略时间时保存第一帧。
+
+    Args:
+        输入文件: 本地视频文件，截取第一路画面，跳过附带的封面。
+        保存地址: 新图片路径，支持 JPG、JPEG、PNG、BMP 和 WebP。父目录须已存在。
+        时间: 从视频开头算起的秒数，也可传入 `分:秒` 或 `时:分:秒`，例如 `"01:02.5"`。
+
+    Returns:
+        图片的绝对路径。
+
+    Raises:
+        ValueError: 时间无效、图片扩展名不支持或未得到单个非空文件。
+        FileNotFoundError: 找不到输入文件或目标父目录。
+        FileExistsError: 输出路径已存在。
+        CalledProcessError: 视频损坏、指定时刻后没有画面或 FFmpeg 缺少所需编码器。
+    """
+    if Path(保存地址).suffix.lower() not in {".jpg", ".jpeg", ".png", ".bmp", ".webp"}:
+        raise ValueError("请使用 JPG、JPEG、PNG、BMP 或 WebP 图片扩展名")
+    return _导出(输入文件, 保存地址, "-map", "0:V:0", "-frames:v", "1", 起点=_时间偏移(时间))
 
 
 def 获取_视频_信息(path: str | Path) -> None:

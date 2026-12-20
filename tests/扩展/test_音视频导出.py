@@ -78,6 +78,53 @@ def test_从视频转出可读的音频(短片, tmp_path):
     assert not (tmp_path / "无画面.mp4").exists()
 
 
+def test_截图按时间取一帧且越界不生成文件(短片, tmp_path):
+    from PIL import Image
+
+    路径 = 媒体.视频_截图(短片, tmp_path / "封面 %03d.png", 时间="00:00:00.5")
+    assert 路径.name == "封面 %03d.png"
+    with Image.open(路径) as 图片:
+        assert 图片.size == (96, 48)
+        画面 = 图片.convert("RGB").tobytes()
+    目标帧 = subprocess.check_output(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-i",
+            短片,
+            "-vf",
+            "select=eq(n\\,5)",
+            "-frames:v",
+            "1",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+            "-",
+        ]
+    )
+    assert 画面 == 目标帧
+    封面 = 媒体.视频_截图(短片, tmp_path / "第一帧.jpg")
+    assert 封面.read_bytes().startswith(b"\xff\xd8")
+    with pytest.raises(subprocess.CalledProcessError):
+        媒体.视频_截图(短片, tmp_path / "越界.jpg", 2)
+    assert not (tmp_path / "越界.jpg").exists()
+
+
+@pytest.mark.parametrize(
+    "时间", [-1, float("nan"), float("inf"), True, "00:60", "坏时间", "01:02.x"]
+)
+def test_截图排除无效的时间(时间):
+    with pytest.raises(ValueError):
+        媒体.视频_截图("片段.mp4", "截图.png", 时间)
+
+
+def test_截图要求图片文件名():
+    with pytest.raises(ValueError, match="图片"):
+        媒体.视频_截图("片段.mp4", "视频.mp4")
+
+
 def test_导出只处理本地文件且不覆盖(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     输入 = Path("-输入 & 片段.mp4")

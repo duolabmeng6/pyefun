@@ -132,8 +132,9 @@ def 检查基础(ef):
         assert 客户端.req is not None
     if shutil.which("ffmpeg"):
         检查音频()
+        检查视频()
     else:
-        print("未安装系统 ffmpeg，跳过基础包音频截取")
+        print("未安装系统 ffmpeg，跳过基础包音视频检查")
 
 
 def 检查单项图像(组):
@@ -255,6 +256,19 @@ def 检查音频():
     还原 = 音频_转换格式(无损, "还原.wav")
     with wave.open(str(还原), "rb") as 输出:
         assert 输出.getnframes() == 4000 and 输出.getframerate() == 8000
+
+
+def 检查视频():
+    from struct import unpack
+
+    from pyefun.ffmpeg import 视频_截图, 视频_转换格式
+    from pyefun.ffmpeg.ffmpeg import _转码
+
+    _转码("-v", "error", "-f", "lavfi", "-i", "testsrc2=s=96x48:d=1:r=10", "样片.mp4")
+    成片 = 视频_转换格式("样片.mp4", "转换.mp4")
+    截图 = 视频_截图(成片, "预览.png", 时间=0.5)
+    数据 = 截图.read_bytes()
+    assert 数据.startswith(b"\x89PNG") and unpack(">II", 数据[16:24]) == (96, 48)
 
 
 def 检查工作簿():
@@ -387,6 +401,7 @@ def 检查(组, 版本):
         # 即使本机装了 FFmpeg，也要验证选装包提供的备用转码程序。
         with patch.dict(os.environ, {"PATH": "", "IMAGEIO_FFMPEG_EXE": ""}):
             检查音频()
+            检查视频()
     elif 组 == "ocr":
         from PIL import Image
 

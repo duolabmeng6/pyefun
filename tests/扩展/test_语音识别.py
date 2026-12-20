@@ -61,6 +61,8 @@ def test_可选模型与本地要求():
         "wenet-yue",
         "x-asr",
         "zipformer-small",
+        "qwen3-asr",
+        "funasr-nano",
         "whisper-tiny",
         "whisper-base",
     }
@@ -98,6 +100,8 @@ def test_模型不存在或参数错误不联网(tmp_path, monkeypatch):
         {"线程数": True},
         {"语言": "en"},
         {"模型": "whisper-base", "语言": "无效"},
+        {"模型": "funasr-nano", "语言": "de"},
+        {"模型": "qwen3-asr", "语言": "无效"},
         {"分段秒数": 30},
         {"静音阈值": -1},
     ):

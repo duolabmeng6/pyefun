@@ -184,6 +184,62 @@ def test_预下载不能误用父目录中其他模型的同名文件(准备, tm
     准备.请求.assert_called_once()
 
 
+@pytest.mark.parametrize(
+    "名称,入口,目录名,语言,语种,文件",
+    [
+        (
+            "qwen3-asr",
+            "from_qwen3_asr",
+            "tokenizer",
+            "yue",
+            "Cantonese",
+            {
+                "conv_frontend": "conv_frontend.onnx",
+                "encoder": "encoder.int8.onnx",
+                "decoder": "decoder.int8.onnx",
+            },
+        ),
+        (
+            "funasr-nano",
+            "from_funasr_nano",
+            "Qwen3-0.6B",
+            "zh",
+            "中文",
+            {
+                "encoder_adaptor": "encoder_adaptor.int8.onnx",
+                "llm": "llm.int8.onnx",
+                "embedding": "embedding.int8.onnx",
+            },
+        ),
+    ],
+)
+def test_完整解压分词器并逐段指定语言(准备, tmp_path, 名称, 入口, 目录名, 语言, 语种, 文件):
+    准备.制作(名称)
+    录音 = tmp_path / "长句.wav"
+    with wave.open(str(录音), "wb") as 音频:
+        音频.setparams((1, 2, 16000, 0, "NONE", ""))
+        音频.writeframes(b"\x00\x02" * 16000 * 18)
+    工厂 = getattr(准备.工厂, 入口)
+    流 = 工厂.return_value.create_stream.return_value
+    流.result = SimpleNamespace(text="早上好")
+    识别器 = ai.离线语音识别(模型=名称, 语言=语言, 分段秒数=28)
+    assert 识别器.识别(录音) == [(0, 12, "早上好"), (12, 18, "早上好")]
+    assert 流.set_option.call_count == 2
+    流.set_option.assert_called_with("language", 语种)
+    目录 = ai.下载语音模型(名称)
+    参数 = 工厂.call_args.kwargs
+    for 键, 文件名 in 文件.items():
+        assert 参数[键] == str(目录 / 文件名)
+    assert 参数["tokenizer"] == str(目录 / 目录名)
+    assert (目录 / 目录名 / "vocab.json").read_bytes() == b"test"
+    assert 参数["max_new_tokens"] >= 256
+    (目录 / 目录名 / "merges.txt").unlink()
+    with pytest.raises(FileNotFoundError, match="merges.txt"):
+        ai.离线语音识别(模型=名称)
+    工厂.assert_called_once()
+    准备.请求.assert_called_once()
+
+
 def test_镜像和回调参数错误不发请求(准备, monkeypatch):
     with pytest.raises(TypeError):
         ai.下载语音模型(进度回调="显示进度")

@@ -67,6 +67,40 @@ _预设 = {
         187693225,
         "257936ea9a64cbe33200274e6367fc26d373ff6ca58b996b15108ffd6b9f6148",
     ),
+    "qwen3-asr": _模型包(
+        "sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
+        "阿里巴巴",
+        "qwen3_asr",
+        "千问 0.6B，中文、方言和多语言",
+        4096,
+        878702423,
+        "393f8a14e2f5fb96746aaab342997a40641001fbd5bf9592a080a8329178ee96",
+        (
+            "conv_frontend.onnx",
+            "encoder.int8.onnx",
+            "decoder.int8.onnx",
+            "tokenizer/vocab.json",
+            "tokenizer/merges.txt",
+            "tokenizer/tokenizer_config.json",
+        ),
+    ),
+    "funasr-nano": _模型包(
+        "sherpa-onnx-funasr-nano-int8-2025-12-30",
+        "阿里巴巴",
+        "funasr_nano",
+        "Fun-ASR-Nano 完整版，中英日和中文方言",
+        4096,
+        841730611,
+        "eb43d7ccc2e86b243f6a03b7df361033dda66db9523d1a92bf6aca2b50c9476b",
+        (
+            "encoder_adaptor.int8.onnx",
+            "llm.int8.onnx",
+            "embedding.int8.onnx",
+            "Qwen3-0.6B/vocab.json",
+            "Qwen3-0.6B/merges.txt",
+            "Qwen3-0.6B/tokenizer.json",
+        ),
+    ),
     "fireredasr2-ctc": _模型包(
         "sherpa-onnx-fire-red-asr2-ctc-zh_en-int8-2026-02-25",
         "小红书",
@@ -169,6 +203,43 @@ _预设 = {
     ),
 }
 
+# 两种生成式模型接收自然语言提示，所需的语种名称不同。
+_千问语言 = {
+    "zh": "Chinese",
+    "en": "English",
+    "yue": "Cantonese",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "ar": "Arabic",
+    "de": "German",
+    "fr": "French",
+    "es": "Spanish",
+    "pt": "Portuguese",
+    "id": "Indonesian",
+    "it": "Italian",
+    "ru": "Russian",
+    "th": "Thai",
+    "vi": "Vietnamese",
+    "tr": "Turkish",
+    "hi": "Hindi",
+    "ms": "Malay",
+    "nl": "Dutch",
+    "sv": "Swedish",
+    "da": "Danish",
+    "fi": "Finnish",
+    "pl": "Polish",
+    "cs": "Czech",
+    "fil": "Filipino",
+    "fa": "Persian",
+    "el": "Greek",
+    "hu": "Hungarian",
+    "mk": "Macedonian",
+    "ro": "Romanian",
+}
+_提示语言 = {
+    "qwen3_asr": _千问语言,
+    "funasr_nano": {"zh": "中文", "en": "英文", "ja": "日文", "yue": "粤语"},
+}
 _语言 = {
     "paraformer": {"auto", "zh"},
     "sense_voice": {"auto", "zh", "en", "ja", "ko", "yue"},
@@ -226,16 +297,63 @@ def _模型路径(配置: _模型包, 模型目录: str | Path | None, *, 兼容
     return 子目录
 
 
+def _流选项(模型: str, 引擎: str, 语言: str) -> dict[str, str]:
+    if 语言 != "auto" and 引擎 in _提示语言:
+        if 提示 := _提示语言[引擎].get(语言):
+            return {"language": 提示}
+    if 语言 not in _语言.get(引擎, {"auto"}):
+        raise ValueError(f"{模型} 不支持所选语言，可传 auto 使用默认识别方式")
+    if 引擎 == "fire_red_asr":
+        # AED 默认每秒最多输出 8 个词元，语速快时会截掉后半句话。
+        return {"max_token_per_second": "16"}
+    return {}
+
+
+def _模型参数(配置: _模型包, 目录: Path, 语言: str) -> dict[str, Any]:
+    文件 = [str(目录 / 名称) for 名称 in 配置.文件]
+    if 配置.引擎 in {"qwen3_asr", "funasr_nano"}:
+        # 前三个文件是推理权重，分词器加载剩余文件所在的目录。
+        分词器 = str(Path(文件[3]).parent)
+        if 配置.引擎 == "qwen3_asr":
+            return dict(
+                conv_frontend=文件[0],
+                encoder=文件[1],
+                decoder=文件[2],
+                tokenizer=分词器,
+                max_new_tokens=256,
+            )
+        return dict(
+            encoder_adaptor=文件[0],
+            llm=文件[1],
+            embedding=文件[2],
+            tokenizer=分词器,
+            max_new_tokens=512,
+        )
+    if 配置.引擎 == "paraformer":
+        return {"tokens": 文件[0], "paraformer": 文件[1]}
+    if 配置.引擎 in {"whisper", "fire_red_asr", "transducer"}:
+        参数: dict[str, Any] = {"tokens": 文件[0], "encoder": 文件[1], "decoder": 文件[2]}
+        if 配置.引擎 == "whisper":
+            参数.update(enable_segment_timestamps=True, language="" if 语言 == "auto" else 语言)
+        if 配置.引擎 == "transducer":
+            参数["joiner"] = 文件[3]
+        return 参数
+    # SenseVoice 和各类单文件 CTC 共用同一组路径参数。
+    参数 = {"tokens": 文件[0], "model": 文件[1]}
+    if 配置.引擎 == "sense_voice":
+        参数.update(language=语言, use_itn=True)
+    return 参数
+
+
 def _加载模型(
     模型目录: str | Path | None, 模型: str, 语言: str, 线程数: int, 自动下载: bool | None
-) -> Any:
+) -> tuple[Any, dict[str, str]]:
     from ._语音下载 import _安装, _检查本地
 
     配置 = _取配置(模型)
     if type(线程数) is not int or 线程数 < 1:
         raise ValueError("线程数必须是正整数")
-    if 语言 not in _语言.get(配置.引擎, {"auto"}):
-        raise ValueError(f"{模型} 不支持所选语言，可传 auto 使用默认识别方式")
+    选项 = _流选项(模型, 配置.引擎, 语言)
     if 自动下载 is None:
         自动下载 = 模型目录 is None
     if not isinstance(自动下载, bool):
@@ -251,18 +369,7 @@ def _加载模型(
         raise ModuleNotFoundError("离线识别需要安装 pyefun[asr]") from 错误
     if 自动下载:
         _安装(配置, 目录)
-    参数: dict[str, Any] = {"num_threads": 线程数, "provider": "cpu"}
-    文件 = [str(目录 / 名称) for 名称 in 配置.文件]
-    # 入口只来自内置清单。各 CTC 模型共享 tokens 和 model 两个文件参数。
+    # 入口仅取自内置清单。
     创建 = getattr(OfflineRecognizer, f"from_{配置.引擎}")
-    if 配置.引擎 == "paraformer":
-        return 创建(tokens=文件[0], paraformer=文件[1], **参数)
-    if 配置.引擎 == "sense_voice":
-        参数.update(language=语言, use_itn=True)
-    if 配置.引擎 in {"whisper", "fire_red_asr", "transducer"}:
-        if 配置.引擎 == "whisper":
-            参数.update(enable_segment_timestamps=True, language="" if 语言 == "auto" else 语言)
-        if 配置.引擎 == "transducer":
-            参数["joiner"] = 文件[3]
-        return 创建(tokens=文件[0], encoder=文件[1], decoder=文件[2], **参数)
-    return 创建(tokens=文件[0], model=文件[1], **参数)
+    参数 = _模型参数(配置, 目录, 语言)
+    return 创建(num_threads=线程数, provider="cpu", **参数), 选项

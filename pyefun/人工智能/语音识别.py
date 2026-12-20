@@ -114,9 +114,11 @@ class 离线语音识别:
             模型目录: 已解压的模型目录或其父目录。省略时使用本机模型缓存。
             模型: `取语音模型列表()` 中的模型名称。默认用轻量中文模型。
             语言: 所有模型都可用默认值 auto。Paraformer 可传 zh，SenseVoice 可指定
-                zh、en、ja、ko、yue，Whisper 可指定其支持的语言代码。其他模型只接受 auto。
+                zh、en、ja、ko、yue，Fun-ASR-Nano 完整版可指定 zh、en、ja、yue。
+                千问和 Whisper 可指定各自支持的语言代码。其他模型只接受 auto。
             线程数: 推理使用的 CPU 线程数，至少为 1。
             分段秒数: 每段最多处理的整数秒数，范围 1 至 28。连续语音到达上限会断开。
+                qwen3-asr 和 funasr-nano 为文字输出预留上下文，每段最多 12 秒。
             静音阈值: 16 位采样值的绝对值上限，范围 0 至 32767。
                 连续 0.5 秒未超过此值时结束当前段，调低可保留较轻的声音。
                 一段内有声帧合计不足 80 毫秒会被忽略。
@@ -133,9 +135,9 @@ class 离线语音识别:
             raise ValueError("分段秒数须为 1 至 28 的整数")
         if type(静音阈值) is not int or not 0 <= 静音阈值 <= 32767:
             raise ValueError("静音阈值须为 0 至 32767 的整数")
-        self._引擎 = _加载模型(模型目录, 模型, 语言, 线程数, 自动下载)
-        self._模型 = 模型
-        self._分段秒数 = 分段秒数
+        self._引擎, self._流选项 = _加载模型(模型目录, 模型, 语言, 线程数, 自动下载)
+        # 两个生成式模型的声音、提示和转写共用上下文。过长的快句可能漏识别末尾。
+        self._分段秒数 = min(分段秒数, 12) if 模型 in {"qwen3-asr", "funasr-nano"} else 分段秒数
         self._静音阈值 = 静音阈值
 
     def _迭代(self, 音频文件: str | Path) -> Iterator[字幕片段]:
@@ -143,9 +145,8 @@ class 离线语音识别:
             for 位置, 采样 in 各段:
                 声音 = array("f", (值 / 32768 for 值 in 采样))
                 流 = self._引擎.create_stream()
-                if self._模型 == "fireredasr2":
-                    # AED 默认每秒最多输出 8 个词元，语速快时会截掉后半句话。
-                    流.set_option("max_token_per_second", "16")
+                for 键, 值 in self._流选项.items():
+                    流.set_option(键, 值)
                 流.accept_waveform(_采样率, 声音)
                 self._引擎.decode_stream(流)
                 yield from _时间轴(流.result, 位置 / _采样率, (位置 + len(采样)) / _采样率)

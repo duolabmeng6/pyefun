@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import closing
+from typing import BinaryIO
 from xml.etree import ElementTree
 
 from ._对象存储 import _服务地址, _检查配置, _检查长度
@@ -63,7 +64,7 @@ class OSS文件存储(_磁盘):
         self.auth = 获取授权(访问密钥ID, 访问密钥)
         self.bucket = 初始化Bucket(self.auth, 端点, 存储桶)
 
-    def _写入(self, 键: str, 数据: bytes) -> bool:
+    def _写入(self, 键: str, 数据: bytes | BinaryIO) -> bool:
         _检查响应(self.bucket.上传文件(键, 数据).status)
         return True
 

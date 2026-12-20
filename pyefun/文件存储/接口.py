@@ -1,5 +1,10 @@
 """文件存储的通用操作。盘和管理器都能使用下列中文方法与对应的 efcFile 英文方法。"""
 
+import os
+from pathlib import Path
+from typing import BinaryIO
+
+from ..核心支持库._安全写入 import _文件路径
 from ._协议 import _英文接口
 
 
@@ -11,17 +16,38 @@ class 文件存储接口(_英文接口):
     自定义存储可以继承本类并实现 put、get、delete、move、copy、exists、size、list、mime_type。
     """
 
-    def 写入(self, 路径: str, 数据: bytes | bytearray | memoryview) -> bool:
+    def 写入(self, 路径: str, 数据: bytes | bytearray | memoryview | BinaryIO) -> bool:
         """写入或替换一个文件，对应 `put(key, data)`。保存文本请用 `写入文本`。
 
         Args:
             路径: 包含文件名的盘内相对路径。
-            数据: 要保存的二进制数据，允许长度为零。
+            数据: 字节数据或以二进制方式打开的流，允许长度为零。流从当前位置读取，
+                用完仍由调用方关闭。不可定位或已经读过一部分的流会暂存到临时文件。
 
         Returns:
             成功返回 True。
         """
         return self.put(路径, 数据)
+
+    def 上传文件(self, 本地路径: str | Path, 目标路径: str) -> bool:
+        """将本地普通文件写入存储盘。内置存储按流读取，文件可大于可用内存。
+
+        Args:
+            本地路径: 已存在的本地源文件，由本方法负责打开和关闭。
+            目标路径: 含文件名的盘内相对路径。已有同名对象可能被覆盖。
+
+        Returns:
+            成功返回 True。以服务商的对象大小和单次请求限制为准。
+
+        Raises:
+            FileNotFoundError: 找不到本地普通文件。
+            PermissionError: 目标盘只读或没有文件读取权限。
+        """
+        源 = _文件路径(os.fspath(本地路径))
+        if not 源.is_file():
+            raise FileNotFoundError(f"找不到本地普通文件 {源}")
+        with 源.open("rb") as 文件:
+            return self.put(目标路径, 文件)
 
     def 读取(self, 路径: str) -> bytes:
         """读取完整的二进制内容，对应 `get(key)`。请为大文件预留内存。

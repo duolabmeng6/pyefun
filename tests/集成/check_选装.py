@@ -266,6 +266,8 @@ def 检查OSS存储():
                 "<Type>Normal</Type><Size>2</Size><StorageClass>Standard</StorageClass>"
                 "</Contents></ListBucketResult>"
             ).encode()
+        elif 路径 == "/归档/音频.wav" and 请求.method == "PUT":
+            assert 请求.body.read() == b"wave"
         elif 请求.method == "PUT" and "x-oss-copy-source" in 请求.headers:
             assert unquote(请求.headers["x-oss-copy-source"]) == "/test-bucket/归档/原 件"
             正文 = b"<CopyObjectResult><ETag>x</ETag></CopyObjectResult>"
@@ -280,12 +282,15 @@ def 检查OSS存储():
         return 响应
 
     with patch.object(requests.Session, "send", side_effect=发送):
+        Path("语音.wav").write_bytes(b"wave")
+        assert 盘.上传文件("语音.wav", "音频.wav")
         assert 盘.写入("原 件", b"ok")
         assert 盘.读取("原 件") == b"ok"
         assert 盘.取大小("原 件") == 2 and 盘.取MIME类型("原 件") == "text/plain"
         assert 盘.列举() == ["a", "b"]
         assert 盘.移动("原 件", "归档/新件")
     assert 操作 == [
+        ("PUT", "/归档/音频.wav"),
         ("PUT", "/归档/原 件"),
         ("GET", "/归档/原 件"),
         ("HEAD", "/归档/原 件"),
@@ -361,7 +366,7 @@ def 检查七牛存储():
     import requests
     from qiniu.http.endpoint import Endpoint
     from qiniu.http.region import Region, ServiceName
-    from qiniu.utils import entry
+    from qiniu.utils import entry, urlsafe_base64_encode
 
     示例 = [片段.运行() for 片段 in 收集示例() if 片段.安装组 == "qiniu"]
     创建 = next(环境["创建素材盘"] for 环境 in 示例 if "创建素材盘" in 环境)
@@ -377,6 +382,8 @@ def 检查七牛存储():
     完整键 = "素材/" + 文件名
     源, 目标 = entry("bucket", 完整键), entry("bucket", "素材/已读")
     操作 = []
+    分片路径 = f"/buckets/bucket/objects/{urlsafe_base64_encode('素材/视频.mp4')}/uploads"
+    分片 = {}
 
     def 发送(请求, **参数):
         地址 = urlsplit(请求.url)
@@ -393,6 +400,16 @@ def 检查七牛存储():
             assert 路径 == "/" + 完整键
             assert "token" in 查询 and "e" in 查询
             结果 = b"ok"
+        elif 路径 == 分片路径:
+            结果 = {"uploadId": "upload", "expireAt": 4102444800}
+        elif 路径.startswith(分片路径 + "/upload/"):
+            编号 = int(路径.rsplit("/", 1)[1])
+            assert 请求.method == "PUT"
+            分片[编号] = int(请求.headers["Content-Length"])
+            结果 = {"etag": str(编号)}
+        elif 路径 == 分片路径 + "/upload":
+            assert [项["partNumber"] for 项 in json.loads(请求.body)["parts"]] == [1, 2, 3]
+            结果 = {"key": "素材/视频.mp4", "hash": "ok"}
         elif 路径 == "/":
             assert b'name="file"' in 请求.body
             键 = "素材/空" if "素材/空".encode() in 请求.body else 完整键
@@ -415,6 +432,10 @@ def 检查七牛存储():
 
     with patch.object(requests.Session, "send", side_effect=发送):
         assert 盘.写入("空", b"") and 盘.写入文本(文件名, "ok")
+        with open("视频.mp4", "wb") as 文件:
+            文件.truncate(9 * 1024**2)
+        assert 盘.上传文件("视频.mp4", "视频.mp4")
+        assert 分片 == {1: 4 * 1024**2, 2: 4 * 1024**2, 3: 1024**2}
         assert 盘.读取文本(文件名) == "ok"
         assert 盘.取MIME类型(文件名) == "text/plain"
         assert 盘.列举() == ["a", "b"]

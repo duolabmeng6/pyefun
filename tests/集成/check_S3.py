@@ -2,6 +2,8 @@
 
 import logging
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 
@@ -13,6 +15,14 @@ def 检查(端点: str) -> None:
     客户端 = 盘.s3_client
     assert 客户端.meta.endpoint_url == 端点
     客户端.create_bucket(Bucket=桶名)
+    with TemporaryDirectory() as 临时:
+        文件 = Path(临时) / "样本.wav"
+        文件.write_bytes(b"sample" * 65536)
+        assert 盘.上传文件(文件, "上传/样本.wav")
+        assert 盘.读取("上传/样本.wav") == 文件.read_bytes()
+        with 文件.open("rb") as 流:
+            assert 盘.put("原流", 流)
+            assert not 流.closed
     客户端.put_object(Bucket=桶名, Key="其他项目/不应出现", Body=b"outside")
     管理 = 文件存储管理器("s3").注册("s3", 盘)
     for 编号 in range(5):

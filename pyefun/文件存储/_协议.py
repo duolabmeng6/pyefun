@@ -2,11 +2,12 @@
 
 import builtins
 from abc import ABC, abstractmethod
+from typing import BinaryIO
 
 
 class _英文接口(ABC):
     @abstractmethod
-    def put(self, key: str, data: bytes | bytearray | memoryview) -> bool: ...
+    def put(self, key: str, data: bytes | bytearray | memoryview | BinaryIO) -> bool: ...
 
     @abstractmethod
     def get(self, key: str) -> bytes: ...
@@ -39,7 +40,7 @@ class _默认盘操作(ABC):
     @abstractmethod
     def get_disk(self) -> _英文接口: ...
 
-    def put(self, key: str, data: bytes | bytearray | memoryview) -> bool:
+    def put(self, key: str, data: bytes | bytearray | memoryview | BinaryIO) -> bool:
         return self.get_disk().put(key, data)
 
     def get(self, key: str) -> bytes:

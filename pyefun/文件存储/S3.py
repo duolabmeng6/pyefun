@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import closing
-from typing import Any
+from typing import Any, BinaryIO
 
 from ._对象存储 import _服务地址, _检查配置, _检查长度
 from ._磁盘 import _推测类型, _磁盘
@@ -73,7 +73,7 @@ class S3文件存储(_磁盘):
             config=Config(s3={"addressing_style": "path" if 路径模式 else "auto"}),
         )
 
-    def _写入(self, 键: str, 数据: bytes) -> bool:
+    def _写入(self, 键: str, 数据: bytes | BinaryIO) -> bool:
         结果 = self.s3_client.put_object(
             Bucket=self.bucket_name, Key=键, Body=数据, ContentType=_推测类型(键)
         )

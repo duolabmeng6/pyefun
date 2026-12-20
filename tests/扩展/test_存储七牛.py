@@ -151,3 +151,22 @@ def test_缺依赖有安装提示(monkeypatch):
     monkeypatch.setitem(sys.modules, "qiniu", None)
     with pytest.raises(ModuleNotFoundError, match=r"pyefun\[qiniu\]"):
         创建盘()
+
+
+def test_大文件用分片上传(SDK, tmp_path, monkeypatch):
+    _, _, 普通, _ = SDK
+    分片 = Mock()
+    monkeypatch.setattr(
+        sys.modules["qiniu.services.storage.uploaders"], "ResumeUploaderV2", 分片, raising=False
+    )
+    分片.return_value.upload.return_value = {"key": "项目/视频.mp4"}, 回执()
+    文件 = tmp_path / "视频.mp4"
+    with 文件.open("wb") as 输出:
+        输出.truncate(10 * 1024**2)
+    assert 创建盘().上传文件(文件, "视频.mp4")
+    普通.upload.assert_not_called()
+    参数 = 分片.return_value.upload.call_args.kwargs
+    assert 参数["key"] == "项目/视频.mp4"
+    assert 参数["data_size"] == 文件.stat().st_size
+    assert 参数["data"].closed
+    assert 分片.call_args.kwargs["preferred_scheme"] == "https"

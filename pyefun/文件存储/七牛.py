@@ -1,8 +1,9 @@
 """七牛对象存储。使用 `pyefun[qiniu]` 管理空间，通过绑定的域名下载私有对象。"""
 
 from collections.abc import Iterator
+from contextlib import nullcontext
 from io import BytesIO
-from typing import Any
+from typing import Any, BinaryIO
 from urllib.parse import quote
 
 from ._对象存储 import _服务地址, _检查配置, _检查长度
@@ -66,12 +67,24 @@ class 七牛文件存储(_磁盘):
         self.bucket = qiniu.BucketManager(self.q, preferred_scheme="https")
         self._上传器 = FormUploader(存储桶, auth=self.q, preferred_scheme="https")
 
-    def _写入(self, 键: str, 数据: bytes) -> bool:
+    def _写入(self, 键: str, 数据: bytes | BinaryIO) -> bool:
         令牌 = self.q.upload_token(self.bucket_name, 键)
         # SDK 把空 bytes 当成没有传入内容。使用可定位的字节流也能上传零字节文件。
-        with BytesIO(数据) as 流:
-            响应 = self._上传器.upload(
-                key=键, data=流, data_size=len(数据), mime_type=_推测类型(键), up_token=令牌
+        with BytesIO(数据) if isinstance(数据, bytes) else nullcontext(数据) as 流:
+            长度 = 流.seek(0, 2)
+            流.seek(0)
+            上传器 = self._上传器
+            if 长度 > 8 * 1024**2:
+                from qiniu.services.storage.uploaders import ResumeUploaderV2
+
+                上传器 = ResumeUploaderV2(
+                    self.bucket_name,
+                    auth=self.q,
+                    preferred_scheme="https",
+                    regions=self._上传器.regions,
+                )
+            响应 = 上传器.upload(
+                key=键, data=流, data_size=长度, mime_type=_推测类型(键), up_token=令牌
             )
         结果 = _检查结果(响应)
         if not 结果 or 结果.get("key") != 键:

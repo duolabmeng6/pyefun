@@ -128,9 +128,12 @@ class _本地操作(_磁盘):
                 os.unlink(临时, dir_fd=目录)
                 raise
 
-    def _写入(self, 键: str, 数据: bytes) -> bool:
+    def _写入(self, 键: str, 数据: bytes | BinaryIO) -> bool:
         with self._暂存(键) as 文件:
-            文件.write(数据)
+            if isinstance(数据, bytes):
+                文件.write(数据)
+            else:
+                shutil.copyfileobj(数据, 文件)
         return True
 
     def _读取(self, 键: str) -> bytes:
@@ -144,9 +147,8 @@ class _本地操作(_磁盘):
         return True
 
     def _复制(self, 原键: str, 新键: str) -> bool:
-        with self._打开(原键) as 源, self._暂存(新键) as 目标:
-            shutil.copyfileobj(源, 目标)
-        return True
+        with self._打开(原键) as 源:
+            return self._写入(新键, 源)
 
     def move(self, key: str, to_key: str) -> bool:
         self._可写()

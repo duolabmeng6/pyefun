@@ -3,9 +3,13 @@
 import builtins
 import mimetypes
 import re
+import shutil
 import sys
 from abc import abstractmethod
 from collections.abc import Iterable
+from io import TextIOBase
+from tempfile import TemporaryFile
+from typing import BinaryIO
 
 from .接口 import 文件存储接口
 
@@ -50,11 +54,20 @@ class _磁盘(文件存储接口):
     def _键(self, 路径: str) -> str:
         return self.path_prefix + _路径(路径)
 
-    def put(self, key: str, data: bytes | bytearray | memoryview) -> bool:
+    def put(self, key: str, data: bytes | bytearray | memoryview | BinaryIO) -> bool:
         self._可写()
-        if not isinstance(data, (bytes, bytearray, memoryview)):
-            raise TypeError("请传入字节数据，保存字符串请使用写入文本")
-        return self._写入(self._键(key), bytes(data))
+        键 = self._键(key)
+        if isinstance(data, (bytes, bytearray, memoryview)):
+            return self._写入(键, bytes(data))
+        if isinstance(data, TextIOBase) or not callable(getattr(data, "read", None)):
+            raise TypeError("请传入字节数据或二进制流，保存字符串请使用写入文本")
+        if hasattr(data, "seekable") and data.seekable() and data.tell() == 0:
+            return self._写入(键, data)
+        # SDK 可能从零重读。只暂存调用方尚未读过的部分，避免意外发送前面的内容。
+        with TemporaryFile() as 副本:
+            shutil.copyfileobj(data, 副本)
+            副本.seek(0)
+            return self._写入(键, 副本)
 
     def get(self, key: str) -> bytes:
         return self._读取(self._键(key))
@@ -100,7 +113,7 @@ class _磁盘(文件存储接口):
         return sorted(文件)
 
     @abstractmethod
-    def _写入(self, 键: str, 数据: bytes) -> bool: ...
+    def _写入(self, 键: str, 数据: bytes | BinaryIO) -> bool: ...
 
     @abstractmethod
     def _读取(self, 键: str) -> bytes: ...

@@ -4,6 +4,7 @@ import inspect
 import os
 import shutil
 import stat
+from io import BytesIO, StringIO
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,55 @@ from pyefun.文件存储 import FileStorageInterface, 文件存储管理器, 本
 def test_英文列表方法的类型标注可在新版_python_解析():
     for 类 in (FileStorageInterface, efcFile.FileStorageManager, efcFile.LocalFileStorage):
         assert inspect.signature(类.list).return_annotation == list[str]
+
+
+def test_按本地路径上传和从当前位置写入二进制流(tmp_path):
+    盘 = 本地文件存储(tmp_path / "库")
+    管理 = 文件存储管理器().注册("local", 盘)
+    源 = tmp_path / "会议.wav"
+    源.write_bytes(b"wave" * 200000)
+    assert 管理.上传文件(本地路径=源, 目标路径="录音/会议.wav")
+    assert 盘.读取("录音/会议.wav") == 源.read_bytes()
+    with 源.open("rb") as 流:
+        流.seek(10)
+        assert 盘.put(key="部分", data=流)
+        assert not 流.closed
+    assert 盘.读取("部分") == 源.read_bytes()[10:]
+    with pytest.raises(FileNotFoundError):
+        盘.上传文件(tmp_path / "缺少", "部分")
+    with pytest.raises(TypeError):
+        盘.写入("部分", StringIO("text"))
+    assert 盘.读取("部分") == 源.read_bytes()[10:]
+
+
+def test_流式上传不整段读入且异常保留目标(tmp_path):
+    盘 = 本地文件存储(tmp_path)
+
+    class 只能顺序读(BytesIO):
+        def seekable(self):
+            return False
+
+        def read(self, size=-1):
+            assert size > 0
+            return super().read(size)
+
+    class 故障流(只能顺序读):
+        def read(self, size=-1):
+            if self.tell():
+                raise OSError("录音中断")
+            return super().read(1)
+
+    原件 = 只能顺序读(b"old")
+    assert 盘.写入("原件", 原件)
+    assert not 原件.closed
+    故障 = 故障流(b"new")
+    with pytest.raises(OSError, match="录音中断"):
+        盘.写入("原件", 故障)
+    assert not 故障.closed and 盘.读取("原件") == b"old"
+    文件流 = BytesIO(b"new")
+    with pytest.raises(PermissionError):
+        本地文件存储(tmp_path, 只读=True).写入("原件", 文件流)
+    assert 文件流.tell() == 0
 
 
 def test_兼容原来的入口与英文关键字(tmp_path):

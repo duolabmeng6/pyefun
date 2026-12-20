@@ -3,6 +3,7 @@
 import re
 import shlex
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from packaging.requirements import Requirement
@@ -57,6 +58,29 @@ def test_按用途安装命令与独立安装检查一致():
 def test_仅按首行注释选择示例环境(首行, 预期):
     示例 = 文档示例(Path("演示.md"), 1, "python", 首行 + "\n# pyefun[tools]")
     assert 示例.安装组 == 预期
+
+
+def test_常见问题示例区分零行与查询或读取失败():
+    (示例,) = (片段 for 片段 in 收集示例() if "def 查询编号(" in 片段.源码)
+    assert 示例.安装组 == "mysql"
+    命名空间 = 示例.运行()
+    语句 = 命名空间["模拟游标"].execute.call_args.args[0]
+    assert " ".join(语句.lower().split()) == "select 编号 from 书目 order by 编号 desc"
+    查询编号 = 命名空间["查询编号"]
+    游标 = Mock()
+    游标.查找记录.return_value = False
+    with pytest.raises(RuntimeError, match="查询"):
+        查询编号(游标)
+    游标.取全部记录.assert_not_called()
+    游标.查找记录.return_value = 0
+    游标.取全部记录.return_value = ()
+    assert 查询编号(游标) == []
+    游标.查找记录.return_value = 2
+    游标.取全部记录.return_value = ((2,), (1,))
+    assert 查询编号(游标) == [(2,), (1,)]
+    游标.取全部记录.return_value = False
+    with pytest.raises(RuntimeError, match="读取"):
+        查询编号(游标)
 
 
 @pytest.mark.parametrize("示例", list(收集示例()), ids=lambda x: f"{x.文件.stem}-{x.行号}")

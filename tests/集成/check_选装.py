@@ -75,7 +75,8 @@ class 文档示例(NamedTuple):
         标记 = re.match(r"(?:>>> )?#.*?pyefun\[([^\]]+)\]", 首行)
         return 标记[1] if 标记 else "base"
 
-    def 运行(self) -> None:
+    def 运行(self) -> dict | None:
+        """独立运行代码块，返回 Python 示例的名称空间供边界测试调用。"""
         with TemporaryDirectory() as 目录, chdir(目录):
             if self.语言 == "pycon":
                 示例 = doctest.DocTestParser().get_doctest(
@@ -83,8 +84,10 @@ class 文档示例(NamedTuple):
                 )
                 assert 示例.examples
                 doctest.DebugRunner().run(示例)
-            else:
-                exec(compile("\n" * (self.行号 - 1) + self.源码, str(self.文件), "exec"), {})
+                return None
+            命名空间 = {}
+            exec(compile("\n" * (self.行号 - 1) + self.源码, str(self.文件), "exec"), 命名空间)
+            return 命名空间
 
 
 def 收集示例():

@@ -10,6 +10,7 @@ import tarfile
 import tempfile
 import tomllib
 import zipfile
+from collections.abc import Iterable
 from email.parser import BytesParser
 from pathlib import Path
 
@@ -21,8 +22,21 @@ PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]
 VERSION = PROJECT["version"]
 
 
+def check_public_paths(paths: Iterable[str]) -> None:
+    """只核对 Git 或发行物的文件名，不读取本地配置。"""
+    for path in paths:
+        name = Path(path).name.casefold()
+        if name.endswith((".cookie", ".env")) or (
+            name.startswith(".env.") and name != ".env.example"
+        ):
+            raise ValueError("发现本地配置或会话文件，请检查跟踪清单并移除相应文件")
+
+
 def check_files() -> Path:
     """避免旧版本、测试、运行状态或缺失模块进入用户安装包。"""
+    if (ROOT / ".git").exists():
+        tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT)
+        check_public_paths(os.fsdecode(tracked).split("\0"))
     wheel = DIST / f"pyefun-{VERSION}-py3-none-any.whl"
     source = DIST / f"pyefun-{VERSION}.tar.gz"
     assert {p.name for p in DIST.iterdir() if p.is_file()} == {wheel.name, source.name}
@@ -35,6 +49,7 @@ def check_files() -> Path:
     with zipfile.ZipFile(wheel) as package:
         assert package.testzip() is None
         paths = set(package.namelist())
+        check_public_paths(paths)
         modules = {p for p in paths if p.startswith("pyefun/")}
         assert modules == expected, modules ^ expected
         assert not any(p.lower().endswith("_test.py") for p in modules)
@@ -58,7 +73,8 @@ def check_files() -> Path:
         paths = {p.partition("/")[2] for p in package.getnames()}
         assert expected <= paths
         assert {"pyproject.toml", "LICENSE", "README.md", "tests/test_公开接口.py"} <= paths
-        assert not any(p.endswith((".env", ".cookie", ".pyc")) for p in paths)
+        check_public_paths(paths)
+        assert not any(p.endswith(".pyc") for p in paths)
     return wheel
 
 

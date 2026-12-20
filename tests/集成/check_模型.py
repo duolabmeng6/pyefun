@@ -1,4 +1,4 @@
-"""显式运行安装包的离线模型测试。需要 [ocr,onnx]、onnx、pytest 和 fonts-noto-cjk。"""
+"""显式运行安装包的离线模型测试。中文样本额外需要 fonts-noto-cjk。"""
 
 import sys
 from pathlib import Path
@@ -25,11 +25,16 @@ def 隔离运行目录(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
 
 
-@pytest.mark.parametrize("内容", ["中文识别", "PYEFUN 2026", ""])
+@pytest.mark.parametrize("内容", [pytest.param("中文识别", id="noto"), "PYEFUN 2026", ""])
 def test_RapidOCR自带模型识别单行和空白(内容):
     图片 = Image.new("RGB", (540, 150), "white")
-    字体 = ImageFont.truetype("NotoSansCJK-Regular.ttc", size=64, index=2)
-    ImageDraw.Draw(图片).text((270, 75), 内容, fill="black", font=字体, anchor="mm")
+    if 内容:
+        字体 = (
+            ImageFont.truetype("NotoSansCJK-Regular.ttc", size=64, index=2)
+            if 内容 == "中文识别"
+            else ImageFont.load_default(size=64)
+        )
+        ImageDraw.Draw(图片).text((270, 75), 内容, fill="black", font=字体, anchor="mm")
     图片.save("文字.png")
 
     assert 通用文字识别.通用文字识别获取文字("文字.png") == 内容

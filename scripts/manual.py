@@ -44,7 +44,7 @@ OVERVIEW = {
     "ffmpeg": "音视频转码、截图、缩放、剪辑和合成",
     "seleniumUtil": "打开网页、定位元素、模拟输入",
     "wxefun": "已迁移至独立项目，查看兼容说明",
-    "人工智能": "对话、图片生成、语音合成、文字识别、图像分类",
+    "人工智能": "离线语音识别、字幕、语音合成、对话、图片生成、文字识别、图像分类",
     "图像处理": "图片读写、绘制、裁剪、颜色处理",
     "数据库": "SQLite、MySQL、Redis、MongoDB、Peewee",
     "模块": "二维码、图表、邮件、自动化、文件监控",
@@ -63,7 +63,7 @@ PREREQUISITES = {
     "excel": "建议安装 `pyefun[excel]`。XLS 和 XLSX 的行列编号分别从 0 和 1 开始。缺少 Pillow 时，另存工作簿可能丢失原图。",
     "ffmpeg": "转码优先调用系统 `ffmpeg`，缺少时可安装 `pyefun[video]`。查询信息和两种自动合成接口另需系统 `ffprobe`。",
     "seleniumUtil": "只操作浏览器可[单装 Selenium](../使用教程/扩展.md#按用途安装)。本地需要浏览器和匹配的驱动，远程需要 WebDriver 服务。",
-    "人工智能": "对话、图片生成和 Markdown 排版用 `pyefun[ai]`，语音合成用 `pyefun[tts]`，文字识别用 `pyefun[ocr]`，分类用 `pyefun[onnx]`。钉钉文字机器人还需要 `pyefun[mail]`。远程调用可能产生费用。",
+    "人工智能": "离线语音识别用 `pyefun[asr]` 和本地模型，已有时间轴生成字幕只需基础包。语音合成用 `pyefun[tts]`，对话、图片生成和 Markdown 排版用 `pyefun[ai]`，文字识别用 `pyefun[ocr]`，分类用 `pyefun[onnx]`。钉钉文字机器人还需要 `pyefun[mail]`。远程调用可能产生费用。",
     "数据库": "SQLite 可直接使用。MySQL、Redis、MongoDB 和 Peewee 分别对应 `mysql`、`redis`、`mongo` 和 `orm` 选装组。",
     "图像处理": "仅缩放或用 `图像操作PIL类` 处理图片时，可[单装 Pillow](../使用教程/扩展.md#按用途安装)。"
     "`图像操作类` 还需要 NumPy 和 OpenCV，可安装 `pyefun[image]`。中文绘字需要中文字体。",
@@ -77,6 +77,7 @@ PREREQUISITES = {
 
 # 包入口还导出少量常量、实例和别名。名称取自 __all__，这里补充无法从函数签名推断的用法。
 EXPORT_NOTES = {
+    "人工智能": {"音频转字幕": ("函数别名", "与 `语音转字幕` 相同，用本地模型生成 SRT 或 WebVTT")},
     "系统": {
         "异常显示信息": ("整数", "当前异常提示级别，修改后通过 `pyefun.异常显示信息` 读取最新值"),
         "参考_enter": ("文本", "上下文管理器入口方法的参考链接"),

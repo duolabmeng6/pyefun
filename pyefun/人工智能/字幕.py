@@ -71,6 +71,16 @@ def 生成字幕(
     类型 = 后缀 if 格式 is None else 格式.lower()
     if 类型 not in {"srt", "vtt"} or (目标 is not None and 后缀 != 类型):
         raise ValueError("请使用 srt 或 vtt，并确保文件扩展名与格式相同")
+    if 目标 is None:
+        return _排版(片段, 类型)
+    with _安全新建(目标) as 临时:
+        结果 = _排版(片段, 类型)
+        临时.write_text(结果, encoding="utf-8", newline="\n")
+    return 结果
+
+
+def _排版(片段: Iterable[tuple[float, float, str]], 类型: str) -> str:
+    """逐段读取，允许直接消费离线识别产生的时间轴。"""
     分隔符 = "," if 类型 == "srt" else "."
     各段 = [] if 类型 == "srt" else ["WEBVTT\n\n"]
     上次开始 = 0
@@ -87,8 +97,4 @@ def 生成字幕(
             内容 = html.escape(内容, quote=False)
         各段.append(f"{_时间码(起, 分隔符)} --> {_时间码(止, 分隔符)}\n{内容}\n\n")
         上次开始 = 起
-    结果 = "".join(各段)
-    if 目标 is not None:
-        with _安全新建(目标) as 临时:
-            临时.write_text(结果, encoding="utf-8", newline="\n")
-    return 结果
+    return "".join(各段)

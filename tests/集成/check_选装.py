@@ -18,7 +18,7 @@ from unittest.mock import patch
 # 基础安装不应带入这些包。在已选装的环境中，导入根包时也不应提前加载它们。
 选装模块 = set(
     "selenium cv2 PIL numpy matplotlib qrcode pyzbar dotenv ujson pendulum pypinyin "
-    "chardet imageio_ffmpeg openpyxl peewee oss2 voice_hub".split()
+    "chardet imageio_ffmpeg openpyxl peewee oss2 voice_hub sherpa_onnx".split()
 )
 
 # 只导入无需桌面或用户配置的模块，另在专用任务里运行浏览器、模型和数据库。
@@ -40,6 +40,7 @@ from unittest.mock import patch
     "automation": "selenium pyefun.seleniumUtil pyefun.模块.自动化模块 pyperclip execjs",
     "ai": "openai pyefun.人工智能.aiserver pyefun.人工智能.markdown模块",
     "tts": "voice_hub pyefun.人工智能.语音合成",
+    "asr": "sherpa_onnx pyefun.人工智能.语音识别",
     "ocr": "rapidocr_onnxruntime pyefun.人工智能.通用文字识别",
     "onnx": "onnxruntime cv2 pyefun.人工智能.ONNX分类模型推理",
     "video": "imageio_ffmpeg pyefun.ffmpeg.ffmpeg",
@@ -347,6 +348,42 @@ def 检查语音合成():
     assert 提示(Mock(), 引擎) == b"offline-audio"
 
 
+def 检查语音识别():
+    """用 SDK 的实际方法签名验证三类入口。带真实模型的测试另见 check_语音.py。"""
+    import wave
+    from types import SimpleNamespace
+
+    from sherpa_onnx import OfflineRecognizer
+
+    from pyefun.人工智能 import 取语音模型列表, 语音转字幕
+
+    with wave.open("样本.wav", "wb") as 录音:
+        录音.setparams((1, 2, 16000, 0, "NONE", ""))
+        录音.writeframes(b"\x00\x02" * 16000)
+    for 项 in 取语音模型列表():
+        模型 = 项["模型"]
+        目录 = Path(项["目录名"])
+        目录.mkdir()
+        if 模型.startswith("whisper-"):
+            名称 = 模型.split("-")[1]
+            for 后缀 in ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"):
+                (目录 / f"{名称}-{后缀}").write_bytes(b"mock")
+            入口 = "from_whisper"
+        else:
+            (目录 / "tokens.txt").write_bytes(b"mock")
+            (目录 / "model.int8.onnx").write_bytes(b"mock")
+            入口 = "from_sense_voice" if 模型.startswith("sensevoice") else "from_paraformer"
+        with patch.object(OfflineRecognizer, 入口, autospec=True) as 工厂:
+            流 = 工厂.return_value.create_stream.return_value
+            流.result = SimpleNamespace(text="你好")
+            assert (
+                语音转字幕("样本.wav", ".", 模型=模型)
+                == "1\n00:00:00,000 --> 00:00:01,000\n你好\n\n"
+            )
+            工厂.assert_called_once()
+            工厂.return_value.decode_stream.assert_called_once_with(流)
+
+
 def 检查(组, 版本):
     import pyefun as ef
 
@@ -433,6 +470,8 @@ def 检查(组, 版本):
         检查对话与图片()
     elif 组 == "tts":
         检查语音合成()
+    elif 组 == "asr":
+        检查语音识别()
     elif 组 in ("automation", "selenium"):
         if 组 == "selenium":
             assert not any(find_spec(名称) for 名称 in ("PIL", "pyautogui", "pygetwindow"))

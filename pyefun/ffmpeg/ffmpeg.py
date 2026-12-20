@@ -19,8 +19,8 @@ from ..核心支持库._安全写入 import _安全新建, _文件路径
 _首路音视频 = ("-map", "0:V:0", "-map", "0:a:0?")
 
 
-def _转码(*参数: str | Path) -> None:
-    """在非交互模式下执行，避免等待用户确认覆盖。"""
+def _查找ffmpeg() -> str:
+    """供转码与语音识别共用，优先使用系统命令。"""
     executable = shutil.which("ffmpeg")
     if not executable:
         try:
@@ -30,6 +30,12 @@ def _转码(*参数: str | Path) -> None:
             raise
 
         executable = get_ffmpeg_exe()
+    return executable
+
+
+def _转码(*参数: str | Path) -> None:
+    """在非交互模式下执行，避免等待用户确认覆盖。"""
+    executable = _查找ffmpeg()
     subprocess.run([executable, "-nostdin", "-n", *map(str, 参数)], check=True)
 
 

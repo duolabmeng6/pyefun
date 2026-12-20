@@ -30,7 +30,7 @@ uv run --locked python 示例代码/线程池进程池协程池例子/协程池�
 - 翻译脚本在命令行使用模拟响应。显式调用其中的 `百度翻译` 会向百度官方服务发送文本，可能计费，需要由环境提供 `BAIDU_APP_ID` 和 `BAIDU_SECRET_KEY`。同目录的历史 JavaScript 文件保留作资料，新示例不执行它。
 - OCR 示例只把 test.png 编码到内存。显式调用 `ocr` 才会上传图片，请先确认目标服务可信、接口路径正确且图片允许上传。
 - 代理脚本仅提示配置项名称。生成参数需要 `PROXY_URL`、`PROXY_ORDER_NO` 和 `PROXY_SECRET`。认证信息和生成结果都应保密。
-- [浏览器操作](浏览器操作/)需要 Selenium 4、本机 Chrome 和匹配的 chromedriver。搜索交互和浏览器特征演示都使用内嵌本地页面。驱动应在 PATH 中。旧的“浏览器隐藏特征”文件保留原名，当前只演示读取本地页面特征和源码。函数计算入口从 `CHROME_BINARY` 与 `CHROMEDRIVER` 取得可执行文件路径。历史 HTML 和 Compose 文件不参与运行。
+- [浏览器操作](浏览器操作/)可按[单项安装说明](../docs/使用教程/扩展.md#按用途安装)安装 Selenium。本机还需要 Chrome 和匹配的 chromedriver。搜索交互和浏览器特征演示都使用内嵌本地页面。驱动应在 PATH 中。旧的“浏览器隐藏特征”文件保留原名，当前只演示读取本地页面特征和源码。函数计算入口从 `CHROME_BINARY` 与 `CHROMEDRIVER` 取得可执行文件路径。历史 HTML 和 Compose 文件不参与运行。
 
 ## wx 历史示例
 

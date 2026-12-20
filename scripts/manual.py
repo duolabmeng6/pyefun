@@ -55,21 +55,23 @@ OVERVIEW = {
     "阿里云SDK": "对象存储 OSS、函数计算 FC",
 }
 PREREQUISITES = {
-    "数据处理": "解析或加载 `.env` 文本需要 `pyefun[config]`。JSON 和 INI 可直接使用。",
+    "数据处理": "JSON、INI 和进程环境变量可直接使用。解析或加载 `.env` 文本需要 `pyefun[config]` 中的 python-dotenv。",
     "时间": "日期计算、区间迭代和中英文格式化随基础包提供，无需安装 Pendulum。"
     "已安装 Pendulum 3 时自动沿用其对象。详见[兼容选项](../使用教程/快速开始.md#继续使用-pendulum)。",
-    "文本": "拼音转换和编码检测需要 `pyefun[text]`。",
-    "excel": "读写工作簿需要 `pyefun[excel]`。XLS 和 XLSX 的行列编号分别从 0 和 1 开始。",
-    "ffmpeg": "音视频处理可安装 `pyefun[video]`。探测媒体信息及多段合成还需要系统命令 ffprobe。",
-    "seleniumUtil": "浏览器操作需要 `pyefun[automation]`、浏览器和匹配的驱动程序。",
-    "人工智能": "对话、图片生成和 Markdown 排版用 `pyefun[ai]`，文字识别用 `pyefun[ocr]`，分类用 `pyefun[onnx]`。远程调用可能产生费用。",
-    "数据库": "SQLite 可直接使用。其他数据库按所选驱动安装，并准备对应服务。",
-    "图像处理": "图片处理需要 `pyefun[image]`。中文绘字还需要可用的中文字体。",
+    "文本": "已知来源编码时可直接转码。`pyefun[text]` 提供拼音转换所需的 pypinyin 和编码检测所需的 chardet。",
+    "excel": "建议安装 `pyefun[excel]`。XLS 和 XLSX 的行列编号分别从 0 和 1 开始。缺少 Pillow 时，另存工作簿可能丢失原图。",
+    "ffmpeg": "转码优先调用系统 `ffmpeg`，缺少时可安装 `pyefun[video]`。查询信息和两种自动合成接口另需系统 `ffprobe`。",
+    "seleniumUtil": "只操作浏览器可[单装 Selenium](../使用教程/扩展.md#按用途安装)。本地需要浏览器和匹配的驱动，远程需要 WebDriver 服务。",
+    "人工智能": "对话、图片生成和 Markdown 排版用 `pyefun[ai]`，文字识别用 `pyefun[ocr]`，分类用 `pyefun[onnx]`。钉钉文字机器人还需要 `pyefun[mail]`。远程调用可能产生费用。",
+    "数据库": "SQLite 可直接使用。MySQL、Redis、MongoDB 和 Peewee 分别对应 `mysql`、`redis`、`mongo` 和 `orm` 选装组。",
+    "图像处理": "仅缩放或用 `图像操作PIL类` 处理图片时，可[单装 Pillow](../使用教程/扩展.md#按用途安装)。"
+    "`图像操作类` 还需要 NumPy 和 OpenCV，可安装 `pyefun[image]`。中文绘字需要中文字体。",
     "翻译": "需要服务商 SDK 或朗读引擎时，可安装 `pyefun[translate]`。调用翻译会把原文发送给外部服务。",
     "阿里云SDK": "安装 `pyefun[cloud]` 后再导入客户端。访问云资源需要相应的授权，操作可能产生费用。",
     "补丁": "安装 `pyefun[devtools]` 后可用。启用补丁会改变当前进程的 JSON 行为。",
     "编译器": "进程管理可安装 `pyefun[devtools]`，打包程序和编译工具需要另行准备。",
-    "模块": "按下表选择所需工具。桌面操作需要可交互的图形环境。",
+    "模块": "按下表选择子模块导入。普通下载、QQ 邮件和 asyncio 协程池随基础包提供。桌面操作需要可交互的图形环境。",
+    "调试": "安装 `pyefun[devtools]` 中的 icecream 后，`ic` 才会输出调试信息。",
 }
 # 防止把意外写在文档字符串里的凭据示例直接发布。
 SENSITIVE = re.compile(

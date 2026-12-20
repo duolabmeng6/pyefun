@@ -4,12 +4,12 @@
 
 [返回函数总索引](函数总索引.md) · [按名称速查](函数总索引.md#浏览器自动化)
 
-浏览器操作需要 `pyefun[automation]`、浏览器和匹配的驱动程序。[安装方法和验证范围](../使用教程/扩展.md)
+只操作浏览器可[单装 Selenium](../使用教程/扩展.md#按用途安装)。本地需要浏览器和匹配的驱动，远程需要 WebDriver 服务。[安装方法和验证范围](../使用教程/扩展.md)
 
 | 模块 | 主要用途 | 示例入口 |
 | --- | --- | --- |
 | [包入口](#pyefunseleniumutil) | 打开网页、定位元素、模拟输入 |  |
-| [browserUtil](#pyefunseleniumutilbrowserutil) | 使用 Selenium 4 启动本地或远程浏览器 | [get_path_exists](#get_path_exists) |
+| [browserUtil](#pyefunseleniumutilbrowserutil) | 使用 Selenium 启动本地或远程浏览器 | [get_path_exists](#get_path_exists) |
 | [seleniumUtil](#pyefunseleniumutilseleniumutil) | Selenium 4 浏览器、元素操作和键盘常量 |  |
 
 ## pyefun.seleniumUtil
@@ -20,7 +20,7 @@
 
 ## pyefun.seleniumUtil.browserUtil
 
-使用 Selenium 4 启动本地或远程浏览器，需安装 `pyefun[automation]`。
+使用 Selenium 启动本地或远程浏览器。可单独安装 Selenium，或通过 `pyefun[automation]` 安装。
 
 以下函数直接返回的 WebDriver 由调用方管理，请在用完后调用 `quit()`。
 

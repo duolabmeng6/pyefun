@@ -1,6 +1,7 @@
 """二维码 PNG 生成与识别。识别还需要系统提供 zbar 动态库。
 
-请安装 `pyefun[image]`。只生成二维码时无需 zbar。
+生成 PNG 可安装 qrcode 和 Pillow。识别已有图片需要 Pillow、pyzbar 和 zbar 动态库。
+`pyefun[image]` 包含以上 Python 包。只生成二维码时无需安装识别组件。
 """
 
 from io import BytesIO

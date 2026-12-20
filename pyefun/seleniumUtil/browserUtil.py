@@ -1,4 +1,4 @@
-"""使用 Selenium 4 启动本地或远程浏览器，需安装 `pyefun[automation]`。
+"""使用 Selenium 启动本地或远程浏览器。可单独安装 Selenium，或通过 `pyefun[automation]` 安装。
 
 以下函数直接返回的 WebDriver 由调用方管理，请在用完后调用 `quit()`。
 """

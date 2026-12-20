@@ -1,4 +1,4 @@
-"""使用 Pillow 处理图片。显示窗口和转换为数组时需另外安装相应依赖。"""
+"""使用 Pillow 处理图片。`到数据` 另需 NumPy，`显示图片` 还需桌面版 OpenCV。`显示图片2` 调用系统图片查看器。"""
 
 from __future__ import annotations
 

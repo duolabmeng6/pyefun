@@ -18,7 +18,7 @@ from unittest.mock import patch
 # 基础安装不应带入这些包。在已选装的环境中，导入根包时也不应提前加载它们。
 选装模块 = set(
     "selenium cv2 PIL numpy matplotlib qrcode pyzbar dotenv ujson pendulum pypinyin "
-    "chardet imageio_ffmpeg openpyxl peewee oss2".split()
+    "chardet imageio_ffmpeg openpyxl peewee oss2 voice_hub".split()
 )
 
 # 只导入无需桌面或用户配置的模块，另在专用任务里运行浏览器、模型和数据库。
@@ -39,6 +39,7 @@ from unittest.mock import patch
     "image": "pyefun.图像处理.图像处理 pyefun.图像处理.图像处理PIL matplotlib pyzbar.pyzbar",
     "automation": "selenium pyefun.seleniumUtil pyefun.模块.自动化模块 pyperclip execjs",
     "ai": "openai pyefun.人工智能.aiserver pyefun.人工智能.markdown模块",
+    "tts": "voice_hub pyefun.人工智能.语音合成",
     "ocr": "rapidocr_onnxruntime pyefun.人工智能.通用文字识别",
     "onnx": "onnxruntime cv2 pyefun.人工智能.ONNX分类模型推理",
     "video": "imageio_ffmpeg pyefun.ffmpeg.ffmpeg",
@@ -104,11 +105,14 @@ def 收集示例():
 
 def 检查基础(ef):
     """在只安装基础依赖的环境验证星号导入、标准库路径和 HTTP 会话。"""
+    from pyefun.人工智能 import 创建语音引擎
     from pyefun.数据处理 import 配置项
     from pyefun.数据库 import SQLite数据库
     from pyefun.文件 import 写到文件
 
     assert not {名称 for 名称 in 选装模块 if find_spec(名称)}
+    with TestCase().assertRaisesRegex(ModuleNotFoundError, r"pyefun\[tts\]"):
+        创建语音引擎("智谱", "测试")
     命名空间 = {}
     exec("from pyefun import *", 命名空间)
     assert all(命名空间[名称] is getattr(ef, 名称) for 名称 in ef.__all__)
@@ -306,6 +310,43 @@ def 检查工作簿():
             assert 图片.size == (8, 5) and 图片.getpixel((0, 0)) == (255, 0, 0)
 
 
+def 检查语音合成():
+    from unittest.mock import Mock
+
+    from voice_hub import SpeakerNotFoundError
+
+    from pyefun.人工智能 import 创建语音客户端, 创建语音引擎, 文字转语音
+
+    for 厂商 in ("阿里云", "CosyVoice", "小米", "智谱", "MiniMax"):
+        assert callable(创建语音引擎(厂商, "测试").speak)
+    引擎 = 创建语音引擎("智谱", "测试")
+    请求接口 = Mock(return_value=b"offline-audio")
+    # PyPI 0.2.0 和随后的上游主分支使用不同的传输接口。
+    if hasattr(引擎, "api"):
+        引擎.api.speech = 请求接口
+    else:
+        引擎.transport.synthesize = 请求接口
+    客户端 = 创建语音客户端({"旁白": 引擎, "播报": 引擎}, 默认音色="播报")
+    assert 客户端.default_name == "播报"
+    assert 文字转语音("你好", 引擎=客户端, speed=1.1) == b"offline-audio"
+    if hasattr(引擎, "api"):
+        请求 = 请求接口.call_args.args[0]
+    else:
+        请求 = 请求接口.call_args.kwargs["request"].to_payload()
+    assert 请求["input"] == "你好" and 请求["speed"] == 1.1
+    路径 = 文字转语音("第二句", "播报.wav", 引擎=客户端, 音色="旁白")
+    assert 路径.read_bytes() == b"offline-audio"
+    with TestCase().assertRaises(SpeakerNotFoundError):
+        文字转语音("未注册", 引擎=客户端, 音色="缺失")
+    assert 请求接口.call_count == 2
+    示例 = [片段.运行() for 片段 in 收集示例() if 片段.安装组 == "tts"]
+    旁白 = next(环境 for 环境 in 示例 if "合成旁白" in 环境)
+    with patch.dict(旁白, {"创建语音引擎": Mock(return_value=引擎)}):
+        assert 旁白["合成旁白"]("欢迎", "旁白.wav", "测试").read_bytes() == b"offline-audio"
+    提示 = next(环境["合成提示"] for 环境 in 示例 if "合成提示" in 环境)
+    assert 提示(Mock(), 引擎) == b"offline-audio"
+
+
 def 检查(组, 版本):
     import pyefun as ef
 
@@ -390,6 +431,8 @@ def 检查(组, 版本):
             assert 旧图.size == (80, 40)
     elif 组 == "ai":
         检查对话与图片()
+    elif 组 == "tts":
+        检查语音合成()
     elif 组 in ("automation", "selenium"):
         if 组 == "selenium":
             assert not any(find_spec(名称) for 名称 in ("PIL", "pyautogui", "pygetwindow"))

@@ -936,6 +936,15 @@ wheels = [
 ]
 
 [[package]]
+name = "duolabmeng6-voice-hub"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/f6/06/2512508b48b4878e45c91c7bd99b90734001eb91aa31ade6534daf44b588/duolabmeng6_voice_hub-0.2.0.tar.gz", hash = "sha256:e0ab6bbcbb9b09a7ae7d398b2255fdd60fa9d0d0c0e732958c6f460c49c0da0f", size = 65829, upload-time = "2026-05-02T21:58:36.278Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/94/d8/5a4d3d5fb5498ac0fa11e67f291ca92cf66ff811e5988ccd30fbf7cfa6fb/duolabmeng6_voice_hub-0.2.0-py3-none-any.whl", hash = "sha256:aff91baba2bb4a479bc26d77341a2ef0ba0827e18ba555da419cffe26503938e", size = 75534, upload-time = "2026-05-02T21:58:34.705Z" },
+]
+
+[[package]]
 name = "et-xmlfile"
 version = "2.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -3167,6 +3176,9 @@ translate = [
     { name = "tencentcloud-sdk-python-tmt" },
     { name = "volcengine", marker = "python_full_version >= '3.11.5'" },
 ]
+tts = [
+    { name = "duolabmeng6-voice-hub" },
+]
 video = [
     { name = "imageio-ffmpeg" },
 ]
@@ -3226,6 +3238,7 @@ requires-dist = [
     { name = "apscheduler", marker = "extra == 'tools'", specifier = ">=3,<4" },
     { name = "chardet", marker = "extra == 'text'" },
     { name = "dingtalkchatbot", marker = "extra == 'mail'" },
+    { name = "duolabmeng6-voice-hub", marker = "extra == 'tts'", specifier = ">=0.2,<0.3" },
     { name = "flask", marker = "extra == 'ai'", specifier = ">=3" },
     { name = "gevent", marker = "extra == 'tools'" },
     { name = "icecream", marker = "extra == 'devtools'" },
@@ -3275,7 +3288,7 @@ requires-dist = [
     { name = "xlwt", marker = "extra == 'excel'" },
     { name = "zmail", marker = "extra == 'mail'" },
 ]
-provides-extras = ["time", "text", "config", "excel", "mysql", "redis", "orm", "mongo", "image", "automation", "ai", "ocr", "onnx", "video", "mail", "tools", "devtools", "cloud", "translate"]
+provides-extras = ["time", "text", "config", "excel", "mysql", "redis", "orm", "mongo", "image", "automation", "ai", "tts", "ocr", "onnx", "video", "mail", "tools", "devtools", "cloud", "translate"]
 
 [package.metadata.requires-dev]
 dev = [

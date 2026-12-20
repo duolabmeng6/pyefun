@@ -14,7 +14,18 @@ from scripts import manual
 
 
 @pytest.mark.parametrize(
-    "分册", [*manual.DOMAINS, "数据库", "调试", "编译器", "编码解码", "图像处理", "excel", "ffmpeg"]
+    "分册",
+    [
+        *manual.DOMAINS,
+        "数据库",
+        "调试",
+        "编译器",
+        "编码解码",
+        "图像处理",
+        "excel",
+        "ffmpeg",
+        "人工智能",
+    ],
 )
 def test_总索引覆盖包的显式导出(分册):
     索引 = (手册 / manual.INDEX).read_text("utf-8")

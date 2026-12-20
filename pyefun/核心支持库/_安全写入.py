@@ -1,6 +1,7 @@
-"""普通文件先写入同一文件系统的独立目录，完整关闭后再替换。"""
+"""普通文件先写入同一文件系统的独立目录，完整关闭后再新建或替换。"""
 
 import os
+import shutil
 import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -47,3 +48,34 @@ def _安全覆盖(文件名: str | os.PathLike[str]) -> Iterator[Path]:
         if 原件 is not None:
             暂存.chmod(原件.st_mode & 0o777)
         os.replace(暂存, 目标)
+
+
+def _另存新文件(临时: Path, 目标: Path) -> None:
+    """只创建尚不存在的目录项。同一文件系统优先用硬链接，避免再复制整段视频。"""
+    try:
+        目标.hardlink_to(临时)
+        return
+    except FileExistsError:
+        raise
+    except OSError:
+        # FAT 等文件系统不支持硬链接，独占创建仍能保护同名文件。
+        pass
+    with 临时.open("rb") as 源:
+        输出 = 目标.open("xb")
+        try:
+            with 输出:
+                shutil.copyfileobj(源, 输出)
+        except BaseException:
+            目标.unlink(missing_ok=True)
+            raise
+
+
+@contextmanager
+def _安全新建(目标: Path) -> Iterator[Path]:
+    """在做耗时或收费的工作前先检查目标。提交时再次确保不覆盖已有文件。"""
+    if 目标.exists() or 目标.is_symlink():
+        raise FileExistsError(f"目标已存在 {目标}")
+    with TemporaryDirectory(dir=目标.parent, prefix=".pyefun-") as 目录:
+        临时 = Path(目录) / ("output" + 目标.suffix)
+        yield 临时
+        _另存新文件(临时, 目标)

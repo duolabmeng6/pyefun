@@ -13,6 +13,7 @@ import pytest
 
 from pyefun import ffmpeg as 媒体
 from pyefun.ffmpeg import ffmpeg as 实现
+from pyefun.核心支持库._安全写入 import _另存新文件
 from tests.集成.check_选装 import 收集示例
 
 
@@ -248,13 +249,13 @@ def test_不支持硬链接时独占复制且清理失败的副本(tmp_path, mon
     原件.write_bytes(b"audio")
     结果 = tmp_path / "新音频.wav"
     monkeypatch.setattr(Path, "hardlink_to", Mock(side_effect=OSError))
-    实现._另存新文件(原件, 结果)
+    _另存新文件(原件, 结果)
     assert 结果.read_bytes() == b"audio"
     with pytest.raises(FileExistsError):
-        实现._另存新文件(原件, 结果)
+        _另存新文件(原件, 结果)
     monkeypatch.setattr(shutil, "copyfileobj", Mock(side_effect=OSError))
     with pytest.raises(OSError):
-        实现._另存新文件(原件, tmp_path / "空间不足.wav")
+        _另存新文件(原件, tmp_path / "空间不足.wav")
     assert set(tmp_path.iterdir()) == {原件, 结果}
 
 

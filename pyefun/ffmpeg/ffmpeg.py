@@ -13,9 +13,8 @@ import shutil
 import subprocess
 from fractions import Fraction
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
-from ..核心支持库._安全写入 import _文件路径
+from ..核心支持库._安全写入 import _安全新建, _文件路径
 
 _首路音视频 = ("-map", "0:V:0", "-map", "0:a:0?")
 
@@ -34,38 +33,15 @@ def _转码(*参数: str | Path) -> None:
     subprocess.run([executable, "-nostdin", "-n", *map(str, 参数)], check=True)
 
 
-def _另存新文件(临时: Path, 目标: Path) -> None:
-    """只创建尚不存在的目录项。同一文件系统优先用硬链接，避免再复制整段视频。"""
-    try:
-        目标.hardlink_to(临时)
-        return
-    except FileExistsError:
-        raise
-    except OSError:
-        # FAT 等文件系统不支持硬链接，独占创建仍能保护同名文件。
-        pass
-    with 临时.open("rb") as 源:
-        输出 = 目标.open("xb")
-        try:
-            with 输出:
-                shutil.copyfileobj(源, 输出)
-        except BaseException:
-            目标.unlink(missing_ok=True)
-            raise
-
-
 def _导出(输入文件: str | Path, 保存地址: str | Path, *选项: str, 起点: str | None = None) -> Path:
     """把本地文件转为单个新文件。临时目录隔离半成品和 FFmpeg 的序列文件名。"""
     源 = _文件路径(os.fspath(输入文件)).absolute()
     目标 = _文件路径(os.fspath(保存地址)).absolute()
     if not 源.is_file():
         raise FileNotFoundError(f"找不到本地输入文件 {源}")
-    if 目标.exists() or 目标.is_symlink():
-        raise FileExistsError(f"目标已存在 {目标}")
     if not 目标.suffix:
         raise ValueError("保存地址需要文件扩展名，例如 .mp4 或 .wav")
-    with TemporaryDirectory(dir=目标.parent, prefix=".pyefun-") as 目录:
-        临时 = Path(目录) / ("output" + 目标.suffix)
+    with _安全新建(目标) as 临时:
         _转码(
             "-v",
             "error",
@@ -81,7 +57,6 @@ def _导出(输入文件: str | Path, 保存地址: str | Path, *选项: str, �
         )
         if not 临时.is_file() or not 临时.stat().st_size or list(临时.parent.iterdir()) != [临时]:
             raise ValueError("请使用能生成单个非空文件的输出格式")
-        _另存新文件(临时, 目标)
     return 目标
 
 

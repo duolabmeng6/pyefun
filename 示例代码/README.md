@@ -32,6 +32,8 @@ uv run --locked python 示例代码/线程池进程池协程池例子/协程池�
 - 代理脚本仅提示配置项名称。生成参数需要 `PROXY_URL`、`PROXY_ORDER_NO` 和 `PROXY_SECRET`。认证信息和生成结果都应保密。
 - [浏览器操作](浏览器操作/)可按[单项安装说明](../docs/使用教程/扩展.md#按用途安装)安装 Selenium。本机还需要 Chrome 和匹配的 chromedriver。搜索交互和浏览器特征演示都使用内嵌本地页面。驱动应在 PATH 中。旧的“浏览器隐藏特征”文件保留原名，当前只演示读取本地页面特征和源码。函数计算入口从 `CHROME_BINARY` 与 `CHROMEDRIVER` 取得可执行文件路径。历史 HTML 和 Compose 文件不参与运行。
 
+三个浏览器示例都要能加载 `data:text/html` 页面。搜索示例应打印 `pyefun`，函数计算入口应返回标题 `PyEfun`。如果受管浏览器拦截了这种地址，可能会出现等待超时，或读到拦截页的标题和源码。只看到源码长度无法确认加载成功。
+
 ## wx 历史示例
 
 [wxefun](wxefun/) 与 [wxpython](wxpython/) 共保留 14 个桌面程序，以及原来的界面定义和图片。窗口类依赖已迁出的 [wxefun 独立项目](https://github.com/duolabmeng6/wxefun)、匹配的 wxPython 版本和图形桌面。PyEfun 2.0 安装包不包含这些组件。旧界面未在当前环境启动，具体事件名和控件属性需要对照外部项目的版本确认。

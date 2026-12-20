@@ -5,21 +5,35 @@
 
 import time
 from collections.abc import Callable
+from os import PathLike as _PathLike
 from typing import BinaryIO
 
 from pyefun.核心支持库._安全写入 import _安全覆盖
 
 
-def _下载(url: str, 保存地址: str, 写入: Callable[[BinaryIO, bytes, int], None]) -> bool:
+def _下载(
+    url: str,
+    保存地址: str | _PathLike[str],
+    写入: Callable[[BinaryIO, bytes, int], None] | None = None,
+    *,
+    分块大小: int = 10240,
+) -> bool:
     """确认响应成功并收完数据后再替换文件。"""
     import requests
 
     with requests.get(url, stream=True, timeout=30) as 响应:
         响应.raise_for_status()
-        总量 = int(响应.headers.get("content-length") or 0)
+        # urllib3 1.26 默认允许提前结束。在解压前核对 Content-Length。
+        if getattr(响应.raw, "enforce_content_length", None) is False:
+            响应.raw.enforce_content_length = True
+        总量 = int(响应.headers.get("content-length") or 0) if 写入 else 0
         with _安全覆盖(保存地址) as 暂存, 暂存.open("wb") as 文件:
-            for 数据 in 响应.iter_content(chunk_size=10240):
-                if 数据:
+            for 数据 in 响应.iter_content(chunk_size=分块大小):
+                if not 数据:
+                    continue
+                if 写入 is None:
+                    文件.write(数据)
+                else:
                     写入(文件, 数据, 总量)
     return True
 

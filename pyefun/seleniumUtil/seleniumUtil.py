@@ -24,8 +24,8 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.select import Select
 from selenium.webdriver.support.ui import WebDriverWait
 
-from pyefun.核心支持库._安全写入 import _安全覆盖
 from pyefun.核心支持库.磁盘操作 import 读入文本
+from pyefun.模块.文件下载 import _下载
 
 from .browserUtil import 浏览器_是否就绪, 浏览器_获取本地Firefox
 
@@ -149,11 +149,7 @@ def 下载文件(url: str, save_file_path: str | Path | None = None) -> str | Pa
         if not save_file_path:
             raise ValueError("请指定下载文件名")
     try:
-        with requests.get(url, stream=True, timeout=30) as response:
-            response.raise_for_status()
-            with _安全覆盖(save_file_path) as 暂存, 暂存.open("wb") as f:
-                for chunk in response.iter_content(chunk_size=8192):
-                    f.write(chunk)
+        _下载(url, save_file_path, 分块大小=8192)
         return save_file_path
     except requests.RequestException:
         return None

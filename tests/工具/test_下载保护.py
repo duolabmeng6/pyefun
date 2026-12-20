@@ -1,12 +1,55 @@
 """HTTP 返回成功后，断流和进度回调异常也不能破坏目标文件。"""
 
+import gzip
 import sys
+from io import BytesIO
 from unittest.mock import MagicMock
 
 import pytest
 import requests
+from urllib3.response import HTTPResponse
 
 from pyefun.模块.文件下载 import 下载文件, 下载文件进度条
+
+
+@pytest.mark.parametrize("入口", ["下载文件", "进度条", "Selenium"])
+@pytest.mark.parametrize("压缩", [False, True])
+@pytest.mark.parametrize("已知长度,截断", [(True, True), (True, False), (False, False)])
+def test_底层默认不检查长度时按传输字节核对(tmp_path, monkeypatch, 入口, 压缩, 已知长度, 截断):
+    路径 = tmp_path / "文件.bin"
+    路径.write_bytes(b"old")
+    内容 = b"data" * 8192
+    数据 = gzip.compress(内容) if 压缩 else 内容
+    响应 = requests.Response()
+    响应.status_code = 200
+    if 压缩:
+        响应.headers["Content-Encoding"] = "gzip"
+    if 已知长度:
+        响应.headers["Content-Length"] = str(len(数据))
+    if 截断:
+        数据 = 数据[:-4]
+    响应.raw = HTTPResponse(
+        body=BytesIO(数据),
+        headers=响应.headers,
+        preload_content=False,
+        enforce_content_length=False,
+    )
+    monkeypatch.setattr(requests, "get", lambda *args, **kwargs: 响应)
+    if 入口 == "Selenium":
+        pytest.importorskip("selenium")
+        from pyefun.seleniumUtil.seleniumUtil import 下载文件 as 浏览器下载
+
+        assert 浏览器下载("模拟", 路径) == (None if 截断 else 路径)
+    else:
+        monkeypatch.setitem(sys.modules, "tqdm", MagicMock())
+        下载 = 下载文件 if 入口 == "下载文件" else 下载文件进度条
+        if 截断:
+            with pytest.raises(requests.exceptions.ChunkedEncodingError):
+                下载("模拟", 路径)
+        else:
+            assert 下载("模拟", 路径)
+    assert 路径.read_bytes() == (b"old" if 截断 else 内容)
+    assert list(tmp_path.iterdir()) == [路径]
 
 
 @pytest.mark.parametrize("入口", ["下载文件", "进度条", "Selenium"])

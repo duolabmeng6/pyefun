@@ -5,7 +5,14 @@
 
 用熟悉的中文命令写 Python。PyEfun 提供文本、日期、文件、网络、数据和并发工具，保留易语言和精易模块用户熟悉的名称。2.0 要求 Python 3.11 或更新版本。
 
-[中文函数手册](https://github.com/duolabmeng6/pyefun/blob/master/docs/函数手册/函数总索引.md) · [使用教程](https://github.com/duolabmeng6/pyefun/blob/master/docs/文档导航.md) · [示例代码](https://github.com/duolabmeng6/pyefun/tree/master/示例代码) · [从 1.x 迁移](https://github.com/duolabmeng6/pyefun/blob/master/docs/升级历史/第二代.md)
+[最新中文函数手册](https://github.com/duolabmeng6/pyefun/blob/master/docs/函数手册/函数总索引.md) · [使用教程](https://github.com/duolabmeng6/pyefun/blob/master/docs/文档导航.md) · [示例代码](https://github.com/duolabmeng6/pyefun/tree/master/示例代码) · [升级指南](https://github.com/duolabmeng6/pyefun/blob/master/docs/升级历史/第二代.md)
+
+|安装来源|对应文档|
+|---|---|
+|[PyPI 正式版 2.0.0](https://pypi.org/project/pyefun/2.0.0/)|[随版本存档的函数手册](https://github.com/duolabmeng6/pyefun/blob/2.0.0/docs/函数手册/函数总索引.md)|
+|master 开发版 2.0.1.dev0|[修复内容与兼容性变化](https://github.com/duolabmeng6/pyefun/blob/master/CHANGELOG.md)|
+
+**使用 2.0.0 覆盖文件前请先备份。** 保存失败或下载中断可能损坏旧文件。建议先写到新路径，读回核对后再替换。加载 INI 报错后，请用新对象重读原文件再修改。
 
 ## 从 1.x 升级前
 

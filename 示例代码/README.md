@@ -18,7 +18,7 @@ uv run --locked python 示例代码/线程池进程池协程池例子/协程池�
 |基础用法|[属性和描述符](python_class_test.py)、[嵌套字典](测试灵活变量.py)、[中文错误提示](测试中文错误提示.py)|错误提示示例会主动触发四种异常。|
 |时间和配置|[周期任务](python定时器.py)、[INI 与 JSON](测试读取ini文件.py)、[环境变量](python读取env文件.py)|.env 文本解析需要 config 扩展。示例只使用内存数据，并在结束时恢复进程环境。|
 |并发|[线程池、进程池和协程池](线程池进程池协程池例子/)|带 Gevent 的两个示例需要 tools 扩展。进程池请以脚本形式运行，保留主程序入口。|
-|表格|[XLSX](excel/excel_openpyxl_使用例子.py)、[XLS](excel/excel_xlwr使用例子.py)|需要 excel 扩展。两例在临时目录生成工作簿，结束后自动清理。XLSX 行列从 1 开始，XLS 从 0 开始。|
+|表格|[XLSX](excel/excel_openpyxl_使用例子.py)、[XLS](excel/excel_xlwr使用例子.py)|需要 excel 扩展。XLSX 从文件插入项目截图，行列从 1 开始。XLS 从内存插入 BMP 色块，行列从 0 开始。两例在临时目录生成工作簿，结束后自动清理。|
 |数据分析|[pandas](pandas/pandas操作.py)|另装 pandas 和 openpyxl。使用本目录内两份 stock_data 样本，分别输出行列数。|
 |JavaScript|[加法示例](python执行js.py)|需要 PyExecJS 和本机 Node.js。示例只执行内置的加法函数。|
 |模拟请求|[百度翻译](HTTP请求类例子/百度翻译/main.py)、[图片编码](testocr.py)、[代理参数](某讯动态代理参数获取.py)|请先阅读下方的服务说明。|

@@ -1,5 +1,6 @@
 """用 xlrd 和 xlwt 读写 XLS、计算平均年龄并插图。行列从 0 开始。"""
 
+from io import BytesIO
 from pathlib import Path
 from statistics import mean
 from tempfile import TemporaryDirectory
@@ -76,14 +77,17 @@ def 导出一个列表(路径: Path) -> None:
 
 
 def 读入一个列表(路径: Path, 输出: Path) -> None:
+    from PIL import Image
+
     from pyefun.excel.excel_xlwr import 打开Excel
 
     表 = 打开Excel(str(路径), 编辑=True, 保留样式=True)
     页 = 表.取sheet从索引(0)
     print("数据行数", 页.取行数() - 1)
     页.置行高(1, 90)
-    图片 = Path(__file__).resolve().parents[1] / "wxefun" / "1.bmp"
-    页.置图片从文件(1, 2, str(图片), scale_x=0.2, scale_y=0.2)
+    色块 = BytesIO()
+    Image.new("RGB", (100, 100), "#16847D").save(色块, format="BMP")
+    页.置图片从数据(1, 2, 色块.getvalue())
     表.保存(str(输出))
 
 

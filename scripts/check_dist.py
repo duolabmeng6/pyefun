@@ -72,7 +72,16 @@ def check_files() -> Path:
     with tarfile.open(source) as package:
         paths = {p.partition("/")[2] for p in package.getnames()}
         assert expected <= paths
-        assert {"pyproject.toml", "LICENSE", "README.md", "tests/test_公开接口.py"} <= paths
+        required = {
+            "pyproject.toml",
+            "LICENSE",
+            "README.md",
+            "tests/test_公开接口.py",
+            "示例代码/test.png",
+            "示例代码/pandas/stock_data.csv",
+            "示例代码/pandas/stock_data.xlsx",
+        }
+        assert required <= paths, required - paths
         check_public_paths(paths)
         assert not any(p.endswith(".pyc") for p in paths)
     return wheel

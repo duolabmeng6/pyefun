@@ -3,4 +3,5 @@ recursive-include docs *.md *.json
 recursive-include tests *.py
 recursive-include scripts *.py
 recursive-include 示例代码 *.py *.md
+include 示例代码/test.png 示例代码/pandas/stock_data.csv 示例代码/pandas/stock_data.xlsx
 global-exclude *.cookie .env *.py[cod]

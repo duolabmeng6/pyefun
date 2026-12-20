@@ -2,7 +2,7 @@
 
 请向 master 提交小范围改动。先阅读 [AGENTS.md](AGENTS.md) 和[维护规范](docs/开发规范/维护手册.md)。报告缺陷时提供 Python 版本、系统、最小示例、预期和实际结果，移除凭据与个人数据。
 
-从仓库根目录执行以下命令。verify 依赖组提供无界面 OpenCV、绘图、二维码、任务调度和协程的本地验证。二维码识别还需要系统 zbar，媒体集成测试需要 ffmpeg 和 ffprobe。
+从仓库根目录执行以下命令。verify 依赖组提供无界面 OpenCV、绘图、二维码、任务调度和协程的本地验证。二维码识别还需要系统 zbar，媒体集成测试需要 ffmpeg 和 ffprobe。默认开发环境不再附带 FFmpeg。需要备用转码程序时，按[选装说明](docs/开发规范/版本发布.md#本地核验)启用 video。
 
 ```bash
 uv sync --locked --group verify

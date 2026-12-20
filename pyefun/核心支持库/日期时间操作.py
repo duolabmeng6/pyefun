@@ -66,8 +66,9 @@ class 日期时间:
     """封装带时区的时间对象，设置和增减操作会修改自身并返回自身。
 
     Args:
-        str: ISO 日期时间文本、"now" 或 Unix 秒时间戳。文本中的时区偏移会被
-            保留，无时区文本和 "now" 使用 UTC。沿用旧版约定，整数按上海时区显示。
+        str: ISO 日期时间文本、"now" 或 Unix 秒时间戳。完整日期时间的时区偏移会被
+            保留，无偏移文本和 "now" 使用 UTC。只传时刻时，取本地今天的日期并忽略偏移，
+            按 UTC 解释。整数按上海时区显示。
 
     Examples:
         >>> from pyefun.时间 import 日期时间
@@ -108,7 +109,10 @@ class 日期时间:
         return self.t.int_timestamp
 
     def 取日期(self) -> str:
-        """返回 YYYY-MM-DD 形式的日期。"""
+        """返回年月日文本，例如 2024-02-29。早于公元 1000 年时，年份可能不足四位。
+
+        需要固定四位年份时，用 `日期对象.datetime().date().isoformat()`。
+        """
         return self.t.to_date_string()
 
     def 取年(self) -> int:

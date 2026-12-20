@@ -66,6 +66,11 @@ def 检查基础(ef):
     assert ef.日期时间(0).到文本() == "1970-01-01 08:00:00"
     assert ef.日期时间("2024-01-31").增减日期时间(months=1).取日期() == "2024-02-29"
     assert [d.day for d in ef.时间迭代("2024-02-28", "2024-03-01").range("days")] == [28, 29, 1]
+    for 语言, 月份 in (("zh", "二月"), ("en", "February")):
+        ef.时间_设置语言包(语言)
+        assert ef.日期时间("2024-02-29").到文本("MMMM") == 月份
+    with TestCase().assertRaises(ValueError):
+        ef.时间_设置语言包("fr")
     assert 写到文件("验证.json", {"值": 3})
     assert ef.json加载(ef.读入文本("验证.json")) == {"值": 3}
     assert 配置项("[商品]\n名称=图书").读配置项("商品", "名称") == "图书"
@@ -243,10 +248,13 @@ def 检查(组, 版本):
     elif 组 in ("pil", "qr", "qr-read"):
         检查单项图像(组)
     elif 组 == "time":
-        from pendulum import DateTime
+        from pendulum import DateTime, Interval
 
         assert isinstance(ef.日期时间(0).datetime(), DateTime)
+        ef.时间_设置语言包("fr")
+        assert ef.日期时间("2024-02-29").到文本("MMMM") == "février"
         区间 = ef.时间迭代("2024-02-28", "2024-03-01")
+        assert isinstance(区间, Interval)
         assert [日期.day for 日期 in 区间.range("days")] == [28, 29, 1]
         for 步长 in (0, -1):
             with TestCase().assertRaises(ValueError):

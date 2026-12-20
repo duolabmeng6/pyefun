@@ -56,7 +56,8 @@ OVERVIEW = {
 }
 PREREQUISITES = {
     "数据处理": "解析或加载 `.env` 文本需要 `pyefun[config]`。JSON 和 INI 可直接使用。",
-    "时间": "常用时间计算使用标准库。需要更多语言或 Pendulum 对象时，可安装 `pyefun[time]`。",
+    "时间": "日期计算、区间迭代和中英文格式化随基础包提供，无需安装 Pendulum。"
+    "已安装 Pendulum 3 时自动沿用其对象。详见[兼容选项](../使用教程/快速开始.md#继续使用-pendulum)。",
     "文本": "拼音转换和编码检测需要 `pyefun[text]`。",
     "excel": "读写工作簿需要 `pyefun[excel]`。XLS 和 XLSX 的行列编号分别从 0 和 1 开始。",
     "ffmpeg": "音视频处理可安装 `pyefun[video]`。探测媒体信息及多段合成还需要系统命令 ffprobe。",

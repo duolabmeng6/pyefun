@@ -27,7 +27,7 @@ python -m pip install "pyefun==2.0.0"
 python -c "import pyefun; print(pyefun.__version__)"
 ```
 
-也可在仓库根目录执行 `python -m pip install .` 安装当前源码。日期计算和中英文格式化默认使用 Python 标准库。需要 Pendulum 对象或其他语言时，安装 `pyefun[time]`。详见[时间兼容说明](https://github.com/duolabmeng6/pyefun/blob/master/docs/使用教程/快速开始.md)。
+也可在仓库根目录执行 `python -m pip install .` 安装当前源码。**日期计算、时间戳、区间遍历和中英文格式化都无需安装 Pendulum。** 旧项目依赖 Pendulum 3 的类型或其他语言时，参见[兼容选项](https://github.com/duolabmeng6/pyefun/blob/master/docs/使用教程/快速开始.md#继续使用-pendulum)。
 
 从一条取件短信中提取门店和取件码，保留前导零。
 

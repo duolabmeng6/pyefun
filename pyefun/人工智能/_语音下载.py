@@ -5,7 +5,8 @@ import json
 import os
 import shutil
 import tarfile
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import closing
 from functools import cache
 from http.client import HTTPException
 from pathlib import Path
@@ -51,7 +52,7 @@ def _检查本地(目录: Path, 配置: "_模型包") -> None:
             raise OSError(f"本地模型校验失败，请移走 {目录} 后重新下载")
 
 
-def _下载包(配置: "_模型包", 压缩包: Path, 进度回调: Callable[[int, int], None] | None) -> None:
+def _下载地址(配置: "_模型包") -> str:
     地址 = 配置.下载地址
     if 镜像 := os.environ.get("PYEFUN_ASR_BASE_URL"):
         地址段 = urlsplit(镜像)
@@ -64,23 +65,58 @@ def _下载包(配置: "_模型包", 压缩包: Path, 进度回调: Callable[[in
         ):
             raise ValueError("PYEFUN_ASR_BASE_URL 须为不带凭据和查询参数的 HTTPS 目录地址")
         地址 = f"{镜像.rstrip('/')}/{配置.目录名}.tar.bz2"
-    摘要 = hashlib.sha256()
+    return 地址
+
+
+def _下载块(配置: "_模型包") -> Generator[tuple[int, bytes], None, None]:
+    """返回每块的起始偏移和数据。收到部分内容后断网时，最多续传一次。"""
+    地址 = _下载地址(配置)
+    总量 = 配置.字节数
     已收 = 0
-    try:
-        with request.urlopen(地址, timeout=120) as 响应, 压缩包.open("xb") as 输出:
-            if 响应.status != 200 or urlsplit(响应.geturl()).scheme != "https":
-                raise OSError("模型下载需要完整的 HTTPS 响应")
-            while 数据 := 响应.read(1024**2):
-                已收 += len(数据)
-                if 已收 > 配置.字节数:
-                    raise OSError("模型包超过预期大小")
-                输出.write(数据)
-                摘要.update(数据)
-                if 进度回调 is not None:
-                    进度回调(已收, 配置.字节数)
-    except (URLError, TimeoutError, ConnectionError, HTTPException) as 错误:
-        raise OSError(f"下载 {配置.目录名} 失败，可重试或手动解压 {配置.下载地址}") from 错误
-    if 已收 != 配置.字节数 or 摘要.hexdigest() != 配置.摘要:
+    for 次数 in range(2):
+        请求 = request.Request(地址, headers={"Range": f"bytes={已收}-"}) if 已收 else 地址
+        try:
+            with request.urlopen(请求, timeout=120) as 响应:
+                if urlsplit(响应.geturl()).scheme != "https":
+                    raise OSError("模型下载需要 HTTPS 响应")
+                if 响应.status == 200:
+                    已收 = 0  # 镜像忽略 Range 时从头接收，避免将完整包拼到残包后面。
+                elif 已收 and 响应.status == 206:
+                    if 响应.headers.get("Content-Range") != f"bytes {已收}-{总量 - 1}/{总量}":
+                        raise OSError("模型续传的字节范围不匹配")
+                else:
+                    raise OSError("模型下载响应状态异常")
+                while 数据 := 响应.read(1024**2):
+                    if 已收 + len(数据) > 总量:
+                        raise OSError("模型包超过预期大小")
+                    yield 已收, 数据
+                    已收 += len(数据)
+                if 已收 == 总量:
+                    return
+                if not 已收:
+                    break
+        except (URLError, TimeoutError, ConnectionError, HTTPException) as 错误:
+            if 次数 or not 0 < 已收 < 总量:
+                raise OSError(
+                    f"下载 {配置.目录名} 失败，可重试或手动解压 {配置.下载地址}"
+                ) from 错误
+    raise OSError(f"{配置.目录名} 下载不完整，请检查网络后重试")
+
+
+def _下载包(配置: "_模型包", 压缩包: Path, 进度回调: Callable[[int, int], None] | None) -> None:
+    摘要 = hashlib.sha256()
+    已通知 = 0
+    with 压缩包.open("xb") as 输出, closing(_下载块(配置)) as 分块:
+        for 起点, 数据 in 分块:
+            if 起点 == 0 and 输出.tell():
+                输出.seek(0)
+                摘要 = hashlib.sha256()
+            输出.write(数据)
+            摘要.update(数据)
+            if 进度回调 is not None and 输出.tell() > 已通知:
+                已通知 = 输出.tell()
+                进度回调(已通知, 配置.字节数)
+    if 摘要.hexdigest() != 配置.摘要:
         raise OSError(f"{配置.目录名} 下载大小或 SHA-256 校验失败")
 
 

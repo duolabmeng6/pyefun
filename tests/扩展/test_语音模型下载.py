@@ -293,15 +293,69 @@ def test_热词无效时不会下载模型(准备):
     准备.请求.assert_not_called()
 
 
-def test_进度回调中断后可重新下载(准备):
+@pytest.mark.parametrize("中断", [RuntimeError, TimeoutError])
+def test_进度回调中断后可重新下载(准备, 中断):
     def 停止(已收, 总量):
-        raise RuntimeError("停止")
+        raise 中断("停止")
 
-    with pytest.raises(RuntimeError, match="停止"):
+    with pytest.raises(中断, match="停止"):
         ai.下载语音模型(进度回调=停止)
+    准备.请求.assert_called_once()
     assert not list(准备.目录.iterdir())
     assert ai.下载语音模型().is_dir()
     assert 准备.请求.call_count == 2
+
+
+@pytest.mark.parametrize("中断方式", ["连接中断", "提前结束", "镜像只支持全量"])
+def test_下载中断时按已收字节续传或从头重试(准备, 中断方式):
+    内容 = 准备.内容
+    断点 = len(内容) // 2
+
+    class 前半段(响应):
+        def read(self, size=-1):
+            if self.tell() == 断点 and 中断方式 == "连接中断":
+                raise ConnectionResetError("连接中断")
+            return super().read(size)
+
+    class 后半段(响应):
+        status = 206
+        headers = {"Content-Range": f"bytes {断点}-{len(内容) - 1}/{len(内容)}"}
+
+    第二次 = 响应(内容) if 中断方式 == "镜像只支持全量" else 后半段(内容[断点:])
+    准备.请求.side_effect = [前半段(内容[:断点]), 第二次]
+    记录 = []
+    目录 = ai.下载语音模型(进度回调=lambda n, total: 记录.append(n))
+    assert (目录 / "tokens.txt").read_bytes() == b"test"
+    首次, 续传 = 准备.请求.call_args_list
+    assert 续传.args[0].full_url == 首次.args[0]
+    assert 续传.args[0].get_header("Range") == f"bytes={断点}-"
+    assert 记录 == sorted(set(记录)) and 记录[-1] == len(内容)
+
+
+@pytest.mark.parametrize("故障", ["错位", "内容被替换", "再次中断", "非加密地址"])
+def test_重试一次失败后不发布缓存(准备, 故障):
+    内容 = 准备.内容
+    断点 = 25
+
+    class 续传(响应):
+        status = 206
+        headers = {
+            "Content-Range": f"bytes {0 if 故障 == '错位' else 断点}-{len(内容) - 1}/{len(内容)}"
+        }
+
+        def geturl(self):
+            return "http://mirror.invalid" if 故障 == "非加密地址" else super().geturl()
+
+    后段 = 内容[断点:]
+    if 故障 == "内容被替换":
+        后段 = bytes(len(后段))
+    elif 故障 == "再次中断":
+        后段 = 后段[:20]
+    准备.请求.side_effect = [响应(内容[:断点]), 续传(后段)]
+    with pytest.raises(OSError):
+        ai.下载语音模型()
+    assert 准备.请求.call_count == 2
+    assert not list(准备.目录.iterdir())
 
 
 @pytest.mark.parametrize("故障", ["缺少", "链接", "重复", "截断", "多余", "篡改", "断网"])

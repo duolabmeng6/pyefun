@@ -1,0 +1,295 @@
+"""文件存储共用约定，以临时目录覆盖正常写入、失败和根目录边界。"""
+
+import inspect
+import os
+import shutil
+import stat
+from pathlib import Path
+
+import pytest
+
+from pyefun import efcFile
+from pyefun.文件存储 import FileStorageInterface, 文件存储管理器, 本地文件存储
+
+
+def test_英文列表方法的类型标注可在新版_python_解析():
+    for 类 in (FileStorageInterface, efcFile.FileStorageManager, efcFile.LocalFileStorage):
+        assert inspect.signature(类.list).return_annotation == list[str]
+
+
+def test_兼容原来的入口与英文关键字(tmp_path):
+    盘 = efcFile.LocalFileStorage(storage_path=str(tmp_path))
+    管理 = efcFile.FileStorageManager(default_storage="local")
+    assert isinstance(盘, FileStorageInterface)
+    with pytest.raises(ValueError):
+        管理.get_disk()
+    assert 管理.set_storage(storage_name="local", storage=盘) is 管理
+    assert 管理.disk(storage_name="local") is 管理.get_disk() is 盘
+    assert 管理.put(key="example.txt", data=b"This is a test file")
+    assert 管理.get(key="example.txt") == b"This is a test file"
+    assert 管理.exists(key="example.txt")
+    assert 管理.size(key="example.txt") == 19
+    assert 管理.mime_type(key="example.txt") == "text/plain"
+    assert 管理.list(key="") == ["example.txt"]
+    assert 管理.copy(key="example.txt", to_key="copy.txt")
+    assert 管理.move(key="example.txt", to_key="moved.txt")
+    assert not 管理.exists("example.txt") and 管理.exists("moved.txt")
+    assert 管理.delete(key="moved.txt")
+    assert 管理.list("") == ["copy.txt"]
+
+
+def test_中文读写和切换默认盘(tmp_path):
+    甲 = 本地文件存储(根目录=tmp_path / "甲")
+    乙 = 本地文件存储(根目录=tmp_path / "乙")
+    管理 = 文件存储管理器(默认存储="文档").注册(名称="文档", 存储=甲).注册("备份", 乙)
+    assert 管理.写入文本(路径="报告/一.txt", 文本="早上好", 编码="gbk")
+    assert 管理.取大小("报告/一.txt") == 6
+    assert 管理.取MIME类型("报告/一.txt") == "text/plain"
+    assert 管理.读取文本("报告/一.txt", 编码="gbk") == "早上好"
+    assert 管理.磁盘("备份").写入("原始数据", 管理.读取("报告/一.txt"))
+    assert 管理.磁盘() is 甲
+    assert 管理.设置默认存储("备份") is 管理
+    assert 管理.磁盘() is 乙
+    assert 管理.读取("原始数据") == "早上好".encode("gbk")
+    assert 管理.取MIME类型("原始数据") == "application/octet-stream"
+    assert not 管理.存在("报告/一.txt")
+    with pytest.raises(ValueError):
+        管理.设置默认存储("没有这个盘")
+    assert 管理.磁盘() is 乙
+    assert 管理.写入("空文件", b"")
+    assert 管理.读取("空文件") == b""
+    with pytest.raises(FileNotFoundError):
+        管理.读取("缺少")
+    with pytest.raises(TypeError):
+        管理.写入("空文件", "请显式编码")
+    assert 管理.读取("空文件") == b""
+
+
+def test_前缀列表可直接用于下一次操作(tmp_path):
+    盘 = 本地文件存储(tmp_path)
+    assert 盘.列举("资料/") == []
+    assert 盘.写入("资料/a.txt", bytearray(b"a"))
+    assert 盘.复制(路径="资料/a.txt", 目标路径="资料/二/b.txt")
+    assert 盘.移动(路径="资料/二/b.txt", 目标路径="归档/c.txt")
+    assert 盘.写入("资料库/文件", memoryview(b"b"))
+    assert 盘.列举(前缀="资料/") == ["资料/a.txt"]
+    assert 盘.列举("资料") == ["资料/a.txt", "资料库/文件"]
+    assert 盘.列举() == ["归档/c.txt", "资料/a.txt", "资料库/文件"]
+    assert [盘.读取(路径) for 路径 in 盘.列举()] == [b"a", b"a", b"b"]
+    assert not 盘.存在("资料")
+    with pytest.raises(IsADirectoryError):
+        盘.删除("资料")
+    assert 盘.删除("资料/a.txt")
+    assert not 盘.存在("资料/a.txt")
+
+
+def test_只读模式不创建目录或改动文件(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        本地文件存储(tmp_path / "新目录", 只读=True)
+    (tmp_path / "原件").write_bytes(b"old")
+    盘 = 本地文件存储(tmp_path, 只读=True)
+    assert 盘.读取("原件") == b"old"
+    for 操作, 参数 in [
+        (盘.put, ("原件", b"new")),
+        (盘.删除, ("原件",)),
+        (盘.复制, ("原件", "新目录/新件")),
+        (盘.移动, ("原件", "新件")),
+    ]:
+        with pytest.raises(PermissionError):
+            操作(*参数)
+    assert list(tmp_path.iterdir()) == [tmp_path / "原件"]
+    assert 盘.读取("原件") == b"old"
+
+
+@pytest.mark.parametrize(
+    "非法",
+    [
+        "",
+        "/etc/passwd",
+        "../x",
+        "目录/../x",
+        "./x",
+        "空//x",
+        "文件/",
+        ".",
+        "..",
+        "C:/a",
+        r"a\b",
+        "a:b",
+        "a\x00b",
+        "a\nb",
+        "aux.txt",
+        "COM1",
+        "a.",
+        "a ",
+    ],
+)
+def test_文件名不允许越界或歧义(tmp_path, 非法):
+    盘 = 本地文件存储(tmp_path / "库")
+    盘.写入("原件", b"old")
+    for 操作, 参数 in [
+        (盘.读取, (非法,)),
+        (盘.写入, (非法, b"new")),
+        (盘.复制, ("原件", 非法)),
+        (盘.移动, ("原件", 非法)),
+        (盘.删除, (非法,)),
+        (盘.存在, (非法,)),
+    ]:
+        with pytest.raises(ValueError):
+            操作(*参数)
+    assert 盘.读取("原件") == b"old"
+
+
+def test_同名移动保护原件(tmp_path):
+    盘 = 本地文件存储(tmp_path)
+    盘.写入("原件", b"old")
+    for 操作 in (盘.复制, 盘.移动):
+        with pytest.raises(ValueError):
+            操作("原件", "原件")
+    assert 盘.读取("原件") == b"old"
+
+
+def test_复制中断不影响旧文件(tmp_path, monkeypatch):
+    盘 = 本地文件存储(tmp_path)
+    盘.写入("原件", b"old")
+    盘.写入("目标", b"before")
+
+    def 中断(源, 目标, *参数, **选项):
+        目标.write(源.read(1))
+        raise OSError("写入中断")
+
+    monkeypatch.setattr(shutil, "copyfileobj", 中断)
+    with pytest.raises(OSError, match="写入中断"):
+        盘.复制("原件", "目标")
+    assert 盘.读取("原件") == b"old"
+    assert 盘.读取("目标") == b"before"
+    assert 盘.列举() == ["原件", "目标"]
+
+
+def 创建链接(路径: Path, 目标: Path):
+    try:
+        路径.symlink_to(目标, target_is_directory=目标.is_dir())
+    except (NotImplementedError, OSError) as 错误:
+        pytest.skip(f"当前系统不允许符号链接 {错误}")
+
+
+def test_拒绝越界链接与被替换的根目录(tmp_path):
+    根 = tmp_path / "库"
+    外 = tmp_path / "外面"
+    外.mkdir()
+    (外 / "文件").write_bytes(b"old")
+    盘 = 本地文件存储(根)
+    创建链接(根 / "入口", 外)
+    创建链接(根 / "链接", 外 / "文件")
+    assert 盘.列举() == []
+    for 路径 in ("入口/文件", "链接"):
+        for 操作, 参数 in [(盘.读取, (路径,)), (盘.写入, (路径, b"new")), (盘.删除, (路径,))]:
+            with pytest.raises(OSError):
+                操作(*参数)
+    根.rename(tmp_path / "移走")
+    创建链接(根, 外)
+    with pytest.raises(OSError):
+        盘.写入("文件", b"new")
+    assert (外 / "文件").read_bytes() == b"old"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="检查 POSIX 权限位与命名管道")
+def test_覆盖保留权限且跳过特殊文件(tmp_path):
+    盘 = 本地文件存储(tmp_path)
+    盘.写入("配置", b"old")
+    (tmp_path / "配置").chmod(0o600)
+    盘.写入("配置", b"new")
+    assert stat.S_IMODE((tmp_path / "配置").stat().st_mode) == 0o600
+    os.mkfifo(tmp_path / "管道")
+    assert 盘.列举() == ["配置"]
+    with pytest.raises(OSError):
+        盘.写入("管道", b"new")
+
+
+def test_注册第三方存储无需重写九组中文方法():
+    class 测试盘(FileStorageInterface):
+        def put(self, key, data):
+            self.数据 = data
+            return True
+
+        def get(self, key):
+            return self.数据
+
+        def delete(self, key):
+            return False
+
+        def copy(self, key, to_key):
+            return False
+
+        move = copy
+
+        def exists(self, key):
+            return True
+
+        def size(self, key):
+            return len(self.数据)
+
+        def list(self, key):
+            return ["a"]
+
+        def mime_type(self, key):
+            return "text/plain"
+
+    管理 = 文件存储管理器().注册("local", 测试盘())
+    assert 管理.写入文本("a", "早上好")
+    assert 管理.磁盘().读取文本("a") == "早上好"
+    assert 管理.列举() == ["a"]
+    assert not 管理.删除("a")
+    with pytest.raises(ValueError):
+        管理.注册("自身", 管理)
+
+
+def test_兼容不支持目录描述符的平台(tmp_path, monkeypatch):
+    from pyefun.文件存储 import _本地
+
+    monkeypatch.setattr(_本地, "_目录描述符", False)
+    盘 = 本地文件存储(tmp_path)
+    assert 盘.put("A/文件", b"test")
+    assert 盘.copy("A/文件", "B/文件")
+    assert 盘.move("A/文件", "C/文件")
+    assert 盘.get("C/文件") == b"test"
+    assert 盘.delete("B/文件")
+    assert 盘.list() == ["C/文件"]
+
+
+@pytest.mark.skipif(os.open not in os.supports_dir_fd, reason="需要目录描述符")
+def test_复制写入途中目录被换成符号链接(tmp_path, monkeypatch):
+    from pyefun.文件存储 import _本地
+
+    if not _本地._目录描述符:
+        pytest.skip("当前平台没有逐层打开目录的能力")
+    根, 外 = tmp_path / "库", tmp_path / "外面"
+    外.mkdir()
+    (外 / "文件").write_bytes(b"protected")
+    盘 = 本地文件存储(根)
+    盘.写入("源", b"source")
+    原复制 = shutil.copyfileobj
+
+    def 更换目录(源, 目标):
+        (根 / "目标").rename(根 / "原目录")
+        创建链接(根 / "目标", 外)
+        原复制(源, 目标)
+
+    monkeypatch.setattr(shutil, "copyfileobj", 更换目录)
+    assert 盘.复制("源", "目标/文件")
+    assert (根 / "原目录/文件").read_bytes() == b"source"
+    assert (外 / "文件").read_bytes() == b"protected"
+
+
+def test_跨平台路径规则在列举时也生效(tmp_path):
+    盘 = 本地文件存储(tmp_path)
+    盘.写入("资料/文档.txt", b"test")
+    for 前缀 in ("/", "../", "./", "资料//", "C:/", "NUL/"):
+        with pytest.raises(ValueError):
+            盘.列举(前缀)
+    if os.name == "posix":
+        (tmp_path / "NUL").write_bytes(b"x")
+        (tmp_path / "坏\\路径").write_bytes(b"x")
+    assert 盘.列举("资料/文") == 盘.列举() == ["资料/文档.txt"]
+    assert 盘.列举("资料/文档.") == ["资料/文档.txt"]
+    assert 盘.列举("资料/文档 ") == []

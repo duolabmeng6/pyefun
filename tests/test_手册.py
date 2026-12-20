@@ -25,6 +25,7 @@ from scripts import manual
         "excel",
         "ffmpeg",
         "人工智能",
+        "文件存储",
     ],
 )
 def test_总索引覆盖包的显式导出(分册):

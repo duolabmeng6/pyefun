@@ -35,6 +35,7 @@ OVERVIEW = {
     "基础": "数值运算、数组、字典、类型转换",
     "文本": "字符串截取与替换、正则表达式、编码转换",
     "文件": "读写、复制、移动、目录遍历",
+    "文件存储": "本地存储、只读访问、多盘管理和 efcFile 英文接口",
     "时间": "日期计算、时间戳、定时器、计时",
     "数据处理": "JSON、配置项、环境变量",
     "网络": "HTTP 请求、响应、Cookie",
@@ -56,6 +57,7 @@ OVERVIEW = {
     "阿里云SDK": "对象存储 OSS、函数计算 FC",
 }
 PREREQUISITES = {
+    "文件存储": "本地存储只需基础包。各盘均支持[统一的中文和英文操作](../使用教程/文件存储.md)。",
     "数据处理": "JSON、INI 和进程环境变量可直接使用。解析或加载 `.env` 文本需要 `pyefun[config]` 中的 python-dotenv。",
     "时间": "日期计算、区间迭代和中英文格式化随基础包提供，无需安装 Pendulum。"
     "已安装 Pendulum 3 时自动沿用其对象。详见[兼容选项](../使用教程/快速开始.md#继续使用-pendulum)。",
@@ -77,6 +79,7 @@ PREREQUISITES = {
 
 # 包入口还导出少量常量、实例和别名。名称取自 __all__，这里补充无法从函数签名推断的用法。
 EXPORT_NOTES = {
+    "文件存储": {"FileStorageInterface": ("类别名", "`文件存储接口` 的英文名称，可实现自定义存储")},
     "人工智能": {"音频转字幕": ("函数别名", "与 `语音转字幕` 相同，用本地模型生成 SRT 或 WebVTT")},
     "系统": {
         "异常显示信息": ("整数", "当前异常提示级别，修改后通过 `pyefun.异常显示信息` 读取最新值"),
@@ -151,7 +154,7 @@ def modules() -> dict[str, Module]:
 
 def group_modules(sources: dict[str, Module]) -> dict[str, list[Module]]:
     """从领域包的显式导入推导实现模块归属，未归类的新模块仍会被收录。"""
-    owners = {}
+    owners = {"pyefun.efcFile": "文件存储"}
     for name in DOMAINS:
         for node in sources[f"pyefun.{name}"].tree.body:
             if isinstance(node, ast.ImportFrom) and node.level == 2 and node.module:

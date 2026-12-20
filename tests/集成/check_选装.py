@@ -241,6 +241,7 @@ def 检查下载中断():
 def 检查音频():
     import wave
 
+    from pyefun.ffmpeg import 音频_转换格式
     from pyefun.ffmpeg.ffmpeg import 音频_截取
 
     with wave.open("input.wav", "wb") as 文件:
@@ -249,6 +250,11 @@ def 检查音频():
     音频_截取("input.wav", "0", "0.5", "output.wav")
     with wave.open("output.wav", "rb") as 输出:
         assert 输出.getnframes() == 4000
+    无损 = 音频_转换格式("output.wav", "无损 音频.flac")
+    assert 无损.is_absolute() and 无损.read_bytes().startswith(b"fLaC")
+    还原 = 音频_转换格式(无损, "还原.wav")
+    with wave.open(str(还原), "rb") as 输出:
+        assert 输出.getnframes() == 4000 and 输出.getframerate() == 8000
 
 
 def 检查工作簿():

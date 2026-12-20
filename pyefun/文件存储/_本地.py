@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import BinaryIO
 
-from ._磁盘 import _推测类型, _磁盘, _路径
+from ._磁盘 import _分块写入, _分块大小, _推测类型, _磁盘, _路径
 
 _目录描述符 = (
     os.open in os.supports_dir_fd
@@ -136,9 +136,10 @@ class _本地操作(_磁盘):
                 shutil.copyfileobj(数据, 文件)
         return True
 
-    def _读取(self, 键: str) -> bytes:
+    def _读取(self, 键: str, 输出: BinaryIO) -> None:
         with self._打开(键) as 文件:
-            return 文件.read()
+            长度 = os.fstat(文件.fileno()).st_size
+            _分块写入(iter(lambda: 文件.read(_分块大小), b""), 输出, 长度)
 
     def _删除(self, 键: str) -> bool:
         with self._定位(键) as (名称, 目录):

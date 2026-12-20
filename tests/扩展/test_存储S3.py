@@ -62,6 +62,28 @@ def test_英文构造参数兼容和路径模式(SDK):
     客户端.head_object.assert_called_with(Bucket="sample", Key="项目/报告.txt")
 
 
+def test_重名不发请求且分块下载失败保留原件(SDK, tmp_path):
+    class 分块流(BytesIO):
+        def read(self, size=-1):
+            assert 0 < size <= 1024**2
+            return super().read(1)
+
+    _, _, 客户端 = SDK
+    盘 = 创建盘(只读=True)
+    目标 = tmp_path / "a"
+    目标.write_bytes(b"old")
+    with pytest.raises(FileExistsError):
+        盘.下载文件("a", 目标)
+    客户端.get_object.assert_not_called()
+    for 长度 in (1, 3):
+        流 = 分块流(b"ok")
+        客户端.get_object.return_value = {"Body": 流, "ContentLength": 长度}
+        with pytest.raises(OSError, match="长度"):
+            盘.下载文件("a", 目标, 覆盖=True)
+        assert 流.closed and 目标.read_bytes() == b"old"
+        assert list(tmp_path.iterdir()) == [目标]
+
+
 def test_分页时过滤标记和前缀外对象(SDK):
     _, _, 客户端 = SDK
     分页 = 客户端.get_paginator.return_value

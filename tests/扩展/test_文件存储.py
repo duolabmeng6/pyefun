@@ -37,6 +37,45 @@ def test_按本地路径上传和从当前位置写入二进制流(tmp_path):
     assert 盘.读取("部分") == 源.read_bytes()[10:]
 
 
+def test_只读盘按路径下载并保护已有文件(tmp_path, monkeypatch):
+    根 = tmp_path / "库"
+    本地文件存储(根).写入("录音/会议.wav", b"wave" * 600000)
+    只读盘 = 本地文件存储(根, 只读=True)
+    管理 = 文件存储管理器().注册("local", 只读盘)
+    monkeypatch.chdir(tmp_path)
+    目标 = tmp_path / "会议.wav"
+    assert 管理.下载文件(路径="录音/会议.wav", 保存地址="会议.wav") == 目标
+    assert 目标.read_bytes() == b"wave" * 600000
+    本地文件存储(根).写入("空", b"")
+    with pytest.raises(FileExistsError):
+        只读盘.下载文件("空", 目标)
+    with pytest.raises(TypeError):
+        只读盘.下载文件("空", 目标, 覆盖="False")
+    with pytest.raises(FileNotFoundError):
+        管理.下载文件("缺失", 目标, 覆盖=True)
+    assert 目标.read_bytes() == b"wave" * 600000
+    assert 管理.下载文件("空", 目标, 覆盖=True) == 目标
+    assert 目标.read_bytes() == b""
+    with pytest.raises(FileNotFoundError):
+        只读盘.下载文件("空", tmp_path / "缺失" / "文件")
+    with pytest.raises(IsADirectoryError):
+        只读盘.下载文件("空", tmp_path, 覆盖=True)
+    assert set(tmp_path.iterdir()) == {根, 目标}
+
+
+def test_下载拒绝覆盖符号链接(tmp_path):
+    盘 = 本地文件存储(tmp_path / "库")
+    盘.写入("a", b"new")
+    文件, 链接 = tmp_path / "原件", tmp_path / "链接"
+    文件.write_bytes(b"old")
+    创建链接(链接, 文件)
+    with pytest.raises(FileExistsError):
+        盘.下载文件("a", 链接)
+    with pytest.raises(PermissionError):
+        盘.下载文件("a", 链接, 覆盖=True)
+    assert 链接.is_symlink() and 文件.read_bytes() == b"old"
+
+
 def test_流式上传不整段读入且异常保留目标(tmp_path):
     盘 = 本地文件存储(tmp_path)
 
@@ -256,7 +295,7 @@ def test_覆盖保留权限且跳过特殊文件(tmp_path):
         盘.写入("管道", b"new")
 
 
-def test_注册第三方存储无需重写九组中文方法():
+def test_注册第三方存储无需重写九组中文方法(tmp_path):
     class 测试盘(FileStorageInterface):
         def put(self, key, data):
             self.数据 = data
@@ -288,6 +327,7 @@ def test_注册第三方存储无需重写九组中文方法():
     管理 = 文件存储管理器().注册("local", 测试盘())
     assert 管理.写入文本("a", "早上好")
     assert 管理.磁盘().读取文本("a") == "早上好"
+    assert 管理.下载文件("a", tmp_path / "a").read_text("utf-8") == "早上好"
     assert 管理.列举() == ["a"]
     assert not 管理.删除("a")
     with pytest.raises(ValueError):

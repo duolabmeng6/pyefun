@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from typing import BinaryIO
 
-from ..核心支持库._安全写入 import _文件路径
+from ..核心支持库._安全写入 import _安全新建, _安全覆盖, _文件路径
 from ._协议 import _英文接口
 
 
@@ -49,8 +49,35 @@ class 文件存储接口(_英文接口):
         with 源.open("rb") as 文件:
             return self.put(目标路径, 文件)
 
+    def 下载文件(self, 路径: str, 保存地址: str | Path, *, 覆盖: bool = False) -> Path:
+        """将盘内文件保存到本地。内置存储分块下载，传输成功后才写入目标位置。
+
+        Args:
+            路径: 含文件名的盘内相对路径。可以从只读盘下载。
+            保存地址: 本地目标文件名，父目录须已存在。
+            覆盖: 传 True 允许替换已有普通文件，拒绝替换符号链接、设备和目录。
+
+        Returns:
+            保存后的本地绝对路径。传输失败时保留原文件，清理临时文件。
+
+        Raises:
+            FileExistsError: 已有同名文件且未允许覆盖。
+            OSError: 传输长度与已知文件大小不符或本地写入失败。
+        """
+        if not isinstance(覆盖, bool):
+            raise TypeError("覆盖须为布尔值")
+        目标 = _文件路径(os.fspath(保存地址)).absolute()
+        写入 = _安全覆盖(目标, 仅普通文件=True) if 覆盖 else _安全新建(目标)
+        with 写入 as 临时, 临时.open("wb") as 文件:
+            self._下载到(路径, 文件)
+        return 目标
+
+    def _下载到(self, 路径: str, 输出: BinaryIO) -> None:
+        # 兼容只实现原来九个操作的 efcFile 自定义盘。
+        输出.write(self.get(路径))
+
     def 读取(self, 路径: str) -> bytes:
-        """读取完整的二进制内容，对应 `get(key)`。请为大文件预留内存。
+        """读取完整的二进制内容，对应 `get(key)`。大文件可改用 `下载文件` 分块保存。
 
         Args:
             路径: 盘内文件路径。

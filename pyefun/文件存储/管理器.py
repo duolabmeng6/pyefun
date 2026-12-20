@@ -1,6 +1,6 @@
 """按名称注册多个存储盘。直接读写使用默认盘，也可以每次指定一个盘。"""
 
-from typing import Self
+from typing import BinaryIO, Self
 
 from ._协议 import _默认盘操作
 from .接口 import 文件存储接口
@@ -69,6 +69,13 @@ class 文件存储管理器(_默认盘操作, 文件存储接口):
         self.磁盘(名称)
         self.current_storage = 名称
         return self
+
+    def _下载到(self, 路径: str, 输出: BinaryIO) -> None:
+        盘 = self.磁盘()
+        if isinstance(盘, 文件存储接口):
+            盘._下载到(路径, 输出)
+        else:
+            输出.write(盘.get(路径))
 
     def set_storage(self, storage_name: str, storage: 文件存储接口) -> Self:
         """使用 efcFile 的英文关键字注册存储盘。

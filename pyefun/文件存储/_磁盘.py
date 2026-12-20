@@ -7,7 +7,7 @@ import shutil
 import sys
 from abc import abstractmethod
 from collections.abc import Iterable
-from io import TextIOBase
+from io import BytesIO, TextIOBase
 from tempfile import TemporaryFile
 from typing import BinaryIO
 
@@ -40,6 +40,20 @@ def _推测类型(键: str) -> str:
     return 类型 or "application/octet-stream"
 
 
+_分块大小 = 1024**2
+
+
+def _分块写入(内容: Iterable[bytes], 输出: BinaryIO, 长度: int | None) -> None:
+    已收 = 0
+    for 块 in 内容:
+        已收 += len(块)
+        if 长度 is not None and 已收 > 长度:
+            raise OSError("下载的字节数超过文件长度")
+        输出.write(块)
+    if 长度 is not None and 已收 != 长度:
+        raise OSError("下载的字节数与文件长度不符")
+
+
 class _磁盘(文件存储接口):
     def __init__(self, 只读: bool, 前缀: str = "") -> None:
         if not isinstance(只读, bool):
@@ -70,7 +84,12 @@ class _磁盘(文件存储接口):
             return self._写入(键, 副本)
 
     def get(self, key: str) -> bytes:
-        return self._读取(self._键(key))
+        with BytesIO() as 输出:
+            self._下载到(key, 输出)
+            return 输出.getvalue()
+
+    def _下载到(self, 路径: str, 输出: BinaryIO) -> None:
+        self._读取(self._键(路径), 输出)
 
     def delete(self, key: str) -> bool:
         self._可写()
@@ -116,7 +135,7 @@ class _磁盘(文件存储接口):
     def _写入(self, 键: str, 数据: bytes | BinaryIO) -> bool: ...
 
     @abstractmethod
-    def _读取(self, 键: str) -> bytes: ...
+    def _读取(self, 键: str, 输出: BinaryIO) -> None: ...
 
     @abstractmethod
     def _删除(self, 键: str) -> bool: ...

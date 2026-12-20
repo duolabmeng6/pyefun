@@ -38,7 +38,7 @@ def SDK(monkeypatch):
         b"<CopyObjectResult><ETag>x</ETag></CopyObjectResult>"
     )
     桶.获取文件.return_value.status = 200
-    桶.获取文件.return_value.read.return_value = b"ok"
+    桶.获取文件.return_value.read.side_effect = [b"ok", b""]
     桶.获取文件.return_value.content_length = 2
     桶.head_object.return_value = SimpleNamespace(
         status=200, content_length=2, content_type="text/html"
@@ -108,6 +108,7 @@ def test_空文件与传输故障有区别(SDK):
     _, _, 桶 = SDK
     盘 = 创建盘()
     对象 = 桶.获取文件.return_value
+    对象.read.side_effect = None
     对象.read.return_value = b""
     with pytest.raises(OSError):
         盘.get("x")

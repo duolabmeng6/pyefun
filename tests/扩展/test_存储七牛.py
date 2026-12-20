@@ -34,7 +34,9 @@ def SDK(monkeypatch):
         SimpleNamespace(FormUploader=Mock(return_value=上传器)),
     )
     下载 = MagicMock()
-    下载.return_value.__enter__.return_value = SimpleNamespace(status_code=200, content=b"ok")
+    下载.return_value.__enter__.return_value = SimpleNamespace(
+        status_code=200, iter_content=lambda chunk_size: iter([b"o", b"k"])
+    )
     monkeypatch.setattr(requests, "get", 下载)
     return 授权, 桶, 上传器, 下载
 
@@ -73,6 +75,22 @@ def test_下载失败不返回错误页也不打印签名(SDK, capsys):
         盘.get("x")
     assert "private" not in str(错误.value)
     assert capsys.readouterr() == ("", "")
+
+
+def test_流式下载中断无残留且隐藏签名(SDK, tmp_path):
+    def 中断(chunk_size):
+        assert 0 < chunk_size <= 1024**2
+        yield b"o"
+        raise requests.Timeout("error ?token=private")
+
+    下载 = SDK[-1]
+    下载.return_value.__enter__.return_value.iter_content = 中断
+    with pytest.raises(OSError) as 错误:
+        创建盘().下载文件("a", tmp_path / "a")
+    assert "private" not in str(错误.value)
+    assert 下载.call_args.kwargs["stream"] is True
+    下载.return_value.__exit__.assert_called_once()
+    assert not list(tmp_path.iterdir())
 
 
 def test_缺失与访问失败有区别(SDK):

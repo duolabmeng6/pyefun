@@ -5,8 +5,8 @@ from contextlib import closing
 from typing import BinaryIO
 from xml.etree import ElementTree
 
-from ._对象存储 import _服务地址, _检查配置, _检查长度
-from ._磁盘 import _磁盘
+from ._对象存储 import _服务地址, _检查配置
+from ._磁盘 import _分块写入, _分块大小, _磁盘
 
 
 def _检查响应(状态: int, 允许: tuple[int, ...] = (200,)) -> None:
@@ -68,10 +68,10 @@ class OSS文件存储(_磁盘):
         _检查响应(self.bucket.上传文件(键, 数据).status)
         return True
 
-    def _读取(self, 键: str) -> bytes:
+    def _读取(self, 键: str, 输出: BinaryIO) -> None:
         with closing(self.bucket.获取文件(键)) as 对象:
             _检查响应(对象.status)
-            return _检查长度(对象.read(), 对象.content_length)
+            _分块写入(iter(lambda: 对象.read(_分块大小), b""), 输出, 对象.content_length)
 
     def _删除(self, 键: str) -> bool:
         _检查响应(self.bucket.删除文件(键).status, (200, 204))

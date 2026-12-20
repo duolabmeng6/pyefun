@@ -1,4 +1,4 @@
-"""对象存储共用的参数和内容检查。错误信息不回显凭据或签名地址。"""
+"""对象存储共用的参数检查。错误信息不回显凭据或签名地址。"""
 
 from urllib.parse import urlsplit
 
@@ -25,9 +25,3 @@ def _服务地址(地址: str) -> str:
     ):
         raise ValueError("服务地址须为不带凭据、查询参数和片段的 HTTP 或 HTTPS 地址")
     return 地址.rstrip("/")
-
-
-def _检查长度(数据: bytes, 长度: int | None) -> bytes:
-    if 长度 is not None and len(数据) != 长度:
-        raise OSError("下载的字节数与对象长度不符")
-    return 数据

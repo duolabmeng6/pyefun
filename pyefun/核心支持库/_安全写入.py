@@ -17,17 +17,17 @@ def _文件路径(名称: str) -> Path:
 
 
 @contextmanager
-def _安全覆盖(文件名: str | os.PathLike[str]) -> Iterator[Path]:
-    """保留符号链接、文件后缀与普通权限位。写入者必须在退出上下文前关闭文件。"""
+def _安全覆盖(文件名: str | os.PathLike[str], *, 仅普通文件: bool = False) -> Iterator[Path]:
+    """默认跟随符号链接，保留文件后缀与普通权限位。写入者必须在退出上下文前关闭文件。"""
     文件 = _文件路径(os.fsdecode(文件名)).absolute()
     try:
-        原件 = 文件.stat()
+        原件 = 文件.stat(follow_symlinks=not 仅普通文件)
     except FileNotFoundError:
         原件 = None
 
     # stat 已拒绝循环链接。允许末级文件尚未创建，但不能把“缺失目录/../原件”简化成“原件”。
     目标 = 文件
-    while 目标.is_symlink():
+    while not 仅普通文件 and 目标.is_symlink():
         目标 = 目标.parent / _文件路径(os.readlink(目标))
     if ".." in 目标.parts:
         目标 = 目标.parent.resolve(strict=True) / 目标.name
@@ -35,6 +35,11 @@ def _安全覆盖(文件名: str | os.PathLike[str]) -> Iterator[Path]:
     if 原件 is not None:
         if stat.S_ISDIR(原件.st_mode):
             raise IsADirectoryError(文件)
+        if 仅普通文件 and (
+            not stat.S_ISREG(原件.st_mode)
+            or getattr(原件, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        ):
+            raise PermissionError(f"只能覆盖普通文件 {文件}")
         if not stat.S_ISREG(原件.st_mode):
             # 设备和管道必须直接写入，不能替换其目录项。
             yield 目标

@@ -4,8 +4,8 @@ from collections.abc import Iterator
 from contextlib import closing
 from typing import Any, BinaryIO
 
-from ._对象存储 import _服务地址, _检查配置, _检查长度
-from ._磁盘 import _推测类型, _磁盘
+from ._对象存储 import _服务地址, _检查配置
+from ._磁盘 import _分块写入, _分块大小, _推测类型, _磁盘
 
 
 def _确认响应(响应: dict[str, Any], 状态: int = 200) -> None:
@@ -80,11 +80,11 @@ class S3文件存储(_磁盘):
         _确认响应(结果)
         return True
 
-    def _读取(self, 键: str) -> bytes:
+    def _读取(self, 键: str, 输出: BinaryIO) -> None:
         结果 = self.s3_client.get_object(Bucket=self.bucket_name, Key=键)
         with closing(结果["Body"]) as 文件:
             _确认响应(结果)
-            return _检查长度(文件.read(), 结果.get("ContentLength"))
+            _分块写入(iter(lambda: 文件.read(_分块大小), b""), 输出, 结果.get("ContentLength"))
 
     def _删除(self, 键: str) -> bool:
         结果 = self.s3_client.delete_object(Bucket=self.bucket_name, Key=键)

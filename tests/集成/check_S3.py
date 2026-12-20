@@ -17,9 +17,11 @@ def 检查(端点: str) -> None:
     客户端.create_bucket(Bucket=桶名)
     with TemporaryDirectory() as 临时:
         文件 = Path(临时) / "样本.wav"
-        文件.write_bytes(b"sample" * 65536)
+        文件.write_bytes(b"sample" * 400000)
         assert 盘.上传文件(文件, "上传/样本.wav")
         assert 盘.读取("上传/样本.wav") == 文件.read_bytes()
+        副本 = 盘.下载文件("上传/样本.wav", Path(临时) / "下载.wav")
+        assert 副本.read_bytes() == 文件.read_bytes()
         with 文件.open("rb") as 流:
             assert 盘.put("原流", 流)
             assert not 流.closed

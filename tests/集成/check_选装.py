@@ -236,6 +236,7 @@ def 检查对象下载():
 
 def 检查OSS存储():
     """在 HTTP 发送边界替换响应，保留真实的 SDK 请求构造与 XML 解析。"""
+    from io import BytesIO
     from urllib.parse import parse_qs, unquote, urlsplit
 
     import requests
@@ -277,8 +278,7 @@ def 检查OSS存储():
         elif 请求.method == "DELETE":
             响应.status_code = 204
         响应.headers["Content-Length"] = str(len(正文))
-        响应._content = 正文
-        响应._content_consumed = True
+        响应.raw = BytesIO(正文)
         return 响应
 
     with patch.object(requests.Session, "send", side_effect=发送):
@@ -286,12 +286,14 @@ def 检查OSS存储():
         assert 盘.上传文件("语音.wav", "音频.wav")
         assert 盘.写入("原 件", b"ok")
         assert 盘.读取("原 件") == b"ok"
+        assert 盘.下载文件("原 件", "OSS下载.bin").read_bytes() == b"ok"
         assert 盘.取大小("原 件") == 2 and 盘.取MIME类型("原 件") == "text/plain"
         assert 盘.列举() == ["a", "b"]
         assert 盘.移动("原 件", "归档/新件")
     assert 操作 == [
         ("PUT", "/归档/音频.wav"),
         ("PUT", "/归档/原 件"),
+        ("GET", "/归档/原 件"),
         ("GET", "/归档/原 件"),
         ("HEAD", "/归档/原 件"),
         ("HEAD", "/归档/原 件"),
@@ -327,7 +329,8 @@ def 检查S3存储():
         请求.add_response(
             "put_object", {"ETag": "x"}, {**源, "Body": b"ok", "ContentType": "text/plain"}
         )
-        请求.add_response("get_object", {"Body": BytesIO(b"ok"), "ContentLength": 2}, 源)
+        for _ in range(2):
+            请求.add_response("get_object", {"Body": BytesIO(b"ok"), "ContentLength": 2}, 源)
         请求.add_response("head_object", {"ContentLength": 2, "ContentType": "text/plain"}, 源)
         请求.add_response(
             "list_objects_v2",
@@ -352,6 +355,7 @@ def 检查S3存储():
         请求.add_response("delete_object", {"ResponseMetadata": {"HTTPStatusCode": 204}}, 源)
         请求.add_client_error("head_object", "404", http_status_code=404, expected_params=源)
         assert 盘.写入文本("源.txt", "ok")
+        assert 盘.下载文件("源.txt", "S3下载.bin").read_bytes() == b"ok"
         assert 盘.读取文本("源.txt") == "ok" and 盘.取大小("源.txt") == 2
         assert 盘.列举() == ["b", "源.txt"]
         assert 盘.移动("源.txt", "新件.txt")
@@ -397,6 +401,7 @@ def 检查七牛存储():
         响应.headers["Content-Type"] = "application/json"
         结果 = {}
         if 地址.hostname == "cdn.example.invalid":
+            assert 参数["stream"] is True
             assert 路径 == "/" + 完整键
             assert "token" in 查询 and "e" in 查询
             结果 = b"ok"
@@ -437,6 +442,7 @@ def 检查七牛存储():
         assert 盘.上传文件("视频.mp4", "视频.mp4")
         assert 分片 == {1: 4 * 1024**2, 2: 4 * 1024**2, 3: 1024**2}
         assert 盘.读取文本(文件名) == "ok"
+        assert 盘.下载文件(文件名, "七牛下载.bin").read_bytes() == b"ok"
         assert 盘.取MIME类型(文件名) == "text/plain"
         assert 盘.列举() == ["a", "b"]
         assert 盘.移动(文件名, "已读")

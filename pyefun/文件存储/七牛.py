@@ -6,8 +6,8 @@ from io import BytesIO
 from typing import Any, BinaryIO
 from urllib.parse import quote
 
-from ._对象存储 import _服务地址, _检查配置, _检查长度
-from ._磁盘 import _推测类型, _磁盘
+from ._对象存储 import _服务地址, _检查配置
+from ._磁盘 import _分块写入, _分块大小, _推测类型, _磁盘
 
 
 def _检查结果(
@@ -91,16 +91,16 @@ class 七牛文件存储(_磁盘):
             raise OSError("七牛未确认写入指定对象")
         return True
 
-    def _读取(self, 键: str) -> bytes:
+    def _读取(self, 键: str, 输出: BinaryIO) -> None:
         import requests
 
         长度, _ = self._信息(键)
         地址 = self.q.private_download_url(f"{self.domain}/{quote(键, safe='/')}")
         try:
-            with requests.get(地址, timeout=30, allow_redirects=False) as 响应:
+            with requests.get(地址, timeout=30, allow_redirects=False, stream=True) as 响应:
                 if 响应.status_code != 200:
                     raise OSError(f"七牛下载失败，状态码 {响应.status_code}")
-                return _检查长度(响应.content, 长度)
+                _分块写入(响应.iter_content(chunk_size=_分块大小), 输出, 长度)
         except requests.RequestException:
             raise OSError("七牛下载请求失败，请检查下载域名和网络") from None
 

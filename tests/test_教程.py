@@ -2,17 +2,53 @@
 
 import re
 import shlex
+import tomllib
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 from packaging.requirements import Requirement
+from packaging.version import Version
 
 from scripts.check_dist import MINIMAL, PROJECT, install_targets
 from tests.集成.check_选装 import 手册目录, 收集示例, 文档, 文档示例
 
 根目录 = Path(__file__).resolve().parents[1]
 扩展教程 = (根目录 / "docs" / "使用教程" / "扩展.md").read_text("utf-8")
+
+
+def test_安装示例与正式版手册和开发版本一致():
+    首页 = (根目录 / "README.md").read_text("utf-8")
+    入门 = (根目录 / "docs/使用教程/快速开始.md").read_text("utf-8")
+    路线 = (根目录 / "docs/发展路线.md").read_text("utf-8")
+    记录 = (根目录 / "CHANGELOG.md").read_text("utf-8")
+    (正式版,) = re.findall(r'python -m pip install "pyefun==([^"]+)"', 入门)
+    assert not Version(正式版).is_prerelease
+    assert Version(正式版) <= Version(PROJECT["version"])
+    assert f'python -m pip install "pyefun=={正式版}"' in 首页
+    assert f"pyefun[time]=={正式版}" in 入门
+    for 正文 in (首页, 入门, 路线):
+        assert f"pypi.org/project/pyefun/{正式版}/" in 正文
+        assert f"pyefun/blob/{正式版}/docs/函数手册/函数总索引.md" in 正文
+    for 正文 in (首页, 路线, 记录):
+        assert PROJECT["version"] in 正文
+
+
+def test_安装说明区分基础依赖与日期兼容选项():
+    基础段 = 扩展教程.split("## 基础包\n", 1)[1].split("\n## ", 1)[0]
+    依赖 = [Requirement(声明) for 声明 in PROJECT["dependencies"]]
+    for 平台 in ("linux", "darwin", "win32"):
+        生效 = {
+            包.name for 包 in 依赖 if not 包.marker or 包.marker.evaluate({"sys_platform": 平台})
+        }
+        assert 生效 == ({"requests", "tzdata"} if 平台 == "win32" else {"requests"})
+        assert all(f"`{包名}`" in 基础段 for 包名 in 生效)
+    组 = tomllib.loads((根目录 / "pyproject.toml").read_text("utf-8"))["dependency-groups"]
+    assert {Requirement(声明).name for 声明 in PROJECT["optional-dependencies"]["time"]} == {
+        "pendulum"
+    }
+    assert "pendulum" in {Requirement(声明).name for 声明 in 组["verify"]}
+    assert "pyefun[time]" in 基础段 and "uv sync --locked --group verify" in 基础段
 
 
 def test_扩展表覆盖每个选装组且不重复():

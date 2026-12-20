@@ -590,13 +590,14 @@ def 检查语音合成():
 
 
 def 检查语音识别():
-    """用 SDK 的实际方法签名验证三类入口。带真实模型的测试另见 check_语音.py。"""
+    """用 SDK 的实际方法签名验证每个模型。带真实模型的测试另见 check_语音.py。"""
     import wave
     from types import SimpleNamespace
 
     from sherpa_onnx import OfflineRecognizer
 
     from pyefun.人工智能 import 取语音模型列表, 离线语音识别, 语音转字幕
+    from pyefun.人工智能._语音模型 import _预设
     from pyefun.文件存储 import 本地文件存储
 
     with wave.open("样本.wav", "wb") as 录音:
@@ -605,16 +606,12 @@ def 检查语音识别():
     for 项 in 取语音模型列表():
         模型 = 项["模型"]
         目录 = Path(项["目录名"])
-        目录.mkdir()
-        if 模型.startswith("whisper-"):
-            名称 = 模型.split("-")[1]
-            for 后缀 in ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"):
-                (目录 / f"{名称}-{后缀}").write_bytes(b"mock")
-            入口 = "from_whisper"
-        else:
-            (目录 / "tokens.txt").write_bytes(b"mock")
-            (目录 / "model.int8.onnx").write_bytes(b"mock")
-            入口 = "from_sense_voice" if 模型.startswith("sensevoice") else "from_paraformer"
+        配置 = _预设[模型]
+        for 名称 in 配置.文件:
+            路径 = 目录 / 名称
+            路径.parent.mkdir(parents=True, exist_ok=True)
+            路径.write_bytes(b"mock")
+        入口 = f"from_{配置.引擎}"
         with patch.object(OfflineRecognizer, 入口, autospec=True) as 工厂:
             流 = 工厂.return_value.create_stream.return_value
             流.result = SimpleNamespace(text="你好")
@@ -624,6 +621,10 @@ def 检查语音识别():
             )
             工厂.assert_called_once()
             工厂.return_value.decode_stream.assert_called_once_with(流)
+            if 模型 == "fireredasr2":
+                流.set_option.assert_called_once_with("max_token_per_second", "16")
+            else:
+                流.set_option.assert_not_called()
 
     示例 = [片段.运行() for 片段 in 收集示例() if 片段.安装组 == "asr"]
     归档 = next(环境["归档课程字幕"] for 环境 in 示例 if "归档课程字幕" in 环境)

@@ -6,6 +6,7 @@ import tarfile
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 from urllib import request
@@ -136,6 +137,40 @@ def test_显式同意下载到指定父目录(准备, tmp_path):
     ai.离线语音识别(目标, 自动下载=True)
     ai.离线语音识别(目标)
     assert len(list(目标.iterdir())) == 1
+    准备.请求.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "名称,入口",
+    [
+        ("sensevoice-nano", "from_sense_voice"),
+        ("telespeech", "from_telespeech_ctc"),
+        ("fireredasr2-ctc", "from_fire_red_asr_ctc"),
+        ("fireredasr2", "from_fire_red_asr"),
+        ("dolphin", "from_dolphin_ctc"),
+        ("wenet-yue", "from_wenet_ctc"),
+        ("wenet-wu", "from_wenet_ctc"),
+        ("x-asr", "from_transducer"),
+        ("zipformer-small", "from_zipformer_ctc"),
+    ],
+)
+def test_只下载所选国内模型并连接对应引擎(准备, 名称, 入口):
+    准备.制作(名称)
+    ai.离线语音识别(模型=名称, 线程数=3)
+    配置 = _语音模型._预设[名称]
+    准备.请求.assert_called_once_with(配置.下载地址, timeout=120)
+    工厂 = getattr(准备.工厂, 入口)
+    工厂.assert_called_once()
+    参数 = 工厂.call_args.kwargs
+    assert 参数["provider"] == "cpu" and 参数["num_threads"] == 3
+    目录 = 准备.目录 / 配置.目录名
+    assert list(准备.目录.iterdir()) == [目录]
+    for 键 in ("tokens", "model", "encoder", "decoder", "joiner"):
+        if 键 in 参数:
+            文件 = Path(参数[键])
+            assert 文件.parent == 目录 and 文件.name.startswith(键)
+            assert 文件.read_bytes() == b"test"
+    ai.离线语音识别(模型=名称, 自动下载=False)
     准备.请求.assert_called_once()
 
 

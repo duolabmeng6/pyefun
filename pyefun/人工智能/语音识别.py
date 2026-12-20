@@ -17,11 +17,14 @@ from ._语音模型 import _加载模型, _取配置, _模型列表, _模型路�
 from .字幕 import 字幕片段, 生成字幕
 
 
-def 取语音模型列表() -> list[dict[str, str | int]]:
+def 取语音模型列表(厂商: str = "") -> list[dict[str, str | int]]:
     """列出可选的离线语音识别模型及下载地址。查看列表只需基础包。
 
+    Args:
+        厂商: 按厂商或团队名称的一部分筛选，忽略英文大小写。默认列出全部。
+
     Returns:
-        每项含模型、适用场景、建议内存MiB、目录名、下载地址、下载字节数和 SHA256。
+        每项含模型、厂商、适用场景、建议内存MiB、目录名、下载地址、下载字节数和 SHA256。
         内存为单进程预留建议，实际占用随设备、录音时长和线程数变化。
         不会探测硬件或下载模型。
 
@@ -30,8 +33,9 @@ def 取语音模型列表() -> list[dict[str, str | int]]:
 
         可选模型 = 取语音模型列表()
         assert any(项["模型"] == "paraformer-zh" for 项 in 可选模型)
+        assert any(项["模型"] == "fireredasr2" for 项 in 取语音模型列表("小红书"))
     """
-    return _模型列表()
+    return _模型列表(厂商)
 
 
 def 下载语音模型(
@@ -109,8 +113,8 @@ class 离线语音识别:
         Args:
             模型目录: 已解压的模型目录或其父目录。省略时使用本机模型缓存。
             模型: `取语音模型列表()` 中的模型名称。默认用轻量中文模型。
-            语言: 默认 auto。Paraformer 只支持中文，SenseVoice 可指定 zh、en、ja、ko、yue，
-                Whisper 可指定模型支持的语言代码，例如 zh 或 en。
+            语言: 所有模型都可用默认值 auto。Paraformer 可传 zh，SenseVoice 可指定
+                zh、en、ja、ko、yue，Whisper 可指定其支持的语言代码。其他模型只接受 auto。
             线程数: 推理使用的 CPU 线程数，至少为 1。
             分段秒数: 每段最多处理的整数秒数，范围 1 至 28。连续语音到达上限会断开。
             静音阈值: 16 位采样值的绝对值上限，范围 0 至 32767。
@@ -130,6 +134,7 @@ class 离线语音识别:
         if type(静音阈值) is not int or not 0 <= 静音阈值 <= 32767:
             raise ValueError("静音阈值须为 0 至 32767 的整数")
         self._引擎 = _加载模型(模型目录, 模型, 语言, 线程数, 自动下载)
+        self._模型 = 模型
         self._分段秒数 = 分段秒数
         self._静音阈值 = 静音阈值
 
@@ -138,6 +143,9 @@ class 离线语音识别:
             for 位置, 采样 in 各段:
                 声音 = array("f", (值 / 32768 for 值 in 采样))
                 流 = self._引擎.create_stream()
+                if self._模型 == "fireredasr2":
+                    # AED 默认每秒最多输出 8 个词元，语速快时会截掉后半句话。
+                    流.set_option("max_token_per_second", "16")
                 流.accept_waveform(_采样率, 声音)
                 self._引擎.decode_stream(流)
                 yield from _时间轴(流.result, 位置 / _采样率, (位置 + len(采样)) / _采样率)

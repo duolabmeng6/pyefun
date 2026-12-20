@@ -5,6 +5,7 @@ import struct
 import subprocess
 import sys
 import wave
+from math import ceil
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -51,17 +52,40 @@ def test_可选模型与本地要求():
         "paraformer-chuan",
         "sensevoice",
         "sensevoice-yue",
+        "sensevoice-nano",
+        "fireredasr2-ctc",
+        "fireredasr2",
+        "telespeech",
+        "dolphin",
+        "wenet-wu",
+        "wenet-yue",
+        "x-asr",
+        "zipformer-small",
         "whisper-tiny",
         "whisper-base",
     }
     for 项 in 列表:
         assert 项["建议内存MiB"] > 0
         assert 项["下载地址"].endswith("/" + 项["目录名"] + ".tar.bz2")
+        assert len(bytes.fromhex(项["SHA256"])) == 32
         行 = next(行 for 行 in 教程.splitlines() if 项["下载地址"] in 行)
         assert f"[`{项['模型']}`]({项['下载地址']})" in 行
+        assert f"|{项['厂商']}|{项['适用场景']}|{ceil(项['下载字节数'] / 2**20)} MiB|" in 行
         assert 行.endswith(f"|{项['建议内存MiB']} MiB|")
+    assert len({项["目录名"] for 项 in 列表}) == len(列表)
     列表[0]["模型"] = ""
     assert ai.取语音模型列表()[0]["模型"]
+
+
+def test_按厂商或团队筛选不加载识别引擎(monkeypatch):
+    monkeypatch.setitem(sys.modules, "sherpa_onnx", None)
+    assert {项["模型"] for 项 in ai.取语音模型列表(厂商="小红书")} == {
+        "fireredasr2-ctc",
+        "fireredasr2",
+    }
+    assert "wenet-wu" in {项["模型"] for 项 in ai.取语音模型列表("aslp")}
+    assert ai.取语音模型列表("不存在") == []
+    assert ai.取语音模型列表("") == ai.取语音模型列表()
 
 
 def test_模型不存在或参数错误不联网(tmp_path, monkeypatch):

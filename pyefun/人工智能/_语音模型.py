@@ -7,6 +7,8 @@ from typing import Any, NamedTuple
 
 class _模型包(NamedTuple):
     目录名: str
+    厂商: str
+    引擎: str
     适用场景: str
     建议内存: int
     字节数: int
@@ -22,6 +24,8 @@ class _模型包(NamedTuple):
 _预设 = {
     "paraformer-zh": _模型包(
         "sherpa-onnx-paraformer-zh-small-2024-03-09",
+        "阿里巴巴 / FunASR",
+        "paraformer",
         "中文轻量版",
         512,
         77920048,
@@ -29,6 +33,8 @@ _预设 = {
     ),
     "paraformer-chuan": _模型包(
         "sherpa-onnx-paraformer-zh-int8-2025-10-07",
+        "西工大 ASLP",
+        "paraformer",
         "四川话",
         1024,
         228262632,
@@ -36,6 +42,8 @@ _预设 = {
     ),
     "sensevoice": _模型包(
         "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17",
+        "阿里巴巴",
+        "sense_voice",
         "中英日韩粤",
         1024,
         163002883,
@@ -43,13 +51,106 @@ _预设 = {
     ),
     "sensevoice-yue": _模型包(
         "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09",
+        "西工大 ASLP",
+        "sense_voice",
         "粤语优化版",
         1024,
         165783878,
         "7305f7905bfcf77fa0b39388a313f3da35c68d971661a65475b56fb2162c8e63",
     ),
+    "sensevoice-nano": _模型包(
+        "sherpa-onnx-sense-voice-funasr-nano-int8-2025-12-17",
+        "阿里巴巴",
+        "sense_voice",
+        "Fun-ASR-Nano 编码器，中文和方言",
+        1024,
+        187693225,
+        "257936ea9a64cbe33200274e6367fc26d373ff6ca58b996b15108ffd6b9f6148",
+    ),
+    "fireredasr2-ctc": _模型包(
+        "sherpa-onnx-fire-red-asr2-ctc-zh_en-int8-2026-02-25",
+        "小红书",
+        "fire_red_asr_ctc",
+        "中英混读、中文口音，CTC 版",
+        2048,
+        520516278,
+        "1da8b737ecc5e29f36759a4460c754863e7c919a4ba325aea187331fbfc83274",
+    ),
+    "fireredasr2": _模型包(
+        "sherpa-onnx-fire-red-asr2-zh_en-int8-2026-02-26",
+        "小红书",
+        "fire_red_asr",
+        "中英混读、中文口音，AED 版",
+        4096,
+        838589068,
+        "43015b3f1643a5688b4821e8ed323473d38b798c4ec291471fe00df1bcfc4f1c",
+        ("tokens.txt", "encoder.int8.onnx", "decoder.int8.onnx"),
+    ),
+    "telespeech": _模型包(
+        "sherpa-onnx-telespeech-ctc-zh-2024-06-04",
+        "中国电信",
+        "telespeech_ctc",
+        "星辰多方言，商用需申请",
+        5120,
+        569846066,
+        "3fa1fe22defe0bf96ad2347e46abf30541940b25b1301d92cd9a30f6ba14fd57",
+        ("tokens.txt", "model.onnx"),
+    ),
+    "dolphin": _模型包(
+        "sherpa-onnx-dolphin-small-ctc-multi-lang-int8-2025-04-02",
+        "海天瑞声 / 清华大学",
+        "dolphin_ctc",
+        "中文和亚洲多语言，CTC 版",
+        1536,
+        191534345,
+        "7346b00ffe42396fff5c96d11892f0d4d72ac11418d47c5a8ada2b0f6ac8d27b",
+    ),
+    "wenet-yue": _模型包(
+        "sherpa-onnx-wenetspeech-yue-u2pp-conformer-ctc-zh-en-cantonese-int8-2025-09-10",
+        "西工大 ASLP",
+        "wenet_ctc",
+        "粤语口语、中英夹杂",
+        1024,
+        117203117,
+        "8636295785a43538a1b4620f167bcb89c10ce5ebdcee61c72a388738b783f992",
+    ),
+    "wenet-wu": _模型包(
+        "sherpa-onnx-wenetspeech-wu-u2pp-conformer-ctc-zh-int8-2026-02-03",
+        "西工大 ASLP",
+        "wenet_ctc",
+        "吴语、上海话",
+        1024,
+        116168264,
+        "404d72ef1f229fe51d3043ecc2d2ded4abb9cef02234175aee97ae047e52c831",
+    ),
+    "x-asr": _模型包(
+        "sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03",
+        "X-ASR 团队",
+        "transducer",
+        "中英混读，带标点",
+        1024,
+        136396739,
+        "5d02c36d7b44e886b7c8f0d8e051f8713acab96c264bb6ef9e718be39a6a2224",
+        (
+            "tokens.txt",
+            "encoder-epoch-99-avg-1.int8.onnx",
+            "decoder-epoch-99-avg-1.onnx",
+            "joiner-epoch-99-avg-1.int8.onnx",
+        ),
+    ),
+    "zipformer-small": _模型包(
+        "sherpa-onnx-zipformer-ctc-small-zh-int8-2025-07-16",
+        "k2-fsa",
+        "zipformer_ctc",
+        "小体积中文转写",
+        1024,
+        50536402,
+        "6a71c0cc442ba85ac1455ca23e4561e2a1ef18e55269a184a649d54e9cd0524c",
+    ),
     "whisper-tiny": _模型包(
         "sherpa-onnx-whisper-tiny",
+        "OpenAI",
+        "whisper",
         "多语言轻量版",
         768,
         116204861,
@@ -58,6 +159,8 @@ _预设 = {
     ),
     "whisper-base": _模型包(
         "sherpa-onnx-whisper-base",
+        "OpenAI",
+        "whisper",
         "多语言基础版",
         1024,
         207557382,
@@ -68,7 +171,7 @@ _预设 = {
 
 _语言 = {
     "paraformer": {"auto", "zh"},
-    "sensevoice": {"auto", "zh", "en", "ja", "ko", "yue"},
+    "sense_voice": {"auto", "zh", "en", "ja", "ko", "yue"},
     "whisper": set(
         (
             "auto en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu "
@@ -80,10 +183,12 @@ _语言 = {
 }
 
 
-def _模型列表() -> list[dict[str, str | int]]:
+def _模型列表(厂商: str) -> list[dict[str, str | int]]:
+    筛选词 = 厂商.strip().casefold()
     return [
         {
             "模型": 名称,
+            "厂商": 配置.厂商,
             "适用场景": 配置.适用场景,
             "建议内存MiB": 配置.建议内存,
             "目录名": 配置.目录名,
@@ -92,6 +197,7 @@ def _模型列表() -> list[dict[str, str | int]]:
             "SHA256": 配置.摘要,
         }
         for 名称, 配置 in _预设.items()
+        if 筛选词 in 配置.厂商.casefold()
     ]
 
 
@@ -128,8 +234,7 @@ def _加载模型(
     配置 = _取配置(模型)
     if type(线程数) is not int or 线程数 < 1:
         raise ValueError("线程数必须是正整数")
-    系列 = 模型.partition("-")[0]
-    if 语言 not in _语言[系列]:
+    if 语言 not in _语言.get(配置.引擎, {"auto"}):
         raise ValueError(f"{模型} 不支持所选语言，可传 auto 使用默认识别方式")
     if 自动下载 is None:
         自动下载 = 模型目录 is None
@@ -148,17 +253,16 @@ def _加载模型(
         _安装(配置, 目录)
     参数: dict[str, Any] = {"num_threads": 线程数, "provider": "cpu"}
     文件 = [str(目录 / 名称) for 名称 in 配置.文件]
-    if 系列 == "whisper":
-        return OfflineRecognizer.from_whisper(
-            tokens=文件[0],
-            encoder=文件[1],
-            decoder=文件[2],
-            enable_segment_timestamps=True,
-            language="" if 语言 == "auto" else 语言,
-            **参数,
-        )
-    if 系列 == "sensevoice":
-        return OfflineRecognizer.from_sense_voice(
-            tokens=文件[0], model=文件[1], language=语言, use_itn=True, **参数
-        )
-    return OfflineRecognizer.from_paraformer(tokens=文件[0], paraformer=文件[1], **参数)
+    # 入口只来自内置清单。各 CTC 模型共享 tokens 和 model 两个文件参数。
+    创建 = getattr(OfflineRecognizer, f"from_{配置.引擎}")
+    if 配置.引擎 == "paraformer":
+        return 创建(tokens=文件[0], paraformer=文件[1], **参数)
+    if 配置.引擎 == "sense_voice":
+        参数.update(language=语言, use_itn=True)
+    if 配置.引擎 in {"whisper", "fire_red_asr", "transducer"}:
+        if 配置.引擎 == "whisper":
+            参数.update(enable_segment_timestamps=True, language="" if 语言 == "auto" else 语言)
+        if 配置.引擎 == "transducer":
+            参数["joiner"] = 文件[3]
+        return 创建(tokens=文件[0], encoder=文件[1], decoder=文件[2], **参数)
+    return 创建(tokens=文件[0], model=文件[1], **参数)

@@ -18,7 +18,7 @@ from unittest.mock import patch
 # 基础安装不应带入这些包。在已选装的环境中，导入根包时也不应提前加载它们。
 选装模块 = set(
     "selenium cv2 PIL numpy matplotlib qrcode pyzbar dotenv ujson pendulum pypinyin "
-    "chardet imageio_ffmpeg openpyxl peewee oss2 boto3 voice_hub sherpa_onnx".split()
+    "chardet imageio_ffmpeg openpyxl peewee oss2 boto3 qiniu voice_hub sherpa_onnx".split()
 )
 
 # 只导入无需桌面或用户配置的模块，另在专用任务里运行浏览器、模型和数据库。
@@ -49,6 +49,7 @@ from unittest.mock import patch
     "devtools": "psutil icecream ubelt ujson pyefun.编译器.编译器",
     "cloud": "pyefun.阿里云SDK.fc.fc pyefun.阿里云SDK.oss.oss",
     "s3": "boto3 pyefun.文件存储.S3",
+    "qiniu": "qiniu pyefun.文件存储.七牛",
     "translate": (
         "pyefun.翻译.翻译工厂类 pyttsx3 tencentcloud.tmt.v20180321.tmt_client "
         "aliyunsdkalimt.request.v20181012.TranslateRequest"
@@ -111,13 +112,15 @@ def 检查基础(ef):
     from pyefun.数据处理 import 配置项
     from pyefun.数据库 import SQLite数据库
     from pyefun.文件 import 写到文件
-    from pyefun.文件存储 import S3文件存储
+    from pyefun.文件存储 import S3文件存储, 七牛文件存储
 
     assert not {名称 for 名称 in 选装模块 if find_spec(名称)}
     with TestCase().assertRaisesRegex(ModuleNotFoundError, r"pyefun\[tts\]"):
         创建语音引擎("智谱", "测试")
     with TestCase().assertRaisesRegex(ModuleNotFoundError, r"pyefun\[s3\]"):
         S3文件存储("id", "secret", "https://example.invalid", "sample")
+    with TestCase().assertRaisesRegex(ModuleNotFoundError, r"pyefun\[qiniu\]"):
+        七牛文件存储("id", "secret", "sample", "https://example.invalid")
     命名空间 = {}
     exec("from pyefun import *", 命名空间)
     assert all(命名空间[名称] is getattr(ef, 名称) for 名称 in ef.__all__)
@@ -349,6 +352,74 @@ def 检查S3存储():
         assert 盘.移动("源.txt", "新件.txt")
         assert not 盘.存在("源.txt")
         请求.assert_no_pending_responses()
+
+
+def 检查七牛存储():
+    """提供本地的区域信息和 HTTP 响应，实际执行上传表单、私有地址和分页处理。"""
+    from urllib.parse import parse_qs, unquote, urlsplit
+
+    import requests
+    from qiniu.http.endpoint import Endpoint
+    from qiniu.http.region import Region, ServiceName
+    from qiniu.utils import entry
+
+    示例 = [片段.运行() for 片段 in 收集示例() if 片段.安装组 == "qiniu"]
+    创建 = next(环境["创建素材盘"] for 环境 in 示例 if "创建素材盘" in 环境)
+    盘 = 创建("test", "test", "bucket", "cdn.example.invalid")
+    区域 = Region(
+        services={
+            服务: [Endpoint("api.example.invalid")]
+            for 服务 in (ServiceName.UP, ServiceName.RS, ServiceName.RSF)
+        }
+    )
+    盘.bucket.regions = 盘._上传器.regions = [区域]
+    文件名 = "报告 #1+%.txt"
+    完整键 = "素材/" + 文件名
+    源, 目标 = entry("bucket", 完整键), entry("bucket", "素材/已读")
+    操作 = []
+
+    def 发送(请求, **参数):
+        地址 = urlsplit(请求.url)
+        assert 地址.scheme == "https"
+        查询 = parse_qs(地址.query)
+        路径 = unquote(地址.path)
+        响应 = requests.Response()
+        响应.url = "https://example.invalid/"
+        响应.status_code = 200
+        响应.headers["X-Reqid"] = "test"
+        响应.headers["Content-Type"] = "application/json"
+        结果 = {}
+        if 地址.hostname == "cdn.example.invalid":
+            assert 路径 == "/" + 完整键
+            assert "token" in 查询 and "e" in 查询
+            结果 = b"ok"
+        elif 路径 == "/":
+            assert b'name="file"' in 请求.body
+            键 = "素材/空" if "素材/空".encode() in 请求.body else 完整键
+            assert 键.encode() in 请求.body
+            结果 = {"key": 键, "hash": "ok"}
+        elif 路径 == "/stat/" + 源:
+            结果 = {"fsize": 2, "mimeType": "text/plain"}
+        elif 路径 == "/list":
+            assert 查询["prefix"] == ["素材/"]
+            if 查询.get("marker") == ["next"]:
+                结果 = {"items": [{"key": "素材/b"}]}
+            else:
+                结果 = {"items": [{"key": "素材/a"}], "marker": "next"}
+        else:
+            assert 路径 in {f"/copy/{源}/{目标}/force/true", f"/delete/{源}"}
+        操作.append(路径)
+        响应._content = 结果 if isinstance(结果, bytes) else json.dumps(结果).encode()
+        响应._content_consumed = True
+        return 响应
+
+    with patch.object(requests.Session, "send", side_effect=发送):
+        assert 盘.写入("空", b"") and 盘.写入文本(文件名, "ok")
+        assert 盘.读取文本(文件名) == "ok"
+        assert 盘.取MIME类型(文件名) == "text/plain"
+        assert 盘.列举() == ["a", "b"]
+        assert 盘.移动(文件名, "已读")
+    assert 操作[-2:] == [f"/copy/{源}/{目标}/force/true", f"/delete/{源}"]
 
 
 def 检查下载中断():
@@ -605,6 +676,8 @@ def 检查(组, 版本):
         检查OSS存储()
     elif 组 == "s3":
         检查S3存储()
+    elif 组 == "qiniu":
+        检查七牛存储()
     elif 组 == "tools":
         检查工具()
     elif 组 == "video":

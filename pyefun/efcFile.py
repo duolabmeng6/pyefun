@@ -5,6 +5,7 @@ from .文件存储 import (
     FileStorageManager,
     LocalFileStorage,
     OSSFileStorage,
+    QiniuFileStorage,
     S3FileStorage,
 )
 
@@ -13,5 +14,6 @@ __all__ = [
     "FileStorageManager",
     "LocalFileStorage",
     "OSSFileStorage",
+    "QiniuFileStorage",
     "S3FileStorage",
 ]

@@ -596,7 +596,8 @@ def 检查语音识别():
 
     from sherpa_onnx import OfflineRecognizer
 
-    from pyefun.人工智能 import 取语音模型列表, 语音转字幕
+    from pyefun.人工智能 import 取语音模型列表, 离线语音识别, 语音转字幕
+    from pyefun.文件存储 import 本地文件存储
 
     with wave.open("样本.wav", "wb") as 录音:
         录音.setparams((1, 2, 16000, 0, "NONE", ""))
@@ -623,6 +624,24 @@ def 检查语音识别():
             )
             工厂.assert_called_once()
             工厂.return_value.decode_stream.assert_called_once_with(流)
+
+    示例 = [片段.运行() for 片段 in 收集示例() if 片段.安装组 == "asr"]
+    归档 = next(环境["归档课程字幕"] for 环境 in 示例 if "归档课程字幕" in 环境)
+    assert 本地文件存储("课程").上传文件("样本.wav", "第一讲.wav")
+    来源 = 本地文件存储("课程", 只读=True)
+    目标 = 本地文件存储("资料库")
+    with patch.object(OfflineRecognizer, "from_paraformer", autospec=True) as 工厂:
+        流 = 工厂.return_value.create_stream.return_value
+        流.result = SimpleNamespace(text="你好")
+        识别器 = 离线语音识别(".")
+        assert 归档(识别器, 来源, 目标, "第一讲") == "字幕/第一讲.srt"
+        原件 = 目标.读取文本("字幕/第一讲.srt")
+        assert 原件 == "1\n00:00:00,000 --> 00:00:01,000\n你好\n\n"
+        流.result = SimpleNamespace(text="")
+        with TestCase().assertRaises(ValueError):
+            归档(识别器, 来源, 目标, "第一讲")
+        assert 目标.读取文本("字幕/第一讲.srt") == 原件
+        assert 来源.列举() == ["第一讲.wav"]
 
 
 def 检查(组, 版本):

@@ -13,6 +13,7 @@ import pytest
 
 from pyefun import ffmpeg as 媒体
 from pyefun.ffmpeg import ffmpeg as 实现
+from tests.集成.check_选装 import 收集示例
 
 
 def test_多媒体包入口兼容旧参数():
@@ -76,6 +77,51 @@ def test_从视频转出可读的音频(短片, tmp_path):
     with pytest.raises(subprocess.CalledProcessError):
         媒体.视频_转换格式(音轨, tmp_path / "无画面.mp4")
     assert not (tmp_path / "无画面.mp4").exists()
+
+
+def test_读取音视频信息和时长(短片, tmp_path, capsys):
+    信息 = 媒体.媒体_取信息(短片)
+    assert (信息["宽度"], 信息["高度"], 信息["帧率"]) == (96, 48, 10)
+    assert 信息["有视频"] and 信息["有音频"]
+    assert 信息["视频编码"] and 信息["音频编码"]
+    assert 信息["时长"] == pytest.approx(1, abs=0.1)
+    音频 = 媒体.音频_转换格式(短片, tmp_path / "只有声音.wav")
+    信息 = 媒体.媒体_取信息(str(音频))
+    assert not 信息["有视频"] and 信息["有音频"]
+    assert 信息["宽度"] is 信息["高度"] is 信息["帧率"] is None
+    assert 信息["音频编码"] == "pcm_s16le"
+    assert 信息["采样率"] == 16000 and 信息["声道数"] == 1
+    assert 媒体.媒体_取时长(音频) == 信息["时长"]
+    assert not capsys.readouterr().out
+
+
+def test_教程生成预览和封面(短片, tmp_path):
+    from PIL import Image
+
+    (示例,) = (片段 for 片段 in 收集示例() if "def 制作预览(" in 片段.源码)
+    信息, 预览, 封面 = 示例.运行()["制作预览"](短片, tmp_path)
+    assert 信息["宽度"] == 96 and 信息["高度"] == 48
+    assert 媒体.媒体_取信息(预览)["有音频"]
+    with Image.open(封面) as 图片:
+        assert 图片.size == (320, 160)
+
+
+def test_封面不算画面且未知时长帧率不猜测(tmp_path, monkeypatch):
+    路径 = tmp_path / "示例 文件"
+    路径.touch()
+    封面 = {"codec_type": "video", "width": 16, "disposition": {"attached_pic": 1}}
+    视频 = {"codec_type": "video", "width": 96, "avg_frame_rate": "0/0"}
+    探测 = Mock(return_value=json.dumps({"streams": [封面, 视频], "format": {"duration": "N/A"}}))
+    monkeypatch.setattr(subprocess, "check_output", 探测)
+    信息 = 媒体.媒体_取信息(路径)
+    assert 信息["宽度"] == 96 and 信息["帧率"] is 信息["时长"] is None
+    assert 媒体.媒体_取时长(路径) is None
+    assert 探测.call_args.args[0][-1] == str(路径)
+    探测.return_value = json.dumps({"streams": [封面, {"codec_type": "audio", "duration": "1.2"}]})
+    信息 = 媒体.媒体_取信息(路径)
+    assert not 信息["有视频"] and 信息["时长"] == 1.2
+    with pytest.raises(FileNotFoundError):
+        媒体.媒体_取信息(tmp_path / "缺失")
 
 
 def test_截图按时间取一帧且越界不生成文件(短片, tmp_path):

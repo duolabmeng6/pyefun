@@ -2,7 +2,7 @@
 
 文件路径作为独立参数传入，无需手工加引号。转码时使用 -n 禁止覆盖目标文件。
 系统无 ffmpeg 时尝试使用 `pyefun[video]` 提供的备用程序。按清单调用 `视频_合成` 只需 ffmpeg。
-`获取_视频_信息`、`视频_合成单个` 和 `视频_合成多个` 会调用系统 ffprobe。
+`媒体_取信息`、`媒体_取时长`、`获取_视频_信息`、`视频_合成单个` 和 `视频_合成多个` 会调用系统 ffprobe。
 """
 
 import json
@@ -394,9 +394,9 @@ def 视频_合成(filelist: str, 保存文件名: str) -> None:
     _转码("-f", "concat", "-i", filelist, "-c", "copy", 保存文件名)
 
 
-def _探测(path: Path) -> tuple[int, int, float, float, bool]:
-    """返回宽、高、帧率、时长（秒）、是否有音轨。"""
-    info = json.loads(
+def _探测数据(path: Path, *, 仅本地: bool = False) -> dict:
+    """只查询基础字段，不读取媒体中的标签和封面内容。"""
+    return json.loads(
         subprocess.check_output(
             [
                 "ffprobe",
@@ -405,11 +405,97 @@ def _探测(path: Path) -> tuple[int, int, float, float, bool]:
                 "-of",
                 "json",
                 "-show_entries",
-                "stream=codec_type,width,height,avg_frame_rate,duration:format=duration",
+                "stream=codec_type,codec_name,width,height,avg_frame_rate,duration,sample_rate,channels"
+                ":stream_disposition=attached_pic:format=duration",
+                *(["-protocol_whitelist", "file"] if 仅本地 else []),
                 str(path),
             ]
         )
     )
+
+
+def _有效秒数(值: object) -> float | None:
+    try:
+        秒 = float(str(值))
+    except ValueError:
+        return None
+    return 秒 if math.isfinite(秒) and 秒 >= 0 else None
+
+
+def 媒体_取信息(输入文件: str | Path) -> dict[str, str | int | float | bool | None]:
+    """返回本地音视频的中文信息字典，供程序读取。需要系统 ffprobe。
+
+    选择第一路非封面视频和第一路音频。时长优先取容器的秒数，缺失时取这两路流中较长的已知时长。
+    画面宽高是编码像素尺寸，未应用播放时的旋转。
+
+    Args:
+        输入文件: 本地视频或音频文件路径。
+
+    Returns:
+        包含 `时长`、`有视频`、`有音频`、`宽度`、`高度`、`帧率`、`视频编码`、
+        `音频编码`、`采样率` 和 `声道数`。帧率为平均每秒帧数，采样率单位为 Hz。未知数值和编码为 None。
+
+    Raises:
+        FileNotFoundError: 找不到本地文件或系统 ffprobe。
+        CalledProcessError: ffprobe 无法读取或解析文件。
+    """
+    路径 = _文件路径(os.fspath(输入文件)).absolute()
+    if not 路径.is_file():
+        raise FileNotFoundError(f"找不到本地输入文件 {路径}")
+    数据 = _探测数据(路径, 仅本地=True)
+    流 = 数据.get("streams", [])
+    视频 = next(
+        (
+            项
+            for 项 in 流
+            if 项.get("codec_type") == "video" and not 项.get("disposition", {}).get("attached_pic")
+        ),
+        {},
+    )
+    音频 = next((项 for 项 in 流 if 项.get("codec_type") == "audio"), {})
+    时长 = _有效秒数(数据.get("format", {}).get("duration"))
+    if 时长 is None:
+        秒数 = (_有效秒数(项.get("duration")) for 项 in (视频, 音频))
+        时长 = max((秒 for 秒 in 秒数 if 秒 is not None), default=None)
+    try:
+        帧率 = float(Fraction(视频.get("avg_frame_rate", "0/0")))
+    except (ValueError, ZeroDivisionError):
+        帧率 = 0
+    采样率 = str(音频.get("sample_rate", ""))
+    return {
+        "时长": 时长,
+        "有视频": bool(视频),
+        "有音频": bool(音频),
+        "宽度": 视频.get("width"),
+        "高度": 视频.get("height"),
+        "帧率": 帧率 if 帧率 > 0 else None,
+        "视频编码": 视频.get("codec_name"),
+        "音频编码": 音频.get("codec_name"),
+        "采样率": int(采样率) if 采样率.isdecimal() else None,
+        "声道数": 音频.get("channels"),
+    }
+
+
+def 媒体_取时长(输入文件: str | Path) -> float | None:
+    """用系统 ffprobe 读取本地视频或音频的时长，单位为秒。
+
+    Args:
+        输入文件: 要检查的本地文件路径。
+
+    Returns:
+        文件时长。容器和音视频流都未报告有效时长时返回 None。
+
+    Raises:
+        FileNotFoundError: 找不到本地文件或系统 ffprobe。
+        CalledProcessError: ffprobe 无法读取或解析文件。
+    """
+    秒 = 媒体_取信息(输入文件)["时长"]
+    return float(秒) if 秒 is not None else None
+
+
+def _探测(path: Path) -> tuple[int, int, float, float, bool]:
+    """保留拼接使用的视频流时长优先规则和默认帧率。"""
+    info = _探测数据(path)
     video = next((x for x in info["streams"] if x["codec_type"] == "video"), None)
     if not video:
         raise ValueError(f"找不到视频流 {path}")

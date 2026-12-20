@@ -10,7 +10,7 @@
 |安装来源|对应文档|
 |---|---|
 |[PyPI 正式版 2.0.0](https://pypi.org/project/pyefun/2.0.0/)|[随版本存档的函数手册](https://github.com/duolabmeng6/pyefun/blob/2.0.0/docs/函数手册/函数总索引.md)|
-|master 开发版 2.0.1.dev0|[修复内容与兼容性变化](https://github.com/duolabmeng6/pyefun/blob/master/CHANGELOG.md)|
+|master 开发版 2.0.1.dev0|[新增功能、修复与兼容性变化](https://github.com/duolabmeng6/pyefun/blob/master/CHANGELOG.md)|
 
 **使用 2.0.0 覆盖文件前请先备份。** 保存失败或下载中断可能损坏旧文件。建议先写到新路径，读回核对后再替换。加载 INI 报错后，请用新对象重读原文件再修改。
 
@@ -67,6 +67,19 @@ assert 文本_取左边("春夏秋冬", "秋") == "春夏"
 |并发处理|pyefun.并发|线程池、进程池|
 
 运行 `help(ef.写到文件)` 可查看中文说明。SQLite 使用标准库，Excel 等扩展另装，例如 `python -m pip install "pyefun[excel]"`。详见[扩展安装与验证范围](https://github.com/duolabmeng6/pyefun/blob/master/docs/使用教程/扩展.md)。
+
+## 试用开发版
+
+以下新功能在 master 开发版提供。PyPI 的 2.0.0 仍使用上方的存档手册。在仓库根目录安装所需功能即可。可以组合选装，例如 `python -m pip install ".[asr,video,s3]"`。
+
+|任务|导入入口|安装和使用条件|
+|---|---|---|
+|[本地文件、多个盘和 efcFile 迁移](https://github.com/duolabmeng6/pyefun/blob/master/docs/使用教程/文件存储.md)|`pyefun.文件存储` 或 `from pyefun import efcFile`|`python -m pip install .`。云存储按需选装 OSS 的 `cloud`、S3 的 `s3` 或七牛的 `qiniu`|
+|[音视频转码、截图、缩放和时长](https://github.com/duolabmeng6/pyefun/blob/master/docs/使用教程/音视频处理.md)|`pyefun.ffmpeg`|基础安装加系统 FFmpeg，也可选装 `video` 提供备用程序。读取信息和时长需要系统 ffprobe|
+|[离线转文字和带时间轴的字幕](https://github.com/duolabmeng6/pyefun/blob/master/docs/使用教程/语音处理.md#选择离线模型)|`pyefun.人工智能`|选装 `asr` 并下载一个本地模型。已有时间轴时基础包即可导出 SRT、WebVTT|
+|[文字转语音和多音色管理](https://github.com/duolabmeng6/pyefun/blob/master/docs/使用教程/语音处理.md#文字转语音)|`pyefun.人工智能`|选装 `tts`，准备厂商凭据。在线合成可能收费|
+
+想把几项功能连起来用，可以从[下载录音、离线识别并归档字幕](https://github.com/duolabmeng6/pyefun/blob/master/docs/使用教程/语音处理.md#从录音盘取文件并归档字幕)开始。
 
 ## 参与维护
 

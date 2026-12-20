@@ -161,3 +161,33 @@ def test_整月移动只在月末截短时丢失日期(日期值, 偏移):
     结果 = 原值.add(months=偏移)
     assert (结果.year, 结果.month, 结果.day) == (目标年, 零基月 + 1, min(原值.day, 目标月长))
     assert (结果.subtract(months=偏移) == 原值) == (原值.day <= 目标月长)
+
+
+@pytest.mark.parametrize("内置", [True, False])
+def test_两个后端只接受正步长且倒序交换端点(内置):
+    from itertools import islice
+
+    依赖 = None if 内置 else pytest.importorskip("pendulum")
+    with patch.object(日期, "_兼容库", return_value=依赖):
+        正序 = 日期.时间迭代("2024-02-28", "2024-03-01")
+        倒序 = 日期.时间迭代("2024-03-01", "2024-02-28")
+        for 区间 in (正序, 倒序):
+            for 步长 in [0, -1]:
+                with pytest.raises(ValueError, match="正数"):
+                    next(区间.range("days", amount=步长))
+        assert [x.day for x in islice(正序.range("days"), 4)] == [28, 29, 1]
+        assert [x.day for x in islice(倒序.range("days", 2), 3)] == [1, 28]
+
+
+def test_选装区间可序列化且不修改第三方原类():
+    import pickle
+
+    p = pytest.importorskip("pendulum")
+    旧方法 = p.Interval.range
+    区间 = 日期.时间迭代("2024-02-28", "2024-03-01")
+    还原 = pickle.loads(pickle.dumps(区间))
+    assert isinstance(还原, p.Interval)
+    assert 还原.in_days() == 2
+    assert p.Interval.range is 旧方法
+    with pytest.raises(ValueError):
+        next(还原.range("days", 0))

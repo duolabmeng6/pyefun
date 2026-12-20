@@ -108,3 +108,94 @@ def test_文本与进度():
     进度.下一步()
     assert "1/2" in 进度.取进度()
     进度.完成()
+
+
+def test_命令前台读取输出后台只启动一次(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    assert 工具.运行命令([sys.executable, "-I", "-c", "print(123)"]).strip() == "123"
+    子进程 = []
+    启动 = subprocess.Popen
+
+    def 记录启动(*args, **kwargs):
+        进程 = 启动(*args, **kwargs)
+        子进程.append(进程)
+        return 进程
+
+    monkeypatch.setattr(subprocess, "Popen", 记录启动)
+    标记 = tmp_path / "done.txt"
+    程序 = (
+        "import sys\nsys.stdout.write('a' * 200000)\nwith open('done.txt', 'a') as f: f.write('ok')"
+    )
+    try:
+        结果 = 工具.运行命令(
+            [sys.executable, "-I", "-c", 程序], 运行目录=str(tmp_path), 后台运行=True
+        )
+        assert 结果 is None
+        assert len(子进程) == 1
+        assert 子进程[0].wait(timeout=10) == 0
+        assert 标记.read_text() == "ok"
+    finally:
+        for 进程 in 子进程:
+            if 进程.poll() is None:
+                进程.kill()
+            进程.communicate(timeout=10)
+    with pytest.raises(FileNotFoundError):
+        工具.运行命令([str(tmp_path / "不存在的程序")], 后台运行=True)
+
+
+def test_缓存按键和旧版本参数分别隔离(tmp_path):
+    def 创建(key):
+        return 缓存(key=key, 缓存目录=str(tmp_path), 信息级别=0)
+
+    对象 = 创建("甲")
+    默认路径 = 对象.取缓存文件路径()
+    对象.保存("原版")
+    对象.保存(1, cfgstr="v1")
+    对象.保存(2, "v2")
+    assert 对象.取缓存文件路径() == 默认路径
+    assert len({默认路径, 对象.取缓存文件路径("v1"), 对象.取缓存文件路径("v2")}) == 3
+    assert 创建("甲").读入("v1") == 1
+    assert 创建("乙").读入("v1") is None
+    assert 对象.是否存在("v2")
+    对象.清空(cfgstr="v1")
+    assert not 对象.是否存在("v1")
+    assert 对象.读入("v2") == 2 and 对象.读入() == "原版"
+
+
+def test_缓存标记与同名数据各自保存(tmp_path):
+    参数 = dict(缓存目录=str(tmp_path), 信息级别=0)
+    数据 = 缓存(**参数)
+    数据.保存("原数据")
+    标记 = 缓存标记(**参数)
+    assert 标记.检查标记() == "no_cert"
+    标记.保存标记()
+    assert 数据.读入() == "原数据"
+    数据.清空()
+    assert 缓存标记(**参数).检查标记() is False
+
+
+def test_标记按版本跟踪产物并可跨实例检查(tmp_path):
+    def 创建():
+        return 缓存标记("编译", 缓存目录=str(tmp_path), 信息级别=0)
+
+    甲, 乙 = tmp_path / "甲.txt", tmp_path / "乙.txt"
+    甲.write_bytes(b"a")
+    乙.write_bytes(b"b")
+    标记 = 创建()
+    标记.保存标记(cfgstr="v1", product=str(甲))
+    标记.保存标记("v2", [str(甲), str(乙)])
+    assert 创建().检查标记("v1") is False
+    assert 创建().检查标记("v2") is False
+    assert 标记.检查标记() == "no_cert"
+    乙.unlink()
+    assert 创建().检查标记("v2") == "missing_products"
+    assert 标记.检查标记("v1") is False
+    甲.write_bytes(b"longer")
+    assert 创建().检查标记("v1")
+    with pytest.raises(OSError):
+        标记.保存标记(product=str(乙))
+    禁用 = 缓存标记(缓存目录=str(tmp_path), 启用=False, 信息级别=0)
+    assert 禁用.保存标记("v1", str(乙)) is None
+    assert 禁用.检查标记("v1") == "disabled"

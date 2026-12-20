@@ -402,6 +402,7 @@ def 时间迭代(start: str, end: str) -> Interval[DateTime]:
 
     Returns:
         可迭代的时间区间，用 `range("days")` 逐日取值，步长恰好到达终点时包含终点。
+        步长须为正数，传入零或负数会在迭代时抛出 ValueError。倒序请交换起点和终点。
 
     Examples:
         from pyefun.时间 import 时间迭代
@@ -411,9 +412,11 @@ def 时间迭代(start: str, end: str) -> Interval[DateTime]:
         assert 日期 == ["2024-02-28", "2024-02-29", "2024-03-01"]
     """
     起点, 终点 = 日期时间(start).t, 日期时间(end).t
-    if (pendulum := _兼容库()) is None:
+    if _兼容库() is None:
         return _区间(起点, 终点)
-    return pendulum.interval(起点, 终点)
+    from ._可选区间 import _兼容区间
+
+    return _兼容区间(起点, 终点)
 
 
 def date(format: str, timestr: str | int = "now") -> str:

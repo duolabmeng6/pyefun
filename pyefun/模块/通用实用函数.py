@@ -7,6 +7,7 @@ import os
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator
 from tempfile import TemporaryDirectory
+from threading import Thread
 from types import ModuleType
 from typing import Any
 
@@ -54,23 +55,34 @@ def 运行命令(
     后台运行: bool = False,
     shell: bool = False,
 ) -> str | None:
-    """运行可信命令并读取标准输出。使用 ubelt 1.4.3 时请保持前台运行。
+    """运行可信命令。前台读取标准输出，后台启动后立即返回。
 
     Args:
         str: 命令文本或参数列表。用列表时，第一项是程序，其余每项是一个参数。
         运行目录: 子进程的工作目录，省略时沿用当前目录。
         环境变量: 子进程使用的完整环境。省略时继承当前进程的环境。
         显示信息: ubelt 的输出详细程度。设为 0 时不回显执行信息。
-        后台运行: 设为 True 时无需等待命令结束，但 ubelt 1.4.3 在后台模式下不提供输出字段。
+        后台运行: 设为 True 时不等待命令结束，也不收集子进程的输出。
         shell: 是否交给系统 shell 解释。仅在命令和参数均可信时开启。
 
     Returns:
-        前台运行时返回标准输出文本。此接口不返回退出码，也不检查退出码是否为零。
+        前台返回标准输出文本，后台成功启动后返回 None。启动成功不保证命令最终执行成功。
 
     Raises:
-        KeyError: 后台模式下找不到 out 字段。此时进程可能已经启动，重试前请先确认执行状态。
+        OSError: 无法启动子进程，例如指定的程序不存在。
     """
-    info = ub.cmd(str, cwd=运行目录, env=环境变量, verbose=显示信息, detach=后台运行, shell=shell)
+    info = ub.cmd(
+        str,
+        cwd=运行目录,
+        env=环境变量,
+        verbose=显示信息,
+        detach=后台运行,
+        capture=not 后台运行,
+        shell=shell,
+    )
+    if 后台运行:
+        Thread(target=info["proc"].wait, daemon=True).start()
+        return None
     return info["out"]
 
 

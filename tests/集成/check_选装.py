@@ -223,7 +223,9 @@ def 检查(组, 版本):
     elif 组 == "tools":
         检查工具()
     elif 组 == "video":
-        检查音频()
+        # 即使本机装了 FFmpeg，也要验证选装包提供的备用转码程序。
+        with patch.dict(os.environ, {"PATH": "", "IMAGEIO_FFMPEG_EXE": ""}):
+            检查音频()
     elif 组 == "ocr":
         from PIL import Image
 

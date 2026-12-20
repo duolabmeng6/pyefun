@@ -1,6 +1,8 @@
 """用小型内存压缩包代替外网，真实校验、筛选、安装和复用模型文件。"""
 
+import errno
 import hashlib
+import shutil
 import sys
 import tarfile
 import wave
@@ -59,7 +61,8 @@ def 准备(tmp_path, monkeypatch):
                 包.addfile(项, BytesIO(b"test"))
         内容 = 数据.getvalue()
         摘要 = hashlib.sha256(内容).hexdigest()
-        monkeypatch.setitem(_语音模型._预设, 模型, 配置._replace(字节数=len(内容), 摘要=摘要))
+        测试包 = 配置._replace(字节数=len(内容), 解压字节数=4 * len(配置.文件), 摘要=摘要)
+        monkeypatch.setitem(_语音模型._预设, 模型, 测试包)
         入口.side_effect = lambda *args, **kwargs: 响应(内容)
         return 内容
 
@@ -138,6 +141,35 @@ def test_显式同意下载到指定父目录(准备, tmp_path):
     ai.离线语音识别(目标)
     assert len(list(目标.iterdir())) == 1
     准备.请求.assert_called_once()
+
+
+def test_同时计算下载和解压空间但复用时无需额外空间(准备, monkeypatch):
+    空间 = SimpleNamespace(free=len(准备.内容) + 7)
+    检查 = Mock(return_value=空间)
+    monkeypatch.setattr(shutil, "disk_usage", 检查)
+    with pytest.raises(OSError, match="空间不足") as 异常:
+        ai.下载语音模型()
+    assert 异常.value.errno == errno.ENOSPC
+    检查.assert_called_once_with(准备.目录)
+    准备.请求.assert_not_called()
+    assert not list(准备.目录.iterdir())
+    空间.free += 1  # 两个 4 字节模型文件和压缩包正好能放下。
+    路径 = ai.下载语音模型()
+    空间.free = 0
+    assert ai.下载语音模型() == 路径
+    ai.离线语音识别(自动下载=False)
+    准备.请求.assert_called_once()
+    assert 检查.call_count == 2
+
+
+@pytest.mark.parametrize("大小", [7, 9])
+def test_解压大小与登记不符时不保留模型(准备, monkeypatch, 大小):
+    名称 = "paraformer-zh"
+    配置 = _语音模型._预设[名称]._replace(解压字节数=大小)
+    monkeypatch.setitem(_语音模型._预设, 名称, 配置)
+    with pytest.raises(OSError, match="解压"):
+        ai.下载语音模型()
+    assert not list(准备.目录.iterdir())
 
 
 @pytest.mark.parametrize(

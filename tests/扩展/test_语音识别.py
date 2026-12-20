@@ -72,7 +72,10 @@ def test_可选模型与本地要求():
         assert len(bytes.fromhex(项["SHA256"])) == 32
         行 = next(行 for 行 in 教程.splitlines() if 项["下载地址"] in 行)
         assert f"[`{项['模型']}`]({项['下载地址']})" in 行
-        assert f"|{项['厂商']}|{项['适用场景']}|{ceil(项['下载字节数'] / 2**20)} MiB|" in 行
+        assert 项["解压字节数"] > 0
+        下载 = ceil(项["下载字节数"] / 2**20)
+        解压 = ceil(项["解压字节数"] / 2**20)
+        assert f"|{项['厂商']}|{项['适用场景']}|{下载} MiB|{解压} MiB|" in 行
         assert 行.endswith(f"|{项['建议内存MiB']} MiB|")
     assert len({项["目录名"] for 项 in 列表}) == len(列表)
     列表[0]["模型"] = ""

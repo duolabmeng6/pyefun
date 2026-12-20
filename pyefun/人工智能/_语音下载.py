@@ -1,5 +1,6 @@
 """按固定清单从安装包取出模型。下载和解包都在缓存目录内暂存，完成后一次更名。"""
 
+import errno
 import hashlib
 import json
 import os
@@ -9,6 +10,7 @@ from collections.abc import Callable, Generator
 from contextlib import closing
 from functools import cache
 from http.client import HTTPException
+from math import ceil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
@@ -124,6 +126,7 @@ def _解包(配置: "_模型包", 压缩包: Path, 目录: Path) -> None:
     # 仅用清单中的固定相对路径创建文件，包里的脚本、链接和任意路径均不能写出。
     需要 = {f"{配置.目录名}/{名称}": 名称 for 名称 in 配置.文件}
     记录 = {}
+    已解压 = 0
     with tarfile.open(压缩包, "r|bz2") as 包:
         for 项 in 包:
             名称 = 需要.get(项.name)
@@ -131,6 +134,9 @@ def _解包(配置: "_模型包", 压缩包: Path, 目录: Path) -> None:
                 continue
             if not 项.isfile() or 项.size <= 0 or 名称 in 记录:
                 raise OSError(f"模型包中的文件无效或重复 {名称}")
+            已解压 += 项.size
+            if 已解压 > 配置.解压字节数:
+                raise OSError("模型解压后超过预期大小")
             文件 = 目录 / 名称
             文件.parent.mkdir(parents=True, exist_ok=True)
             源 = 包.extractfile(项)
@@ -141,6 +147,8 @@ def _解包(配置: "_模型包", 压缩包: Path, 目录: Path) -> None:
             记录[名称] = _摘要(文件)
     if len(记录) != len(需要):
         raise OSError("下载的模型包缺少必需文件")
+    if 已解压 != 配置.解压字节数:
+        raise OSError("模型解压后大小与清单不符")
     (目录 / _清单).write_text(json.dumps(记录), encoding="utf-8")
 
 
@@ -154,6 +162,16 @@ def _安装(
             _检查本地(目标, 配置)
             return 目标
         目标.parent.mkdir(parents=True, exist_ok=True)
+        # 安装时压缩包与推理文件同时存在，完成后只保留后者和校验清单。
+        所需 = 配置.字节数 + 配置.解压字节数
+        可用 = shutil.disk_usage(目标.parent).free
+        if 可用 < 所需:
+            raise OSError(
+                errno.ENOSPC,
+                f"模型缓存空间不足，安装至少需 {ceil(所需 / 2**20)} MiB，"
+                f"当前可用 {可用 // 2**20} MiB。可指定其他模型目录或设置 PYEFUN_ASR_CACHE",
+                目标.parent,
+            )
         with TemporaryDirectory(dir=目标.parent, prefix=".pyefun-") as 临时:
             压缩包 = Path(临时) / "model.tar.bz2"
             目录 = Path(临时) / "model"

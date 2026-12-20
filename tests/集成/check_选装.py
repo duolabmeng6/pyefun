@@ -227,6 +227,69 @@ def 检查对象下载():
     assert 目标.read_bytes() == b"old"
 
 
+def 检查OSS存储():
+    """在 HTTP 发送边界替换响应，保留真实的 SDK 请求构造与 XML 解析。"""
+    from urllib.parse import parse_qs, unquote, urlsplit
+
+    import requests
+
+    示例 = [片段.运行() for 片段 in 收集示例() if 片段.安装组 == "cloud"]
+    创建 = next(环境["创建归档盘"] for 环境 in 示例 if "创建归档盘" in 环境)
+    盘 = 创建("id", "secret", "https://example.invalid", "test-bucket")
+    操作 = []
+
+    def 发送(请求, **参数):
+        地址 = urlsplit(请求.url)
+        路径 = unquote(地址.path)
+        assert 地址.hostname == "test-bucket.example.invalid"
+        操作.append((请求.method, 路径))
+        响应 = requests.Response()
+        响应.status_code = 200
+        正文 = b""
+        if 路径 == "/":
+            查询 = parse_qs(地址.query)
+            assert 查询["prefix"] == ["归档/"]
+            首次 = "marker" not in 查询
+            if not 首次:
+                assert 查询["marker"] == ["next"]
+            正文 = (
+                f"<ListBucketResult><IsTruncated>{str(首次).lower()}</IsTruncated>"
+                f"<NextMarker>next</NextMarker><Contents><Key>归档/{'a' if 首次 else 'b'}</Key>"
+                "<LastModified>2020-01-01T00:00:00.000Z</LastModified><ETag>x</ETag>"
+                "<Type>Normal</Type><Size>2</Size><StorageClass>Standard</StorageClass>"
+                "</Contents></ListBucketResult>"
+            ).encode()
+        elif 请求.method == "PUT" and "x-oss-copy-source" in 请求.headers:
+            assert unquote(请求.headers["x-oss-copy-source"]) == "/test-bucket/归档/原 件"
+            正文 = b"<CopyObjectResult><ETag>x</ETag></CopyObjectResult>"
+        elif 请求.method in ("HEAD", "GET"):
+            正文 = b"ok"
+            响应.headers["Content-Type"] = "text/plain"
+        elif 请求.method == "DELETE":
+            响应.status_code = 204
+        响应.headers["Content-Length"] = str(len(正文))
+        响应._content = 正文
+        响应._content_consumed = True
+        return 响应
+
+    with patch.object(requests.Session, "send", side_effect=发送):
+        assert 盘.写入("原 件", b"ok")
+        assert 盘.读取("原 件") == b"ok"
+        assert 盘.取大小("原 件") == 2 and 盘.取MIME类型("原 件") == "text/plain"
+        assert 盘.列举() == ["a", "b"]
+        assert 盘.移动("原 件", "归档/新件")
+    assert 操作 == [
+        ("PUT", "/归档/原 件"),
+        ("GET", "/归档/原 件"),
+        ("HEAD", "/归档/原 件"),
+        ("HEAD", "/归档/原 件"),
+        ("GET", "/"),
+        ("GET", "/"),
+        ("PUT", "/归档/归档/新件"),
+        ("DELETE", "/归档/原 件"),
+    ]
+
+
 def 检查下载中断():
     import requests
 
@@ -478,6 +541,7 @@ def 检查(组, 版本):
         检查下载中断()
     elif 组 == "cloud":
         检查对象下载()
+        检查OSS存储()
     elif 组 == "tools":
         检查工具()
     elif 组 == "video":

@@ -76,7 +76,7 @@ assert 文本_取左边("春夏秋冬", "秋") == "春夏"
 |---|---|---|
 |[本地文件、多个盘和 efcFile 迁移](https://github.com/duolabmeng6/pyefun/blob/master/docs/使用教程/文件存储.md)|`pyefun.文件存储` 或 `from pyefun import efcFile`|`python -m pip install .`。云存储按需选装 OSS 的 `cloud`、S3 的 `s3` 或七牛的 `qiniu`|
 |[音视频转码、截图、缩放和时长](https://github.com/duolabmeng6/pyefun/blob/master/docs/使用教程/音视频处理.md)|`pyefun.ffmpeg`|基础安装加系统 FFmpeg，也可选装 `video` 提供备用程序。读取信息和时长需要系统 ffprobe|
-|[离线转文字和带时间轴的字幕](https://github.com/duolabmeng6/pyefun/blob/master/docs/使用教程/语音处理.md#选择离线模型)|`pyefun.人工智能`|选装 `asr` 并下载一个本地模型。已有时间轴时基础包即可导出 SRT、WebVTT|
+|[离线转文字和带时间轴的字幕](https://github.com/duolabmeng6/pyefun/blob/master/docs/使用教程/语音处理.md#第一次使用)|`pyefun.人工智能`|选装 `asr`，首次使用会自动下载所选模型。已有时间轴时基础包即可导出 SRT、WebVTT|
 |[文字转语音和多音色管理](https://github.com/duolabmeng6/pyefun/blob/master/docs/使用教程/语音处理.md#文字转语音)|`pyefun.人工智能`|选装 `tts`，准备厂商凭据。在线合成可能收费|
 
 想把几项功能连起来用，可以从[下载录音、离线识别并归档字幕](https://github.com/duolabmeng6/pyefun/blob/master/docs/使用教程/语音处理.md#从录音盘取文件并归档字幕)开始。

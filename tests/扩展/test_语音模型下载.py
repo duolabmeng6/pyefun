@@ -1,0 +1,196 @@
+"""用小型内存压缩包代替外网，真实校验、筛选、安装和复用模型文件。"""
+
+import hashlib
+import sys
+import tarfile
+import wave
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
+from types import SimpleNamespace
+from unittest.mock import Mock
+from urllib import request
+
+import pytest
+
+from pyefun import 人工智能 as ai
+from pyefun.人工智能 import _语音模型
+
+
+class 响应(BytesIO):
+    status = 200
+
+    def geturl(self):
+        return "https://example.invalid/模型"
+
+    def read(self, size=-1):
+        assert 0 < size <= 1024**2
+        return super().read(min(size, 53))
+
+
+@pytest.fixture
+def 准备(tmp_path, monkeypatch):
+    目录 = tmp_path / "缓存"
+    monkeypatch.setenv("PYEFUN_ASR_CACHE", str(目录))
+    monkeypatch.delenv("PYEFUN_ASR_BASE_URL", raising=False)
+    入口 = Mock()
+    monkeypatch.setattr(request, "urlopen", 入口)
+    工厂 = Mock()
+    引擎 = 工厂.from_paraformer.return_value
+    引擎.create_stream.return_value.result = SimpleNamespace(text="早上好")
+    monkeypatch.setitem(sys.modules, "sherpa_onnx", SimpleNamespace(OfflineRecognizer=工厂))
+
+    def 制作(模型="paraformer-zh", *, 故障=""):
+        配置 = _语音模型._预设[模型]
+        数据 = BytesIO()
+        with tarfile.open(fileobj=数据, mode="w:bz2") as 包:
+            for 名称 in (*配置.文件, "test_wavs/0.wav", "convert.py", "../../越界.txt"):
+                项 = tarfile.TarInfo(配置.目录名 + "/" + 名称)
+                if 名称 == 配置.文件[0]:
+                    if 故障 == "缺少":
+                        continue
+                    if 故障 == "链接":
+                        项.type = tarfile.SYMTYPE
+                        项.linkname = "../越界"
+                    if 故障 == "重复":
+                        项.size = 1
+                        包.addfile(项, BytesIO(b"1"))
+                项.size = 4
+                包.addfile(项, BytesIO(b"test"))
+        内容 = 数据.getvalue()
+        摘要 = hashlib.sha256(内容).hexdigest()
+        monkeypatch.setitem(_语音模型._预设, 模型, 配置._replace(字节数=len(内容), 摘要=摘要))
+        入口.side_effect = lambda *args, **kwargs: 响应(内容)
+        return 内容
+
+    内容 = 制作()
+    return SimpleNamespace(目录=目录, 请求=入口, 制作=制作, 内容=内容, 工厂=工厂)
+
+
+def test_省略目录自动下载与离线复用(准备, tmp_path):
+    录音 = tmp_path / "会议.wav"
+    with wave.open(str(录音), "wb") as 音频:
+        音频.setparams((1, 2, 16000, 0, "NONE", ""))
+        音频.writeframes(b"\x00\x02" * 16000)
+    assert ai.语音转文字(录音) == "早上好"
+    路径 = ai.下载语音模型()
+    assert 路径 == 准备.目录 / ai.取语音模型列表()[0]["目录名"]
+    assert (路径 / "model.int8.onnx").read_bytes() == b"test"
+    assert not (路径 / "convert.py").exists() and not (路径 / "test_wavs").exists()
+    assert not list(tmp_path.rglob("越界.txt"))
+    assert 准备.工厂.from_paraformer.call_args.kwargs["paraformer"] == str(路径 / "model.int8.onnx")
+    目标 = tmp_path / "会议.vtt"
+    assert ai.语音转字幕(录音, 保存地址=目标, 自动下载=False).startswith("WEBVTT")
+    assert "早上好" in ai.音频转字幕(录音, 路径)
+    assert ai.离线语音识别(自动下载=False).转文字(录音) == "早上好"
+    准备.请求.assert_called_once()
+
+
+def test_只读本地与无效参数都不下载(准备, tmp_path, monkeypatch):
+    ai.取语音模型列表()
+    with pytest.raises(FileNotFoundError):
+        ai.离线语音识别(自动下载=False)
+    with pytest.raises(FileNotFoundError):
+        ai.离线语音识别(tmp_path / "缺少")
+    with pytest.raises(FileNotFoundError):
+        ai.语音转文字(tmp_path / "缺少.wav")
+    with pytest.raises(ValueError):
+        ai.离线语音识别(语言="无效")
+    with pytest.raises(ValueError):
+        ai.下载语音模型("../模型")
+    with pytest.raises(TypeError):
+        ai.离线语音识别(自动下载="False")
+    文件 = tmp_path / "已有.srt"
+    文件.write_text("old", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        ai.语音转字幕(文件, 保存地址=文件)
+    monkeypatch.setitem(sys.modules, "sherpa_onnx", None)
+    with pytest.raises(ModuleNotFoundError, match=r"pyefun\[asr\]"):
+        ai.离线语音识别()
+    准备.请求.assert_not_called()
+    assert not 准备.目录.exists()
+
+
+def test_手动预下载可选目录进度与镜像(准备, tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "sherpa_onnx", None)
+    monkeypatch.setenv("PYEFUN_ASR_BASE_URL", "https://mirror.example.invalid/asr/")
+    数据 = 准备.制作("whisper-base")
+    记录 = []
+    目录 = ai.下载语音模型(
+        "whisper-base", tmp_path, 进度回调=lambda n, total: 记录.append((n, total))
+    )
+    assert sorted(p.name for p in 目录.glob("*.onnx")) == [
+        "base-decoder.int8.onnx",
+        "base-encoder.int8.onnx",
+    ]
+    assert 记录[-1] == (len(数据), len(数据)) and len(记录) > 1
+    assert (
+        准备.请求.call_args.args[0]
+        == "https://mirror.example.invalid/asr/" + 目录.name + ".tar.bz2"
+    )
+    assert ai.下载语音模型("whisper-base", tmp_path) == 目录
+    准备.请求.assert_called_once()
+
+
+def test_显式同意下载到指定父目录(准备, tmp_path):
+    目标 = tmp_path / "模型"
+    ai.离线语音识别(目标, 自动下载=True)
+    ai.离线语音识别(目标)
+    assert len(list(目标.iterdir())) == 1
+    准备.请求.assert_called_once()
+
+
+def test_预下载不能误用父目录中其他模型的同名文件(准备, tmp_path):
+    (tmp_path / "tokens.txt").write_bytes(b"other")
+    (tmp_path / "model.int8.onnx").write_bytes(b"other")
+    目标 = ai.下载语音模型(模型目录=tmp_path)
+    assert 目标.parent == tmp_path
+    assert (目标 / "tokens.txt").read_bytes() == b"test"
+    assert (tmp_path / "tokens.txt").read_bytes() == b"other"
+    准备.请求.assert_called_once()
+
+
+def test_镜像和回调参数错误不发请求(准备, monkeypatch):
+    with pytest.raises(TypeError):
+        ai.下载语音模型(进度回调="显示进度")
+    for 地址 in ("http://mirror.invalid", "https://user@mirror.invalid", "file:///models"):
+        monkeypatch.setenv("PYEFUN_ASR_BASE_URL", 地址)
+        with pytest.raises(ValueError, match="HTTPS"):
+            ai.下载语音模型()
+    准备.请求.assert_not_called()
+
+
+def test_进度回调中断后可重新下载(准备):
+    def 停止(已收, 总量):
+        raise RuntimeError("停止")
+
+    with pytest.raises(RuntimeError, match="停止"):
+        ai.下载语音模型(进度回调=停止)
+    assert not list(准备.目录.iterdir())
+    assert ai.下载语音模型().is_dir()
+    assert 准备.请求.call_count == 2
+
+
+@pytest.mark.parametrize("故障", ["缺少", "链接", "重复", "截断", "多余", "篡改", "断网"])
+def test_包损坏时不发布缓存(准备, 故障):
+    内容 = 准备.制作(故障=故障)
+    if 故障 in ("截断", "多余", "篡改"):
+        错误包 = {"截断": 内容[:-1], "多余": 内容 + b"!", "篡改": bytes(len(内容))}
+        准备.请求.side_effect = lambda *a, **kw: 响应(错误包[故障])
+    if 故障 == "断网":
+        准备.请求.side_effect = TimeoutError("断网")
+    with pytest.raises(OSError):
+        ai.下载语音模型()
+    assert not 准备.目录.exists() or not list(准备.目录.iterdir())
+
+
+def test_并发只下载一次且不覆盖已有文件(准备):
+    with ThreadPoolExecutor(max_workers=5) as 线程:
+        目录 = list(线程.map(lambda _: ai.下载语音模型(), range(5)))
+    assert len(set(目录)) == 1
+    文件 = 目录[0] / "model.int8.onnx"
+    文件.write_bytes(b"xxxx")
+    with pytest.raises(OSError, match="校验"):
+        ai.离线语音识别()
+    assert 文件.read_bytes() == b"xxxx"
+    准备.请求.assert_called_once()
+    准备.工厂.from_paraformer.assert_not_called()

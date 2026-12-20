@@ -1,18 +1,19 @@
 """使用本地模型识别音频，按录音时间生成文字和字幕。
 
-识别需选装 `pyefun[asr]` 并自行解压模型。16 kHz 单声道 16 位 PCM WAV 可直接读取，
+识别需选装 `pyefun[asr]`。省略模型目录时首次使用会下载模型，录音始终在本机处理。
+16 kHz 单声道 16 位 PCM WAV 可直接读取，
 其他本地媒体格式还需要系统 ffmpeg 或 `pyefun[video]`。仅读取第一条音轨。
 """
 
 import math
 from array import array
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
 from typing import Any
 
 from ._语音分段 import _分段, _采样率
-from ._语音模型 import _加载模型, _模型列表
+from ._语音模型 import _加载模型, _取配置, _模型列表, _模型路径
 from .字幕 import 字幕片段, 生成字幕
 
 
@@ -20,8 +21,9 @@ def 取语音模型列表() -> list[dict[str, str | int]]:
     """列出可选的离线语音识别模型及下载地址。查看列表只需基础包。
 
     Returns:
-        每项含模型、适用场景、建议内存MiB、目录名、下载地址。内存是单个进程的预留建议，
-        实际占用随设备、录音时长和线程数变化。不会探测硬件或下载模型。
+        每项含模型、适用场景、建议内存MiB、目录名、下载地址、下载字节数和 SHA256。
+        内存为单进程预留建议，实际占用随设备、录音时长和线程数变化。
+        不会探测硬件或下载模型。
 
     Examples:
         from pyefun.人工智能 import 取语音模型列表
@@ -30,6 +32,36 @@ def 取语音模型列表() -> list[dict[str, str | int]]:
         assert any(项["模型"] == "paraformer-zh" for 项 in 可选模型)
     """
     return _模型列表()
+
+
+def 下载语音模型(
+    模型: str = "paraformer-zh",
+    模型目录: str | Path | None = None,
+    *,
+    进度回调: Callable[[int, int], None] | None = None,
+) -> Path:
+    """提前下载一个离线识别模型。只需基础包，已有完整模型时直接返回。
+
+    Args:
+        模型: `取语音模型列表()` 中的名称，默认下载轻量中文模型。
+        模型目录: 存放各模型的父目录。默认使用 `~/.cache/pyefun/asr`，
+            可通过环境变量 `PYEFUN_ASR_CACHE` 更改。
+        进度回调: 每收到一块数据时调用，依次传入累计下载字节数、总字节数。
+
+    Returns:
+        可传给 `离线语音识别` 的模型目录绝对路径。校验通过后只解压推理所需文件。
+
+    Raises:
+        ValueError: 模型名称或镜像配置无效。
+        TypeError: 进度回调无法调用。
+        OSError: 下载、校验或保存失败。已有文件保持不变。
+    """
+    from ._语音下载 import _安装
+
+    if 进度回调 is not None and not callable(进度回调):
+        raise TypeError("进度回调须为可调用对象")
+    配置 = _取配置(模型)
+    return _安装(配置, _模型路径(配置, 模型目录), 进度回调)
 
 
 def _时间轴(结果: Any, 起点: float, 终点: float) -> Iterator[字幕片段]:
@@ -63,18 +95,19 @@ class 离线语音识别:
 
     def __init__(
         self,
-        模型目录: str | Path,
+        模型目录: str | Path | None = None,
         *,
         模型: str = "paraformer-zh",
         语言: str = "auto",
         线程数: int = 2,
         分段秒数: int = 15,
         静音阈值: int = 100,
+        自动下载: bool | None = None,
     ):
         """检查本地模型文件并创建识别器。
 
         Args:
-            模型目录: 模型解压目录，或包含上游原名目录的父目录。
+            模型目录: 已解压的模型目录或其父目录。省略时使用本机模型缓存。
             模型: `取语音模型列表()` 中的模型名称。默认用轻量中文模型。
             语言: 默认 auto。Paraformer 只支持中文，SenseVoice 可指定 zh、en、ja、ko、yue，
                 Whisper 可指定模型支持的语言代码，例如 zh 或 en。
@@ -83,17 +116,20 @@ class 离线语音识别:
             静音阈值: 16 位采样值的绝对值上限，范围 0 至 32767。
                 连续 0.5 秒未超过此值时结束当前段，调低可保留较轻的声音。
                 一段内有声帧合计不足 80 毫秒会被忽略。
+            自动下载: 默认只在省略模型目录且缓存缺失时下载。False 禁止下载，
+                True 允许下载到指定目录。只会下载模型，不会发送录音。
 
         Raises:
             ValueError: 不支持的模型、语言或超出范围的参数。
             FileNotFoundError: 缺少本地模型文件。
+            OSError: 下载或校验失败。
             ModuleNotFoundError: 未安装 asr 扩展。
         """
         if type(分段秒数) is not int or not 1 <= 分段秒数 <= 28:
             raise ValueError("分段秒数须为 1 至 28 的整数")
         if type(静音阈值) is not int or not 0 <= 静音阈值 <= 32767:
             raise ValueError("静音阈值须为 0 至 32767 的整数")
-        self._引擎 = _加载模型(Path(模型目录), 模型, 语言, 线程数)
+        self._引擎 = _加载模型(模型目录, 模型, 语言, 线程数, 自动下载)
         self._分段秒数 = 分段秒数
         self._静音阈值 = 静音阈值
 
@@ -145,49 +181,69 @@ class 离线语音识别:
         return 生成字幕(self._迭代(音频文件), 保存地址, 格式=格式)
 
 
+def _单次识别(
+    音频文件: str | Path,
+    模型目录: str | Path | None,
+    模型: str,
+    语言: str,
+    线程数: int,
+    自动下载: bool | None,
+) -> Iterator[字幕片段]:
+    # 延迟到字幕目标检查通过后才加载模型，避免为无效输入下载大文件。
+    if not Path(音频文件).is_file():
+        raise FileNotFoundError(f"找不到本地录音 {音频文件}")
+    识别器 = 离线语音识别(模型目录, 模型=模型, 语言=语言, 线程数=线程数, 自动下载=自动下载)
+    yield from 识别器._迭代(音频文件)
+
+
 def 语音转文字(
     音频文件: str | Path,
-    模型目录: str | Path,
+    模型目录: str | Path | None = None,
     *,
     模型: str = "paraformer-zh",
     语言: str = "auto",
     线程数: int = 2,
+    自动下载: bool | None = None,
 ) -> str:
     """一次性离线转写。批量处理可创建 `离线语音识别` 实例复用模型。
 
     Args:
         音频文件: 本地音频或视频路径。
-        模型目录: 已解压的模型目录或其父目录。
+        模型目录: 已解压的模型目录或其父目录。省略时使用本机模型缓存。
         模型: `取语音模型列表()` 中的名称，默认使用轻量中文模型。
         语言: 默认 auto，也可指定模型支持的语言代码，例如 zh。
         线程数: 推理使用的 CPU 线程数，至少为 1。
+        自动下载: 默认只在省略模型目录且缺少模型时下载。传 False 严格离线，True 允许下载到指定目录。
 
     Returns:
         按段换行的识别文本，没有识别结果时返回空字符串。
     """
-    return 离线语音识别(模型目录, 模型=模型, 语言=语言, 线程数=线程数).转文字(音频文件)
+    片段 = _单次识别(音频文件, 模型目录, 模型, 语言, 线程数, 自动下载)
+    return "\n".join(段.文本 for 段 in 片段)
 
 
 def 语音转字幕(
     音频文件: str | Path,
-    模型目录: str | Path,
+    模型目录: str | Path | None = None,
     保存地址: str | Path | None = None,
     *,
     模型: str = "paraformer-zh",
     语言: str = "auto",
     线程数: int = 2,
     格式: str | None = None,
+    自动下载: bool | None = None,
 ) -> str:
     """一次性离线生成字幕。`音频转字幕` 是同一函数的别名。
 
     Args:
         音频文件: 本地音频或视频路径。
-        模型目录: 已解压的模型目录或其父目录。
+        模型目录: 已解压的模型目录或其父目录。省略时使用本机模型缓存。
         保存地址: 可选的新字幕文件路径，父目录须已存在。
         模型: `取语音模型列表()` 中的名称，默认使用轻量中文模型。
         语言: 默认 auto，也可指定模型支持的语言代码，例如 zh。
         线程数: 推理使用的 CPU 线程数，至少为 1。
         格式: srt 或 vtt，默认按文件扩展名选择。没有保存地址时默认 srt。
+        自动下载: 默认只在省略模型目录且缺少模型时下载。传 False 严格离线，True 允许下载到指定目录。
 
     Returns:
         带时间轴的字幕文本。写入文件时采用 UTF-8 编码。
@@ -196,8 +252,8 @@ def 语音转字幕(
         FileExistsError: 目标已存在。
         FileNotFoundError: 缺少音频、模型文件或保存目录。
     """
-    识别器 = 离线语音识别(模型目录, 模型=模型, 语言=语言, 线程数=线程数)
-    return 识别器.转字幕(音频文件, 保存地址, 格式=格式)
+    片段 = _单次识别(音频文件, 模型目录, 模型, 语言, 线程数, 自动下载)
+    return 生成字幕(片段, 保存地址, 格式=格式)
 
 
 音频转字幕 = 语音转字幕

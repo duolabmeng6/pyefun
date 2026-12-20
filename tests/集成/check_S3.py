@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 
 def 检查(端点: str) -> None:
+    from urllib.request import urlopen
+
     from pyefun.文件存储 import S3文件存储, 文件存储管理器
 
     桶名 = "pyefun-test"
@@ -34,6 +36,10 @@ def 检查(端点: str) -> None:
     assert 管理.列举("资料/") == [f"资料/{编号}.txt" for 编号 in range(5)]
     原件, 新件 = "资料/副本 #+%.txt", "归档/新 文件.txt"
     assert 管理.复制("资料/0.txt", 原件)
+    地址 = 管理.取临时链接(原件, 60)
+    assert 地址.startswith(端点 + "/")
+    with urlopen(地址, timeout=5) as 响应:
+        assert 响应.read().decode() == "内容0"
     assert 管理.移动(原件, 新件)
     assert not 管理.存在(原件) and 管理.存在(新件)
     assert 管理.读取文本(新件) == "内容0"

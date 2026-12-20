@@ -76,6 +76,31 @@ class 文件存储接口(_英文接口):
         # 兼容只实现原来九个操作的 efcFile 自定义盘。
         输出.write(self.get(路径))
 
+    def 取临时链接(self, 路径: str, 有效秒数: int = 300) -> str:
+        """为 OSS、S3 或七牛的私有文件生成临时下载链接。只读盘也支持。
+
+        Args:
+            路径: 含文件名的盘内相对路径，使用原始名称，无需提前编码。
+            有效秒数: 从生成时算起，允许 1 到 604800 秒。凭据提前失效时链接也可能失效。
+
+        Returns:
+            含签名的下载地址。生成链接不会检查文件是否存在。请勿将地址写入日志。
+
+        Raises:
+            ValueError: 有效秒数不在范围内或盘内路径无效。
+            NotImplementedError: 本地盘或自定义盘不提供临时链接。
+        """
+        if (
+            isinstance(有效秒数, bool)
+            or not isinstance(有效秒数, int)
+            or not 1 <= 有效秒数 <= 604800
+        ):
+            raise ValueError("有效秒数必须是 1 到 604800 之间的整数")
+        return self._临时链接(路径, 有效秒数)
+
+    def _临时链接(self, 路径: str, 有效秒数: int) -> str:
+        raise NotImplementedError("此存储盘不支持临时下载链接")
+
     def 读取(self, 路径: str) -> bytes:
         """读取完整的二进制内容，对应 `get(key)`。大文件可改用 `下载文件` 分块保存。
 

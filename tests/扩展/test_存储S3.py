@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 
 from pyefun import efcFile
-from pyefun.文件存储 import S3文件存储
+from pyefun.文件存储 import S3文件存储, 文件存储管理器
 
 
 class 服务错误(Exception):
@@ -60,6 +60,29 @@ def test_英文构造参数兼容和路径模式(SDK):
     assert 客户端.get_object.return_value["Body"].closed
     assert 盘.size("报告.txt") == 2 and 盘.mime_type("报告.txt") == "text/plain"
     客户端.head_object.assert_called_with(Bucket="sample", Key="项目/报告.txt")
+
+
+def test_管理器可为只读云盘生成五分钟下载地址(SDK):
+    _, 配置, 客户端 = SDK
+    管理 = 文件存储管理器("s3").注册("s3", 创建盘(只读=True))
+    客户端.generate_presigned_url.return_value = "https://example.invalid/link"
+    assert 管理.取临时链接(路径="报告 #1") == 客户端.generate_presigned_url.return_value
+    assert 配置.call_args.kwargs["signature_version"] == "s3v4"
+    客户端.generate_presigned_url.assert_called_once_with(
+        "get_object", Params={"Bucket": "sample", "Key": "项目/报告 #1"}, ExpiresIn=300
+    )
+    客户端.get_object.assert_not_called()
+
+
+def test_临时链接先检查路径和有效秒数(SDK):
+    盘 = 创建盘()
+    for 数值 in (0, -1, 604801, True, 0.5, "60"):
+        with pytest.raises(ValueError):
+            盘.取临时链接("a", 数值)
+    for 键 in ("", "../旧", "/绝对", "a//b"):
+        with pytest.raises(ValueError):
+            盘.取临时链接(键)
+    SDK[-1].generate_presigned_url.assert_not_called()
 
 
 def test_重名不发请求且分块下载失败保留原件(SDK, tmp_path):

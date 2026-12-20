@@ -45,6 +45,19 @@ def 创建盘(**选项):
     return 七牛文件存储("id", "secret", "sample", "cdn.example.invalid/", 路径前缀="项目", **选项)
 
 
+def test_取临时链接无网络请求且不打印凭据(SDK, capsys):
+    授权, 桶, _, 下载 = SDK
+    文件名 = "目录/文 件#1+%.txt"
+    地址 = 创建盘(只读=True).取临时链接(文件名, 604800)
+    assert 地址 == 授权.private_download_url.return_value
+    授权.private_download_url.assert_called_once_with(
+        "https://cdn.example.invalid/" + quote("项目/" + 文件名), expires=604800
+    )
+    桶.stat.assert_not_called()
+    下载.assert_not_called()
+    assert capsys.readouterr() == ("", "")
+
+
 def test_签名前编码完整对象名和前缀(SDK):
     授权, 桶, _, 下载 = SDK
     盘 = 创建盘()
@@ -52,7 +65,7 @@ def test_签名前编码完整对象名和前缀(SDK):
     assert 盘.读取(文件名) == b"ok"
     桶.stat.assert_called_once_with("sample", "项目/" + 文件名)
     授权.private_download_url.assert_called_once_with(
-        "https://cdn.example.invalid/" + quote("项目/" + 文件名, safe="/")
+        "https://cdn.example.invalid/" + quote("项目/" + 文件名, safe="/"), expires=3600
     )
     assert 下载.call_args.kwargs["timeout"] > 0
     assert 下载.call_args.kwargs["allow_redirects"] is False

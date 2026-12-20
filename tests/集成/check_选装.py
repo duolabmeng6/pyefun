@@ -237,6 +237,7 @@ def 检查对象下载():
 def 检查OSS存储():
     """在 HTTP 发送边界替换响应，保留真实的 SDK 请求构造与 XML 解析。"""
     from io import BytesIO
+    from time import time
     from urllib.parse import parse_qs, unquote, urlsplit
 
     import requests
@@ -244,6 +245,12 @@ def 检查OSS存储():
     示例 = [片段.运行() for 片段 in 收集示例() if 片段.安装组 == "cloud"]
     创建 = next(环境["创建归档盘"] for 环境 in 示例 if "创建归档盘" in 环境)
     盘 = 创建("id", "secret", "https://example.invalid", "test-bucket")
+    生成前 = int(time())
+    链接 = urlsplit(盘.取临时链接("文 件#1+%.txt", 60))
+    assert 链接.hostname == "test-bucket.example.invalid"
+    assert unquote(链接.path) == "/归档/文 件#1+%.txt" and not 链接.fragment
+    签名 = parse_qs(链接.query)
+    assert "Signature" in 签名 and 生成前 + 60 <= int(签名["Expires"][0]) <= int(time()) + 60
     操作 = []
 
     def 发送(请求, **参数):
@@ -307,6 +314,7 @@ def 检查OSS存储():
 def 检查S3存储():
     """校验 boto3 的请求参数，不访问云端或本地服务。"""
     from io import BytesIO
+    from urllib.parse import parse_qs, unquote, urlsplit
 
     from botocore.stub import Stubber
 
@@ -322,6 +330,11 @@ def 检查S3存储():
         clear=True,
     ):
         盘 = 创建("test", "test", "https://example.invalid", "test-bucket", "us-east-1")
+    链接 = urlsplit(盘.取临时链接("文 件#1+%.txt"))
+    assert 链接.hostname == "example.invalid"
+    assert unquote(链接.path) == "/test-bucket/备份/文 件#1+%.txt" and not 链接.fragment
+    签名 = parse_qs(链接.query)
+    assert 签名["X-Amz-Expires"] == ["300"] and "X-Amz-Signature" in 签名
     桶 = {"Bucket": "test-bucket"}
     源 = {**桶, "Key": "备份/源.txt"}
     目标 = {**桶, "Key": "备份/新件.txt"}
@@ -365,6 +378,7 @@ def 检查S3存储():
 
 def 检查七牛存储():
     """提供本地的区域信息和 HTTP 响应，实际执行上传表单、私有地址和分页处理。"""
+    from time import time
     from urllib.parse import parse_qs, unquote, urlsplit
 
     import requests
@@ -384,6 +398,11 @@ def 检查七牛存储():
     盘.bucket.regions = 盘._上传器.regions = [区域]
     文件名 = "报告 #1+%.txt"
     完整键 = "素材/" + 文件名
+    生成前 = int(time())
+    链接 = urlsplit(盘.取临时链接(文件名, 90))
+    assert 链接.hostname == "cdn.example.invalid" and unquote(链接.path) == "/" + 完整键
+    签名 = parse_qs(链接.query)
+    assert "token" in 签名 and 生成前 + 90 <= int(签名["e"][0]) <= int(time()) + 90
     源, 目标 = entry("bucket", 完整键), entry("bucket", "素材/已读")
     操作 = []
     分片路径 = f"/buckets/bucket/objects/{urlsafe_base64_encode('素材/视频.mp4')}/uploads"

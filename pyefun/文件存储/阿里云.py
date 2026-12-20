@@ -73,6 +73,9 @@ class OSS文件存储(_磁盘):
             _检查响应(对象.status)
             _分块写入(iter(lambda: 对象.read(_分块大小), b""), 输出, 对象.content_length)
 
+    def _临时链接(self, 路径: str, 有效秒数: int) -> str:
+        return self.bucket.sign_url("GET", self._键(路径), 有效秒数, slash_safe=True)
+
     def _删除(self, 键: str) -> bool:
         _检查响应(self.bucket.删除文件(键).status, (200, 204))
         return True

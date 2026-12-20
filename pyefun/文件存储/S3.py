@@ -70,7 +70,10 @@ class S3文件存储(_磁盘):
             aws_session_token=会话令牌,
             endpoint_url=端点,
             region_name=区域,
-            config=Config(s3={"addressing_style": "path" if 路径模式 else "auto"}),
+            config=Config(
+                signature_version="s3v4",
+                s3={"addressing_style": "path" if 路径模式 else "auto"},
+            ),
         )
 
     def _写入(self, 键: str, 数据: bytes | BinaryIO) -> bool:
@@ -85,6 +88,13 @@ class S3文件存储(_磁盘):
         with closing(结果["Body"]) as 文件:
             _确认响应(结果)
             _分块写入(iter(lambda: 文件.read(_分块大小), b""), 输出, 结果.get("ContentLength"))
+
+    def _临时链接(self, 路径: str, 有效秒数: int) -> str:
+        return self.s3_client.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": self.bucket_name, "Key": self._键(路径)},
+            ExpiresIn=有效秒数,
+        )
 
     def _删除(self, 键: str) -> bool:
         结果 = self.s3_client.delete_object(Bucket=self.bucket_name, Key=键)

@@ -63,6 +63,24 @@ def test_只读盘按路径下载并保护已有文件(tmp_path, monkeypatch):
     assert set(tmp_path.iterdir()) == {根, 目标}
 
 
+def test_本地盘不生成临时链接(tmp_path):
+    盘 = 本地文件存储(tmp_path)
+    with pytest.raises(NotImplementedError):
+        盘.取临时链接("a")
+    assert not list(tmp_path.iterdir())
+
+
+def test_管理器兼容只提供旧版英文操作的外部盘(tmp_path):
+    class 旧盘:
+        def get(self, key):
+            return key.encode()
+
+    管理 = 文件存储管理器().注册("local", 旧盘())
+    assert 管理.下载文件("a", tmp_path / "a").read_bytes() == b"a"
+    with pytest.raises(NotImplementedError):
+        管理.取临时链接("a")
+
+
 def test_下载拒绝覆盖符号链接(tmp_path):
     盘 = 本地文件存储(tmp_path / "库")
     盘.写入("a", b"new")

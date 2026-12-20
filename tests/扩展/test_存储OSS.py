@@ -50,6 +50,15 @@ def 创建盘(**选项):
     return OSS文件存储("id", "secret", "https://example.invalid", "sample", "项目甲", **选项)
 
 
+def test_临时链接仅签名指定前缀下的下载(SDK):
+    桶 = SDK[-1]
+    盘 = 创建盘(只读=True)
+    桶.sign_url.return_value = "https://example.invalid/link"
+    assert 盘.取临时链接("目录/文 件#%.txt", 有效秒数=60) == 桶.sign_url.return_value
+    桶.sign_url.assert_called_once_with("GET", "项目甲/目录/文 件#%.txt", 60, slash_safe=True)
+    桶.获取文件.assert_not_called()
+
+
 def test_前缀用于所有操作且列表可读回(SDK, capsys):
     替身, 包, 桶 = SDK
     盘 = 创建盘()

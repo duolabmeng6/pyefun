@@ -77,6 +77,12 @@ class 文件存储管理器(_默认盘操作, 文件存储接口):
         else:
             输出.write(盘.get(路径))
 
+    def _临时链接(self, 路径: str, 有效秒数: int) -> str:
+        盘 = self.磁盘()
+        if hasattr(盘, "取临时链接"):
+            return 盘.取临时链接(路径, 有效秒数)
+        return super()._临时链接(路径, 有效秒数)
+
     def set_storage(self, storage_name: str, storage: 文件存储接口) -> Self:
         """使用 efcFile 的英文关键字注册存储盘。
 

@@ -91,11 +91,18 @@ class 七牛文件存储(_磁盘):
             raise OSError("七牛未确认写入指定对象")
         return True
 
+    def _签名下载(self, 键: str, 有效秒数: int) -> str:
+        地址 = f"{self.domain}/{quote(键, safe='/')}"
+        return self.q.private_download_url(地址, expires=有效秒数)
+
+    def _临时链接(self, 路径: str, 有效秒数: int) -> str:
+        return self._签名下载(self._键(路径), 有效秒数)
+
     def _读取(self, 键: str, 输出: BinaryIO) -> None:
         import requests
 
         长度, _ = self._信息(键)
-        地址 = self.q.private_download_url(f"{self.domain}/{quote(键, safe='/')}")
+        地址 = self._签名下载(键, 3600)
         try:
             with requests.get(地址, timeout=30, allow_redirects=False, stream=True) as 响应:
                 if 响应.status_code != 200:

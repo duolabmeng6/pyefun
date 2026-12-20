@@ -223,11 +223,10 @@ class 图像操作类(object):
         """
         if path is None:
             raise ValueError("需要目标文件路径")
-        target = Path(path)
-        success, data = cv2.imencode(target.suffix, self.img)
+        success, data = cv2.imencode(Path(path).suffix, self.img)
         if not success:
             raise OSError(f"无法编码图片 {path}")
-        with _安全覆盖(target) as 暂存:
+        with _安全覆盖(path) as 暂存:
             暂存.write_bytes(data.tobytes())
         return self
 

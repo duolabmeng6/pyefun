@@ -40,7 +40,7 @@ def _压缩(目标: str, 来源: str, mode: str, 保留空目录: bool) -> bool:
     if not 根.exists() or (Path(目标).exists() and 根.samefile(目标)):
         return False
     输出 = Path(目标)
-    with _安全覆盖(输出) if mode == "w" else nullcontext(输出) as 实际:
+    with _安全覆盖(目标) if mode == "w" else nullcontext(目标) as 实际:
         with ZipFile(实际, mode=mode) as 归档:
             排除 = [输出] if 输出.exists() else []
             if mode == "w":

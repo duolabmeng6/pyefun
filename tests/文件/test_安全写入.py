@@ -12,6 +12,20 @@ from pyefun.文件 import 写到文件, 复制文件, 文件_保存, 文件_写�
 from pyefun.编码解码 import zip压缩, zip压缩2
 
 
+@pytest.mark.parametrize("末尾", ["/", "/.", "/.."])
+def test_不能把带目录后缀的路径当作文件覆盖(tmp_path, 末尾):
+    源, 目标 = tmp_path / "源数据", tmp_path / "报告.zip"
+    源.write_bytes(b"new")
+    目标.write_bytes(b"old")
+    路径 = str(目标) + 末尾
+    assert 写到文件(路径, b"new") is False
+    assert 复制文件(源, 路径) is False
+    assert zip压缩(路径, 源) is False
+    assert zip压缩2(路径, 源) is False
+    assert 目标.read_bytes() == b"old"
+    assert set(tmp_path.iterdir()) == {源, 目标}
+
+
 @pytest.mark.parametrize("写入", [写到文件, 文件_写出, 文件_保存])
 @pytest.mark.parametrize("已有", [True, False])
 def test_替换被拒绝时没有半成品(tmp_path, monkeypatch, 写入, 已有):
@@ -88,6 +102,28 @@ def test_保留权限和符号链接而硬链接只替换所选路径(tmp_path):
     assert 链接.is_symlink() and 原件.read_bytes() == b"new"
     assert stat.S_IMODE(原件.stat().st_mode) == 0o640
     assert 别名.read_bytes() == b"old"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows 创建符号链接需要额外权限")
+@pytest.mark.parametrize("指向", ["原件/", "缺失/../原件", "缺失/../新文件", "新文件/.", "链接"])
+def test_无效链接不能被化简成另一个可写路径(tmp_path, 指向):
+    原件, 链接 = tmp_path / "原件", tmp_path / "链接"
+    原件.write_bytes(b"old")
+    链接.symlink_to(指向)
+    assert 写到文件(链接, b"new") is False
+    assert 原件.read_bytes() == b"old" and 链接.is_symlink()
+    assert set(tmp_path.iterdir()) == {原件, 链接}
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows 创建符号链接需要额外权限")
+def test_经多层相对链接首次创建目标文件(tmp_path):
+    目录, 链接 = tmp_path / "子目录", tmp_path / "入口"
+    目录.mkdir()
+    (目录 / "中转").symlink_to("../新文件")
+    链接.symlink_to("子目录/中转")
+    assert 写到文件(链接, b"new")
+    assert (tmp_path / "新文件").read_bytes() == b"new"
+    assert 链接.is_symlink() and (目录 / "中转").is_symlink()
 
 
 def test_没有写权限不能借助目录替换文件(tmp_path, monkeypatch):

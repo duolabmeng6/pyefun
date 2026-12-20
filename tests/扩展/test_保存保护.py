@@ -5,6 +5,18 @@ from datetime import datetime, timezone
 import pytest
 
 
+def test_OpenCV不能去掉路径末尾的目录标记后覆盖原图(tmp_path):
+    pytest.importorskip("cv2")
+    from pyefun.图像处理 import 图像操作类
+
+    路径 = tmp_path / "原图.png"
+    图像操作类().创建空白图片(10, 5).保存为文件(路径)
+    原件 = 路径.read_bytes()
+    with pytest.raises(IsADirectoryError):
+        图像操作类().创建空白图片(5, 5).保存为文件(str(路径) + "/.")
+    assert 路径.read_bytes() == 原件
+
+
 def test_工作簿保存中途失败仍可重开(tmp_path):
     pytest.importorskip("openpyxl")
     from pyefun.excel import Excel

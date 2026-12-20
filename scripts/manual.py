@@ -7,6 +7,7 @@ import ast
 import html
 import re
 from collections import defaultdict
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from textwrap import dedent
@@ -237,6 +238,67 @@ def cell(text: str) -> str:
     return html.escape(text, quote=False).replace("|", "&#124;").replace("\n", " ")
 
 
+# 泛型描述输入输出的关系。内置时刻和 Pendulum 的 DateTime 都是 datetime.datetime 的子类。
+TYPE_LABELS = {
+    "pyefun.核心支持库.数组操作": {"_T": "元素类型"},
+    "pyefun.核心支持库.时钟": {"_回调": "回调函数类型"},
+    "pyefun.核心支持库.公用函数": {"_参数": "参数列表", "_返回": "原返回类型"},
+    "pyefun.翻译.朗读模块": {"_P": "参数列表"},
+    "pyefun.翻译.翻译工厂类": {"_翻译接口": "翻译对象"},
+    "pyefun.核心支持库.日期时间操作": {
+        "_datetime": "datetime.datetime",
+        "DateTime": "datetime.datetime",
+        "Interval": "Iterable",
+    },
+}
+
+
+class TypeNames(ast.NodeTransformer):
+    """只替换注解里的名称，不要求读者导入实现文件的私有类型。"""
+
+    def __init__(self, module: Module):
+        names = TYPE_LABELS.get(module.name, {})
+        self.aliases = {name: ast.parse(text, mode="eval").body for name, text in names.items()}
+        for node in module.tree.body:
+            if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+                continue
+            target = node.targets[0]
+            if (
+                isinstance(target, ast.Name)
+                and target.id.startswith("_")
+                and self.is_union(node.value)
+            ):
+                self.aliases[target.id] = node.value
+
+    @staticmethod
+    def is_union(value: ast.expr) -> bool:
+        """仅展开形如 str | os.PathLike[str] 的静态类型，跳过调用和配置值。"""
+        if not isinstance(value, ast.BinOp) or not isinstance(value.op, ast.BitOr):
+            return False
+        allowed = (
+            ast.Name,
+            ast.Load,
+            ast.Subscript,
+            ast.Attribute,
+            ast.Tuple,
+            ast.List,
+            ast.BinOp,
+            ast.BitOr,
+        )
+        return all(
+            isinstance(node, allowed)
+            or isinstance(node, ast.Constant)
+            and (node.value is None or node.value is Ellipsis or isinstance(node.value, bool))
+            for node in ast.walk(value)
+        )
+
+    def visit_Name(self, node: ast.Name) -> ast.expr:
+        return self.aliases.get(node.id, node)
+
+    def render(self, node: ast.expr | None) -> str:
+        return annotation(self.visit(deepcopy(node)) if node is not None else None)
+
+
 def annotation(node: ast.expr | None) -> str:
     """联合类型用中文分隔，容器内部的竖线用 HTML 实体保护。"""
     if node is None:
@@ -310,7 +372,9 @@ def requirement(arg: ast.arg, default: ast.expr | None) -> str:
     return "可省略"
 
 
-def parameter_table(fn: Function, owner: str, descriptions: dict[str, str]) -> str:
+def parameter_table(
+    fn: Function, owner: str, descriptions: dict[str, str], types: TypeNames
+) -> str:
     """匹配位置和关键字参数的各自默认值，隐藏绑定方法的隐式接收者。"""
     args = fn.args
     positional = args.posonlyargs + args.args
@@ -323,7 +387,7 @@ def parameter_table(fn: Function, owner: str, descriptions: dict[str, str]) -> s
         description = remaining.pop(arg.arg, "")
         if not description.strip():
             missing.append(arg.arg)
-        rows.append([f"`{prefix}{arg.arg}`", annotation(arg.annotation), rule, cell(description)])
+        rows.append([f"`{prefix}{arg.arg}`", types.render(arg.annotation), rule, cell(description)])
 
     for index, (arg, default) in enumerate(zip(positional, defaults)):
         if owner and index == 0 and arg.arg in {"self", "cls"} and member_kind(fn) != "静态方法":
@@ -347,12 +411,12 @@ def parameter_table(fn: Function, owner: str, descriptions: dict[str, str]) -> s
     return table(["参数", "类型", "传入要求", "说明"], rows) if rows else ""
 
 
-def result_type(node: Function) -> str:
+def result_type(node: Function, types: TypeNames) -> str:
     """有些兼容装饰器会改变调用方实际拿到的结果。"""
     decorators = {ast.unparse(d) for d in node.decorator_list}
     if "threaded" in decorators:
         return "`Thread`"
-    result = annotation(node.returns)
+    result = types.render(node.returns)
     alternatives = result.split(" 或 ")
     if "异常处理返回类型逻辑型" in decorators and not {"`Literal[False]`", "`bool`"}.intersection(
         alternatives
@@ -367,7 +431,9 @@ def table(headers: list[str], rows: list[list[str]]) -> str:
     )
 
 
-def details_for(node: Declaration, owner: str, doc: Doc, init_params: dict[str, str]) -> list[str]:
+def details_for(
+    node: Declaration, owner: str, doc: Doc, init_params: dict[str, str], types: TypeNames
+) -> list[str]:
     """先说用途，仅展示当前接口实际需要的参数、结果、异常和示例。"""
     parts = [doc.text] if doc.text else []
     if not isinstance(node, ast.ClassDef):
@@ -381,11 +447,11 @@ def details_for(node: Declaration, owner: str, doc: Doc, init_params: dict[str, 
             params = doc.params
         if isinstance(node, ast.AsyncFunctionDef):
             parts.append("这是异步方法，调用时使用 `await`。")
-        if params_md := parameter_table(node, owner, params):
+        if params_md := parameter_table(node, owner, params, types):
             parts.append(params_md)
         if node.name != "__init__":
             label = "属性类型" if member_kind(node) == "读属性" else "返回值"
-            result = f"**{label}**　{result_type(node)}"
+            result = f"**{label}**　{result_type(node, types)}"
             if doc.returns:
                 result += "　" + html.escape(doc.returns, quote=False)
             parts.append(result)
@@ -437,6 +503,7 @@ def module_entries(
 ) -> tuple[list[str], list[str], list[str]]:
     """从同一条声明生成分册正文和索引行，防止同名方法链接到其他模块。"""
     details, rows, examples = [], [], []
+    types = TypeNames(module)
     for obj in module.declarations():
         members = methods(obj) if isinstance(obj, ast.ClassDef) else []
         writable = {fn.name for fn in members if member_kind(fn) == "写属性"}
@@ -460,7 +527,7 @@ def module_entries(
                 doc = documentation(node)
                 if isinstance(node, ast.ClassDef):
                     init_params = doc.params
-                details.extend(details_for(node, owner, doc, init_params))
+                details.extend(details_for(node, owner, doc, init_params, types))
             except ValueError as error:
                 raise ValueError(f"{module.name}.{name} 第 {node.lineno} 行。{error}") from error
             if doc.examples:

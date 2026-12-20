@@ -113,6 +113,51 @@ def test_正则异常保留模块名():
     assert "| `re.error` |" in 条目("文本", "正则表达式.创建")
 
 
+def test_日期类型同时适用于内置实现和兼容扩展():
+    assert "`datetime.datetime` 或 `日期时间`" in 条目("时间", "日期时间.取时间间隔")
+    assert "**返回值**　`datetime.datetime`" in 条目("时间", "日期时间.datetime")
+    assert "`Iterable[datetime.datetime]`" in 条目("时间", "时间迭代")
+
+
+def test_手册展开文件名和容器内的私有类型():
+    assert "`str` 或 `os.PathLike[str]`" in 条目("文件", "读入文件")
+    assert "`str` 或 `Literal[False]`" in 条目("编译器", "运行命令")
+    assert "list[str &#124; tuple[str, ...]]" in 条目("文本", "正则表达式.搜索")
+    assert "`Sequence[元素类型]`" in 条目("基础", "数组_取随机成员")
+
+
+def test_类型栏不要求读者认识私有名称():
+    for 页 in 手册.glob("*.md"):
+        for 行 in 页.read_text("utf-8").splitlines():
+            if 行.startswith("| `") and 行.count("|") == 5:
+                类型 = 行.split("|")[2]
+            elif 行.startswith(("**返回值**", "**属性类型**")):
+                类型 = 行.split("　")[1]
+            else:
+                continue
+            assert not re.search(r"\b_\w+", 类型), (页.name, 行)
+
+
+def test_展开类型仅读取本模块声明且不执行表达式():
+    源码 = '''
+_值 = bytes | None
+_动态 = 未定义的调用() | str
+
+def 示例(数据: _动态) -> list[_值]:
+    """读取数据。
+
+    Args:
+        数据: 读取对象。
+    """
+'''
+    模块 = manual.Module("示例模块", ast.parse(源码), False)
+    原树 = ast.dump(模块.tree)
+    正文, _ = manual.chapter("文本", [模块])
+    assert "list[bytes &#124; None]" in 正文
+    assert "未定义的调用" not in 正文
+    assert ast.dump(模块.tree) == 原树
+
+
 def test_构造参数只在一个位置维护():
     源码 = '''
 class 窗口:

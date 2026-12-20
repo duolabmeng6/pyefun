@@ -54,7 +54,7 @@
 | `服务名称` | `str` | 必填 | 函数所属服务。 |
 | `函数名称` | `str` | 必填 | 目标函数。 |
 | `参数` | `bytes` 或 `str` 或 `None` | 默认 `None` | 原样传给 SDK 的事件数据。 |
-| `headers` | `_请求头` | 默认 `None` | 自定义请求头，调用前复制。 |
+| `headers` | `Mapping[str, str]` 或 `None` | 默认 `None` | 自定义请求头，调用前复制。 |
 | `qualifier` | `str` 或 `None` | 默认 `None` | 服务版本或别名。 |
 | `异步调用` | `bool` | 默认 `False` | 为 True 时要求服务端异步处理本次事件。 |
 
@@ -70,7 +70,7 @@
 | `nextToken` | `str` 或 `None` | 默认 `None` | 上一页响应中的分页令牌，首次查询时省略。 |
 | `prefix` | `str` 或 `None` | 默认 `None` | 只匹配名称以该文本开头的记录。 |
 | `startKey` | `str` 或 `None` | 默认 `None` | 开始列举的位置，按名称定位。 |
-| `headers` | `_请求头` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
+| `headers` | `Mapping[str, str]` 或 `None` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
 | `tags` | `Mapping[str, str]` 或 `None` | 默认 `None` | 筛选服务的标签键值对。 |
 
 **返回值**　`Any`
@@ -86,7 +86,7 @@
 | `nextToken` | `str` 或 `None` | 默认 `None` | 上一页响应中的分页令牌，首次查询时省略。 |
 | `prefix` | `str` 或 `None` | 默认 `None` | 只匹配名称以该文本开头的记录。 |
 | `startKey` | `str` 或 `None` | 默认 `None` | 开始列举的位置，按名称定位。 |
-| `headers` | `_请求头` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
+| `headers` | `Mapping[str, str]` 或 `None` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
 | `qualifier` | `str` 或 `None` | 默认 `None` | 要查询的服务版本号或别名。 |
 
 **返回值**　`Any`
@@ -101,7 +101,7 @@
 | `服务名称` | `str` | 必填 | 目标函数所属的服务名。 |
 | `函数名称` | `str` | 必填 | 已配置 HTTP 触发器的函数名。 |
 | `path` | `str` | 必填 | 追加到函数名后的路径。非空路径应以 `/` 开头，例如 `/orders`。 |
-| `headers` | `_请求头` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
+| `headers` | `Mapping[str, str]` 或 `None` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
 | `params` | `Mapping[str, Any]` 或 `None` | 默认 `None` | URL 查询参数，请传入字典或 `None`。 |
 | `body` | `bytes` 或 `str` 或 `None` | 默认 `None` | 原样交给 SDK 的请求正文。 |
 
@@ -161,8 +161,8 @@
 | --- | --- | --- | --- |
 | `key` | `str` | 必填 | 桶内的对象键，包含完整前缀，例如 `images/logo.png`。 |
 | `data` | `Any` | 必填 | 直接上传的内容，可传字节串或可读的二进制流。传文件路径请用 `上传文件从文件路径`。 |
-| `headers` | `_请求头` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
-| `progress_callback` | `_进度回调` | 默认 `None` | 回调接收已传字节数和总字节数。总大小未知时第二个参数可能为 `None`。 |
+| `headers` | `Mapping[str, str]` 或 `None` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
+| `progress_callback` | <code>Callable[[int, int &#124; None], None]</code> 或 `None` | 默认 `None` | 回调接收已传字节数和总字节数。总大小未知时第二个参数可能为 `None`。 |
 
 **返回值**　`Any`
 
@@ -173,11 +173,11 @@
 | 参数 | 类型 | 传入要求 | 说明 |
 | --- | --- | --- | --- |
 | `key` | `str` | 必填 | 桶内的对象键，包含完整前缀，例如 `images/logo.png`。 |
-| `byte_range` | `_字节范围` | 默认 `None` | 从 0 开始的字节区间，两端均包含。`(0, 99)` 表示前 100 字节，省略时读取整个对象。 |
-| `headers` | `_请求头` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
-| `progress_callback` | `_进度回调` | 默认 `None` | 回调接收已传字节数和总字节数。总大小未知时第二个参数可能为 `None`。 |
+| `byte_range` | <code>tuple[int &#124; None, int &#124; None]</code> 或 `None` | 默认 `None` | 从 0 开始的字节区间，两端均包含。`(0, 99)` 表示前 100 字节，省略时读取整个对象。 |
+| `headers` | `Mapping[str, str]` 或 `None` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
+| `progress_callback` | <code>Callable[[int, int &#124; None], None]</code> 或 `None` | 默认 `None` | 回调接收已传字节数和总字节数。总大小未知时第二个参数可能为 `None`。 |
 | `process` | `str` 或 `None` | 默认 `None` | 交给 OSS 的处理指令，例如图片缩放参数。指定指令时，SDK 会修改传入的 `params` 字典。 |
-| `params` | `_查询参数` | 默认 `None` | 附加查询参数，例如通过 `versionId` 指定对象版本。建议传入独立的字典。 |
+| `params` | `Mapping[str, Any]` 或 `None` | 默认 `None` | 附加查询参数，例如通过 `versionId` 指定对象版本。建议传入独立的字典。 |
 
 **返回值**　`Any`
 
@@ -192,8 +192,8 @@
 | 参数 | 类型 | 传入要求 | 说明 |
 | --- | --- | --- | --- |
 | `key` | `str` | 必填 | 桶内的对象键，包含完整前缀，例如 `images/logo.png`。 |
-| `params` | `_查询参数` | 默认 `None` | 附加查询参数，例如通过 `versionId` 指定对象版本。 |
-| `headers` | `_请求头` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
+| `params` | `Mapping[str, Any]` 或 `None` | 默认 `None` | 附加查询参数，例如通过 `versionId` 指定对象版本。 |
+| `headers` | `Mapping[str, str]` 或 `None` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
 
 **返回值**　`Any`
 
@@ -205,8 +205,8 @@
 | --- | --- | --- | --- |
 | `key` | `str` | 必填 | 桶内的对象键，包含完整前缀，例如 `images/logo.png`。 |
 | `filename` | `str` | 必填 | 已有本地文件的路径，SDK 会读取其中的内容。 |
-| `headers` | `_请求头` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
-| `progress_callback` | `_进度回调` | 默认 `None` | 回调接收已传字节数和总字节数。总大小未知时第二个参数可能为 `None`。 |
+| `headers` | `Mapping[str, str]` 或 `None` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
+| `progress_callback` | <code>Callable[[int, int &#124; None], None]</code> 或 `None` | 默认 `None` | 回调接收已传字节数和总字节数。总大小未知时第二个参数可能为 `None`。 |
 
 **返回值**　`Any`
 
@@ -218,11 +218,11 @@
 | --- | --- | --- | --- |
 | `key` | `str` | 必填 | 桶内的对象键，包含完整前缀，例如 `images/logo.png`。 |
 | `filename` | `str` | 必填 | 本地保存路径，写入前请确认目录存在且允许覆盖。 |
-| `byte_range` | `_字节范围` | 默认 `None` | 从 0 开始的字节区间，两端均包含。`(0, 99)` 表示前 100 字节，省略时读取整个对象。 |
-| `headers` | `_请求头` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
-| `progress_callback` | `_进度回调` | 默认 `None` | 回调接收已传字节数和总字节数。总大小未知时第二个参数可能为 `None`。 |
+| `byte_range` | <code>tuple[int &#124; None, int &#124; None]</code> 或 `None` | 默认 `None` | 从 0 开始的字节区间，两端均包含。`(0, 99)` 表示前 100 字节，省略时读取整个对象。 |
+| `headers` | `Mapping[str, str]` 或 `None` | 默认 `None` | 随本次请求发送的 HTTP 请求头，以名称和值组成的映射传入。 |
+| `progress_callback` | <code>Callable[[int, int &#124; None], None]</code> 或 `None` | 默认 `None` | 回调接收已传字节数和总字节数。总大小未知时第二个参数可能为 `None`。 |
 | `process` | `str` 或 `None` | 默认 `None` | 交给 OSS 的处理指令，例如图片缩放参数。指定指令时，SDK 会修改传入的 `params` 字典。 |
-| `params` | `_查询参数` | 默认 `None` | 附加查询参数，例如通过 `versionId` 指定对象版本。建议传入独立的字典。 |
+| `params` | `Mapping[str, Any]` 或 `None` | 默认 `None` | 附加查询参数，例如通过 `versionId` 指定对象版本。建议传入独立的字典。 |
 
 **返回值**　`Any`
 
@@ -241,7 +241,7 @@
 | `marker` | `str` | 默认 `""` | 从这个键之后开始列举。 |
 | `max_keys` | `int` | 默认 `100` | 总返回数量上限，为零时不发起请求。 |
 | `max_retries` | `int` 或 `None` | 默认 `None` | SDK 请求失败时的重试次数。 |
-| `headers` | `_请求头` | 默认 `None` | 附加请求头。 |
+| `headers` | `Mapping[str, str]` 或 `None` | 默认 `None` | 附加请求头。 |
 
 **返回值**　`list[str]`　对象键或分组前缀列表，最多取指定数量，单页最多请求 1000 项。
 

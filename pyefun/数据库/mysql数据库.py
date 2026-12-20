@@ -138,7 +138,7 @@ class 游标类:
     @异常处理返回类型逻辑型
     def 增加记录_批量(
         self, 表名: str, 字段名列表: list[str], 数据列表: list[tuple]
-    ) -> int | Literal[False]:
+    ) -> int | None | Literal[False]:
         """按字段顺序绑定多行数据并返回影响行数。
 
         Args:
@@ -158,7 +158,7 @@ class 游标类:
     @异常处理返回类型逻辑型
     def 增加记录(
         self, 表名: str, 字段名列表: list[str], 数据列表: list[tuple]
-    ) -> int | Literal[False]:
+    ) -> int | None | Literal[False]:
         """使用与 `增加记录_批量` 相同的方式插入一行或多行。
 
         Args:

@@ -179,3 +179,16 @@ def test_mysql查询与游标():
     connection.connect.assert_called_once_with()
     connection.ping.side_effect = ConnectionError
     assert not db.是否在线()
+
+
+@pytest.mark.parametrize("名称", ["增加记录", "增加记录_批量"])
+def test_空批次返回值与标注一致(名称):
+    from typing import Literal, get_type_hints
+
+    from pymysql.cursors import Cursor
+
+    from pyefun.数据库.mysql数据库 import 游标类
+
+    方法 = getattr(游标类(Cursor(None)), 名称)
+    assert 方法("书目", ["编号"], []) is None
+    assert get_type_hints(方法)["return"] == (int | None | Literal[False])

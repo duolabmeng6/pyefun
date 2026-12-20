@@ -35,6 +35,17 @@ def test_mysql事务与中文参数(临时容器):
             c.增加记录_批量("书目", ["编号", "名称", "数据"], [(1, 书名, 数据), (2, "待删", None)])
             == 2
         )
+        assert c.增加记录("书目", ["编号"], []) is None
+        assert c.增加记录_批量("书目", ["编号"], []) is None
+        for 字典模式 in (True, False):
+            查询 = db.获取游标(返回字典类型=字典模式)
+            assert 查询.查找记录("书目", "编号", 排序="编号 DESC") == 2
+            预期 = [{"编号": 2}, {"编号": 1}] if 字典模式 else [(2,), (1,)]
+            assert list(查询.取全部记录()) == 预期
+            空结果 = 查询.查找记录("书目", "编号", "编号 > 2")
+            assert type(空结果) is int and 空结果 == 0
+            assert 查询.查找记录("不存在的表", "*") is False
+            assert 查询.关闭游标()
         assert c.事务_设置保留点("before_update")
         assert c.更新记录("书目", "编号=1", "名称='修改中'") == 1
         assert c.事务_保留点回滚("before_update")

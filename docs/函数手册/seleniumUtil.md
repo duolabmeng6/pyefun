@@ -89,6 +89,7 @@
 **示例**
 
 ```python
+# 本例使用 Selenium，可通过 pyefun[automation] 安装。
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from pyefun.seleniumUtil.browserUtil import get_path_exists

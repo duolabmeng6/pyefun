@@ -157,6 +157,7 @@ Excel 表格读写。默认使用 openpyxl，旧版 XLS 接口位于 excel_xlwr�
 **示例**
 
 ```python
+# 本例使用 openpyxl，可通过 pyefun[excel] 安装。
 from pyefun.excel import Excel
 
 表 = Excel()

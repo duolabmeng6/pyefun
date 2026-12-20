@@ -121,6 +121,7 @@ class 图像操作PIL类(object):
             ValueError: 右边界小于左边界，或下边界小于上边界。
 
         Examples:
+            # 本例使用 Pillow，可通过 pyefun[image] 安装。
             from pyefun.图像处理 import 图像操作PIL类
 
             图 = 图像操作PIL类().创建空白图片(8, 6)

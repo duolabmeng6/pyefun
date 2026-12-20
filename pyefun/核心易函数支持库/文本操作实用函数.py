@@ -725,6 +725,7 @@ def 文本_汉字转拼音(
         ModuleNotFoundError: 尚未安装 pyefun[text] 中的 pypinyin。
 
     Examples:
+        >>> # 本例使用 pypinyin，可通过 pyefun[text] 安装。
         >>> from pyefun.文本 import 文本_汉字转拼音
         >>> 文本_汉字转拼音("中国", "-")
         'zhong-guo'

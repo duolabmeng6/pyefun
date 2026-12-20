@@ -169,6 +169,7 @@ class Excel:
             内容: 写入的值，例如文本、数值或公式。传入 None 时保留原值。
 
         Examples:
+            # 本例使用 openpyxl，可通过 pyefun[excel] 安装。
             from pyefun.excel import Excel
 
             表 = Excel()

@@ -1,7 +1,9 @@
 """由 scripts/check_dist.py 在各自独立的 wheel 环境执行，不依赖 pytest。"""
 
+import doctest
 import json
 import os
+import re
 import shutil
 import sys
 from contextlib import chdir
@@ -9,6 +11,7 @@ from importlib import import_module
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import NamedTuple
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -48,6 +51,52 @@ from unittest.mock import patch
         "aliyunsdkalimt.request.v20181012.TranslateRequest"
     ),
 }
+
+
+根目录 = Path(__file__).resolve().parents[2]
+文档 = [
+    根目录 / "README.md",
+    *sorted((根目录 / "docs" / "使用教程").glob("*.md")),
+    根目录 / "docs" / "升级历史" / "第二代.md",
+]
+手册目录 = 根目录 / "docs" / "函数手册"
+
+
+class 文档示例(NamedTuple):
+    文件: Path
+    行号: int
+    语言: str
+    源码: str
+
+    @property
+    def 安装组(self) -> str:
+        """首行注释标明示例的选装组。没有标记的示例必须能在基础包运行。"""
+        首行 = self.源码.partition("\n")[0]
+        标记 = re.match(r"(?:>>> )?#.*?pyefun\[([^\]]+)\]", 首行)
+        return 标记[1] if 标记 else "base"
+
+    def 运行(self) -> None:
+        with TemporaryDirectory() as 目录, chdir(目录):
+            if self.语言 == "pycon":
+                示例 = doctest.DocTestParser().get_doctest(
+                    self.源码, {}, self.文件.stem, str(self.文件), self.行号 - 1
+                )
+                assert 示例.examples
+                doctest.DebugRunner().run(示例)
+            else:
+                exec(compile("\n" * (self.行号 - 1) + self.源码, str(self.文件), "exec"), {})
+
+
+def 收集示例():
+    """pytest 和独立安装检查共享同一批离线代码块。"""
+    for 文件 in [*文档, *sorted(手册目录.glob("*.md"))]:
+        正文 = 文件.read_text(encoding="utf-8")
+        片段 = list(re.finditer(r"^```(python|pycon)\n(.*?)^```", 正文, re.M | re.S))
+        if 文件 in 文档 or 文件.stem in {"函数总索引", "数据处理"}:
+            assert 片段, f"{文件.name} 缺少可执行的示例"
+        for 匹配 in 片段:
+            行号 = 正文.count("\n", 0, 匹配.start(2)) + 1
+            yield 文档示例(文件, 行号, *匹配.groups())
 
 
 def 检查基础(ef):
@@ -376,5 +425,11 @@ def 仅离线(事件, 参数):
 if __name__ == "__main__":
     sys.addaudithook(仅离线)
     os.environ["MPLBACKEND"] = "Agg"
+    组名, 版本号 = sys.argv[1:]
     with TemporaryDirectory() as 临时, chdir(临时):
-        检查(*sys.argv[1:])
+        检查(组名, 版本号)
+        用例 = [示例 for 示例 in 收集示例() if 示例.安装组 == 组名]
+        for 示例 in 用例:
+            示例.运行()
+        if 用例:
+            print(f"{组名} 已验证 {len(用例)} 段文档示例")

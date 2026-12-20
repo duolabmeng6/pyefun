@@ -1,6 +1,5 @@
 """逐段运行教程和手册中的离线示例。每段使用独立的工作目录和名称空间。"""
 
-import doctest
 import re
 import shlex
 from pathlib import Path
@@ -9,14 +8,9 @@ import pytest
 from packaging.requirements import Requirement
 
 from scripts.check_dist import MINIMAL, PROJECT, install_targets
+from tests.集成.check_选装 import 手册目录, 收集示例, 文档, 文档示例
 
 根目录 = Path(__file__).resolve().parents[1]
-文档 = [
-    根目录 / "README.md",
-    *sorted((根目录 / "docs" / "使用教程").glob("*.md")),
-    根目录 / "docs" / "升级历史" / "第二代.md",
-]
-手册目录 = 根目录 / "docs" / "函数手册"
 扩展教程 = (根目录 / "docs" / "使用教程" / "扩展.md").read_text("utf-8")
 
 
@@ -51,23 +45,21 @@ def test_按用途安装命令与独立安装检查一致():
     assert set(实际) == 预期
 
 
-def 收集示例():
-    for 文件 in [*文档, *sorted(手册目录.glob("*.md"))]:
-        正文 = 文件.read_text(encoding="utf-8")
-        片段 = list(re.finditer(r"^```(python|pycon)\n(.*?)^```", 正文, re.M | re.S))
-        if 文件 in 文档 or 文件.stem in {"函数总索引", "数据处理"}:
-            assert 片段, f"{文件.name} 缺少可执行的示例"
-        for 匹配 in 片段:
-            行号 = 正文.count("\n", 0, 匹配.start(2)) + 1
-            yield pytest.param(文件, 行号, *匹配.groups(), id=f"{文件.stem}-{行号}")
+@pytest.mark.parametrize(
+    ("首行", "预期"),
+    [
+        ("from pyefun import *", "base"),
+        ('print("pyefun[time]")', "base"),
+        ("# 可通过 pyefun[excel] 安装。", "excel"),
+        (">>> # 本例使用 pyefun[text] 中的 pypinyin。", "text"),
+    ],
+)
+def test_仅按首行注释选择示例环境(首行, 预期):
+    示例 = 文档示例(Path("演示.md"), 1, "python", 首行 + "\n# pyefun[tools]")
+    assert 示例.安装组 == 预期
 
 
-@pytest.mark.parametrize("文件, 行号, 语言, 源码", list(收集示例()))
-def test_教程示例(文件, 行号, 语言, 源码, tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    if 语言 == "pycon":
-        示例 = doctest.DocTestParser().get_doctest(源码, {}, 文件.stem, str(文件), 行号 - 1)
-        assert 示例.examples
-        doctest.DebugRunner().run(示例)
-    else:
-        exec(compile("\n" * (行号 - 1) + 源码, str(文件), "exec"), {})
+@pytest.mark.parametrize("示例", list(收集示例()), ids=lambda x: f"{x.文件.stem}-{x.行号}")
+def test_教程示例(示例):
+    assert 示例.安装组 == "base" or 示例.安装组 in PROJECT["optional-dependencies"]
+    示例.运行()

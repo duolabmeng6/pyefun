@@ -135,6 +135,7 @@ def 字典_分组(数组: Any, 类别数组: Iterable | Callable) -> dict:
         类别数组: 与数据一一对应的类别，或接收单项并返回分组键的函数。
 
     Examples:
+        # 本例使用 ubelt，可通过 pyefun[tools] 安装。
         from pyefun.模块.通用实用函数 import 字典_分组
 
         商品 = ["铅笔", "苹果", "橡皮"]
@@ -326,6 +327,7 @@ def 数组_查找重复项(items: Any, 至少出现: int = 2) -> dict:
         至少出现: 保留的最少出现次数，计入第一次出现。
 
     Examples:
+        # 本例使用 ubelt，可通过 pyefun[tools] 安装。
         from pyefun.模块.通用实用函数 import 数组_查找重复项
 
         订单号 = ["A01", "B02", "A01", "A01", "B02"]
@@ -413,6 +415,7 @@ def 路径_名字处理(
         NotImplementedError: 在 ubelt 1.4 中给 relative 传入了非 None 值。
 
     Examples:
+        # 本例使用 ubelt，可通过 pyefun[tools] 安装。
         from pyefun.模块.通用实用函数 import 路径_名字处理
 
         新名称 = 路径_名字处理("数据.tar.gz", 末尾="_备份", 不包含点=True)

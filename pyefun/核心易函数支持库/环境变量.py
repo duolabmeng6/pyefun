@@ -41,6 +41,7 @@ def 环境变量_从文本中解析(env文件数据: str) -> dict[str, str | Non
         ModuleNotFoundError: 解析文本需要先安装 `pyefun[config]`。
 
     Examples:
+        # 本例使用 python-dotenv，可通过 pyefun[config] 安装。
         from pyefun.数据处理 import 环境变量_从文本中解析
 
         配置 = 环境变量_从文本中解析("MODE=test\\nEMPTY=\\nUNSET")

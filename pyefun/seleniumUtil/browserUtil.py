@@ -86,6 +86,7 @@ def get_path_exists(path: Iterable[str]) -> str:
         path: 按优先级排列的候选路径序列。单个路径也要放在列表中。
 
     Examples:
+        # 本例使用 Selenium，可通过 pyefun[automation] 安装。
         from pathlib import Path
         from tempfile import TemporaryDirectory
         from pyefun.seleniumUtil.browserUtil import get_path_exists

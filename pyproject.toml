@@ -39,6 +39,7 @@ mail = ["zmail", "DingtalkChatbot"]
 tools = ["ubelt>=1.4,<2", "tqdm", "watchdog", "apscheduler>=3,<4", "gevent"]
 devtools = ["psutil", "ubelt", "icecream", "ujson"]
 cloud = ["oss2", "aliyun-fc2"]
+s3 = ["boto3>=1.36,<2"]
 translate = ["volcengine; python_full_version>='3.11.5'", "tencentcloud-sdk-python-tmt", "aliyun-python-sdk-core", "aliyun-python-sdk-alimt", "pyttsx3"]
 
 [dependency-groups]

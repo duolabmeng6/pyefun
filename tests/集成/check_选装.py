@@ -18,7 +18,7 @@ from unittest.mock import patch
 # 基础安装不应带入这些包。在已选装的环境中，导入根包时也不应提前加载它们。
 选装模块 = set(
     "selenium cv2 PIL numpy matplotlib qrcode pyzbar dotenv ujson pendulum pypinyin "
-    "chardet imageio_ffmpeg openpyxl peewee oss2 voice_hub sherpa_onnx".split()
+    "chardet imageio_ffmpeg openpyxl peewee oss2 boto3 voice_hub sherpa_onnx".split()
 )
 
 # 只导入无需桌面或用户配置的模块，另在专用任务里运行浏览器、模型和数据库。
@@ -48,6 +48,7 @@ from unittest.mock import patch
     "tools": "gevent tqdm ubelt pyefun.模块.文件监控 apscheduler.schedulers.background",
     "devtools": "psutil icecream ubelt ujson pyefun.编译器.编译器",
     "cloud": "pyefun.阿里云SDK.fc.fc pyefun.阿里云SDK.oss.oss",
+    "s3": "boto3 pyefun.文件存储.S3",
     "translate": (
         "pyefun.翻译.翻译工厂类 pyttsx3 tencentcloud.tmt.v20180321.tmt_client "
         "aliyunsdkalimt.request.v20181012.TranslateRequest"
@@ -110,10 +111,13 @@ def 检查基础(ef):
     from pyefun.数据处理 import 配置项
     from pyefun.数据库 import SQLite数据库
     from pyefun.文件 import 写到文件
+    from pyefun.文件存储 import S3文件存储
 
     assert not {名称 for 名称 in 选装模块 if find_spec(名称)}
     with TestCase().assertRaisesRegex(ModuleNotFoundError, r"pyefun\[tts\]"):
         创建语音引擎("智谱", "测试")
+    with TestCase().assertRaisesRegex(ModuleNotFoundError, r"pyefun\[s3\]"):
+        S3文件存储("id", "secret", "https://example.invalid", "sample")
     命名空间 = {}
     exec("from pyefun import *", 命名空间)
     assert all(命名空间[名称] is getattr(ef, 名称) for 名称 in ef.__all__)
@@ -288,6 +292,63 @@ def 检查OSS存储():
         ("PUT", "/归档/归档/新件"),
         ("DELETE", "/归档/原 件"),
     ]
+
+
+def 检查S3存储():
+    """校验 boto3 的请求参数，不访问云端或本地服务。"""
+    from io import BytesIO
+
+    from botocore.stub import Stubber
+
+    示例 = [片段.运行() for 片段 in 收集示例() if 片段.安装组 == "s3"]
+    创建 = next(环境["创建备份盘"] for 环境 in 示例 if "创建备份盘" in 环境)
+    with patch.dict(
+        os.environ,
+        {
+            "AWS_CONFIG_FILE": os.devnull,
+            "AWS_SHARED_CREDENTIALS_FILE": os.devnull,
+            "AWS_EC2_METADATA_DISABLED": "true",
+        },
+        clear=True,
+    ):
+        盘 = 创建("test", "test", "https://example.invalid", "test-bucket", "us-east-1")
+    桶 = {"Bucket": "test-bucket"}
+    源 = {**桶, "Key": "备份/源.txt"}
+    目标 = {**桶, "Key": "备份/新件.txt"}
+    with Stubber(盘.s3_client) as 请求:
+        请求.add_response(
+            "put_object", {"ETag": "x"}, {**源, "Body": b"ok", "ContentType": "text/plain"}
+        )
+        请求.add_response("get_object", {"Body": BytesIO(b"ok"), "ContentLength": 2}, 源)
+        请求.add_response("head_object", {"ContentLength": 2, "ContentType": "text/plain"}, 源)
+        请求.add_response(
+            "list_objects_v2",
+            {
+                "Contents": [{"Key": "备份/源.txt"}],
+                "IsTruncated": True,
+                "NextContinuationToken": "next",
+            },
+            {**桶, "Prefix": "备份/"},
+        )
+        请求.add_response(
+            "list_objects_v2",
+            {
+                "Contents": [{"Key": "备份/b"}],
+                "IsTruncated": False,
+            },
+            {**桶, "Prefix": "备份/", "ContinuationToken": "next"},
+        )
+        请求.add_response(
+            "copy_object", {"CopyObjectResult": {"ETag": "ok"}}, {**目标, "CopySource": 源}
+        )
+        请求.add_response("delete_object", {"ResponseMetadata": {"HTTPStatusCode": 204}}, 源)
+        请求.add_client_error("head_object", "404", http_status_code=404, expected_params=源)
+        assert 盘.写入文本("源.txt", "ok")
+        assert 盘.读取文本("源.txt") == "ok" and 盘.取大小("源.txt") == 2
+        assert 盘.列举() == ["b", "源.txt"]
+        assert 盘.移动("源.txt", "新件.txt")
+        assert not 盘.存在("源.txt")
+        请求.assert_no_pending_responses()
 
 
 def 检查下载中断():
@@ -542,6 +603,8 @@ def 检查(组, 版本):
     elif 组 == "cloud":
         检查对象下载()
         检查OSS存储()
+    elif 组 == "s3":
+        检查S3存储()
     elif 组 == "tools":
         检查工具()
     elif 组 == "video":

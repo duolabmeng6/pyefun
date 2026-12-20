@@ -1,6 +1,8 @@
 """离线语音模型清单、文件约定和 sherpa-onnx 适配。"""
 
 import os
+import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -261,6 +263,7 @@ def _模型列表(厂商: str) -> list[dict[str, str | int]]:
             "模型": 名称,
             "厂商": 配置.厂商,
             "适用场景": 配置.适用场景,
+            "支持热词": 配置.引擎 in _提示语言,
             "建议内存MiB": 配置.建议内存,
             "目录名": 配置.目录名,
             "下载地址": 配置.下载地址,
@@ -297,16 +300,46 @@ def _模型路径(配置: _模型包, 模型目录: str | Path | None, *, 兼容
     return 子目录
 
 
-def _流选项(模型: str, 引擎: str, 语言: str) -> dict[str, str]:
-    if 语言 != "auto" and 引擎 in _提示语言:
-        if 提示 := _提示语言[引擎].get(语言):
-            return {"language": 提示}
-    if 语言 not in _语言.get(引擎, {"auto"}):
-        raise ValueError(f"{模型} 不支持所选语言，可传 auto 使用默认识别方式")
+def _整理热词(热词: Sequence[str] | None) -> str:
+    if 热词 is None:
+        return ""
+    if isinstance(热词, str):
+        热词 = [热词]
+    if not isinstance(热词, Sequence) or isinstance(热词, (bytes, bytearray)):
+        raise TypeError("热词须为字符串或字符串序列")
+    词表: dict[str, None] = {}
+    for 项 in 热词:
+        if not isinstance(项, str):
+            raise TypeError("每个热词都须为字符串")
+        for 词 in re.split(r"[,，;；\r\n]", 项):
+            词 = 词.strip()
+            if not 词:
+                continue
+            if not 词.isprintable():
+                raise ValueError("热词不能含控制字符")
+            词表[词] = None
+    内容 = ",".join(词表)
+    # 生成式模型的音频和文字共享有限的上下文，限制提示长度以保留转写空间。
+    if len(内容.encode("utf-8")) > 128:
+        raise ValueError("热词合计最多 128 个 UTF-8 字节，含分隔逗号")
+    return 内容
+
+
+def _流选项(模型: str, 引擎: str, 语言: str, 热词: Sequence[str] | None) -> dict[str, str]:
+    选项 = {}
+    if 词表 := _整理热词(热词):
+        if 引擎 not in _提示语言:
+            raise ValueError(f"{模型} 不支持热词，可选 qwen3-asr 或 funasr-nano")
+        选项["hotwords"] = 词表
+    if 语言 != "auto":
+        if 提示 := _提示语言.get(引擎, {}).get(语言):
+            选项["language"] = 提示
+        elif 语言 not in _语言.get(引擎, set()):
+            raise ValueError(f"{模型} 不支持所选语言，可传 auto 使用默认识别方式")
     if 引擎 == "fire_red_asr":
         # AED 默认每秒最多输出 8 个词元，语速快时会截掉后半句话。
-        return {"max_token_per_second": "16"}
-    return {}
+        选项["max_token_per_second"] = "16"
+    return 选项
 
 
 def _模型参数(配置: _模型包, 目录: Path, 语言: str) -> dict[str, Any]:
@@ -346,14 +379,19 @@ def _模型参数(配置: _模型包, 目录: Path, 语言: str) -> dict[str, An
 
 
 def _加载模型(
-    模型目录: str | Path | None, 模型: str, 语言: str, 线程数: int, 自动下载: bool | None
+    模型目录: str | Path | None,
+    模型: str,
+    语言: str,
+    线程数: int,
+    自动下载: bool | None,
+    热词: Sequence[str] | None,
 ) -> tuple[Any, dict[str, str]]:
     from ._语音下载 import _安装, _检查本地
 
     配置 = _取配置(模型)
     if type(线程数) is not int or 线程数 < 1:
         raise ValueError("线程数必须是正整数")
-    选项 = _流选项(模型, 配置.引擎, 语言)
+    选项 = _流选项(模型, 配置.引擎, 语言, 热词)
     if 自动下载 is None:
         自动下载 = 模型目录 is None
     if not isinstance(自动下载, bool):

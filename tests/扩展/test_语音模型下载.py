@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 from urllib import request
 
 import pytest
@@ -247,6 +247,49 @@ def test_镜像和回调参数错误不发请求(准备, monkeypatch):
         monkeypatch.setenv("PYEFUN_ASR_BASE_URL", 地址)
         with pytest.raises(ValueError, match="HTTPS"):
             ai.下载语音模型()
+    准备.请求.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "名称,入口", [("qwen3-asr", "from_qwen3_asr"), ("funasr-nano", "from_funasr_nano")]
+)
+def test_热词在本机逐段使用并且不写入缓存(准备, tmp_path, 名称, 入口):
+    准备.制作(名称)
+    流 = getattr(准备.工厂, 入口).return_value.create_stream.return_value
+    流.result = SimpleNamespace(text="大希律王")
+    录音 = tmp_path / "历史课.wav"
+    with wave.open(str(录音), "wb") as 音频:
+        音频.setparams((1, 2, 16000, 0, "NONE", ""))
+        音频.writeframes(b"\x00\x02" * 16000 * 13)
+    热词 = [" 大希律王 ", "犹地亚王", "大希律王"]
+    assert ai.语音转文字(录音, 模型=名称, 热词=热词) == "大希律王\n大希律王"
+    assert 流.set_option.call_args_list == [call("hotwords", "大希律王,犹地亚王")] * 2
+    流.reset_mock()
+    字幕 = ai.音频转字幕(录音, 模型=名称, 语言="zh", 热词="大希律王，犹地亚王", 自动下载=False)
+    assert 字幕.count("大希律王") == 2
+    assert 流.set_option.call_args_list.count(call("hotwords", "大希律王,犹地亚王")) == 2
+    assert 流.set_option.call_count == 4
+    流.reset_mock()
+    ai.离线语音识别(模型=名称).转文字(录音)
+    流.set_option.assert_not_called()
+    准备.请求.assert_called_once()
+    assert "大希律王" not in str(准备.请求.call_args)
+    assert "大希律王" not in (ai.下载语音模型(名称) / ".pyefun.json").read_text("utf-8")
+
+
+def test_热词无效时不会下载模型(准备):
+    assert {项["模型"] for 项 in ai.取语音模型列表() if 项["支持热词"]} == {
+        "qwen3-asr",
+        "funasr-nano",
+    }
+    with pytest.raises(ValueError, match="不支持热词"):
+        ai.离线语音识别(热词="地名")
+    for 参数 in (123, [None], b"abc"):
+        with pytest.raises(TypeError, match="热词"):
+            ai.离线语音识别(模型="funasr-nano", 热词=参数)
+    for 参数 in ("字" * 43, "姓名\0地名"):
+        with pytest.raises(ValueError, match="热词"):
+            ai.离线语音识别(模型="qwen3-asr", 热词=参数)
     准备.请求.assert_not_called()
 
 

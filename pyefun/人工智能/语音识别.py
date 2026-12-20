@@ -7,7 +7,7 @@
 
 import math
 from array import array
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing
 from pathlib import Path
 from typing import Any
@@ -24,7 +24,7 @@ def 取语音模型列表(厂商: str = "") -> list[dict[str, str | int]]:
         厂商: 按厂商或团队名称的一部分筛选，忽略英文大小写。默认列出全部。
 
     Returns:
-        每项含模型、厂商、适用场景、建议内存MiB、目录名、下载地址、下载字节数和 SHA256。
+        每项含模型、厂商、适用场景、支持热词、建议内存MiB、目录名、下载地址、下载字节数和 SHA256。
         内存为单进程预留建议，实际占用随设备、录音时长和线程数变化。
         不会探测硬件或下载模型。
 
@@ -107,6 +107,7 @@ class 离线语音识别:
         分段秒数: int = 15,
         静音阈值: int = 100,
         自动下载: bool | None = None,
+        热词: Sequence[str] | None = None,
     ):
         """检查本地模型文件并创建识别器。
 
@@ -124,9 +125,12 @@ class 离线语音识别:
                 一段内有声帧合计不足 80 毫秒会被忽略。
             自动下载: 默认只在省略模型目录且缓存缺失时下载。False 禁止下载，
                 True 允许下载到指定目录。只会下载模型，不会发送录音。
+            热词: 帮助识别人名和术语。仅 qwen3-asr 和 funasr-nano 支持。
+                可传字符串列表或逗号分隔的文本，去重后含分隔符最多 128 个 UTF-8 字节。
 
         Raises:
-            ValueError: 不支持的模型、语言或超出范围的参数。
+            ValueError: 不支持的模型、语言、热词或超出范围的参数。
+            TypeError: 热词或自动下载的类型错误。
             FileNotFoundError: 缺少本地模型文件。
             OSError: 下载或校验失败。
             ModuleNotFoundError: 未安装 asr 扩展。
@@ -135,7 +139,7 @@ class 离线语音识别:
             raise ValueError("分段秒数须为 1 至 28 的整数")
         if type(静音阈值) is not int or not 0 <= 静音阈值 <= 32767:
             raise ValueError("静音阈值须为 0 至 32767 的整数")
-        self._引擎, self._流选项 = _加载模型(模型目录, 模型, 语言, 线程数, 自动下载)
+        self._引擎, self._流选项 = _加载模型(模型目录, 模型, 语言, 线程数, 自动下载, 热词)
         # 两个生成式模型的声音、提示和转写共用上下文。过长的快句可能漏识别末尾。
         self._分段秒数 = min(分段秒数, 12) if 模型 in {"qwen3-asr", "funasr-nano"} else 分段秒数
         self._静音阈值 = 静音阈值
@@ -197,11 +201,14 @@ def _单次识别(
     语言: str,
     线程数: int,
     自动下载: bool | None,
+    热词: Sequence[str] | None,
 ) -> Iterator[字幕片段]:
     # 延迟到字幕目标检查通过后才加载模型，避免为无效输入下载大文件。
     if not Path(音频文件).is_file():
         raise FileNotFoundError(f"找不到本地录音 {音频文件}")
-    识别器 = 离线语音识别(模型目录, 模型=模型, 语言=语言, 线程数=线程数, 自动下载=自动下载)
+    识别器 = 离线语音识别(
+        模型目录, 模型=模型, 语言=语言, 线程数=线程数, 自动下载=自动下载, 热词=热词
+    )
     yield from 识别器._迭代(音频文件)
 
 
@@ -213,6 +220,7 @@ def 语音转文字(
     语言: str = "auto",
     线程数: int = 2,
     自动下载: bool | None = None,
+    热词: Sequence[str] | None = None,
 ) -> str:
     """一次性离线转写。批量处理可创建 `离线语音识别` 实例复用模型。
 
@@ -223,11 +231,12 @@ def 语音转文字(
         语言: 默认 auto，也可指定模型支持的语言代码，例如 zh。
         线程数: 推理使用的 CPU 线程数，至少为 1。
         自动下载: 默认只在省略模型目录且缺少模型时下载。传 False 严格离线，True 允许下载到指定目录。
+        热词: 传字符串列表或逗号分隔的文本。仅 qwen3-asr 和 funasr-nano 支持，最多 128 个 UTF-8 字节。
 
     Returns:
         按段换行的识别文本，没有识别结果时返回空字符串。
     """
-    片段 = _单次识别(音频文件, 模型目录, 模型, 语言, 线程数, 自动下载)
+    片段 = _单次识别(音频文件, 模型目录, 模型, 语言, 线程数, 自动下载, 热词)
     return "\n".join(段.文本 for 段 in 片段)
 
 
@@ -241,6 +250,7 @@ def 语音转字幕(
     线程数: int = 2,
     格式: str | None = None,
     自动下载: bool | None = None,
+    热词: Sequence[str] | None = None,
 ) -> str:
     """一次性离线生成字幕。`音频转字幕` 是同一函数的别名。
 
@@ -253,6 +263,7 @@ def 语音转字幕(
         线程数: 推理使用的 CPU 线程数，至少为 1。
         格式: srt 或 vtt，默认按文件扩展名选择。没有保存地址时默认 srt。
         自动下载: 默认只在省略模型目录且缺少模型时下载。传 False 严格离线，True 允许下载到指定目录。
+        热词: 传字符串列表或逗号分隔的文本。仅 qwen3-asr 和 funasr-nano 支持，最多 128 个 UTF-8 字节。
 
     Returns:
         带时间轴的字幕文本。写入文件时采用 UTF-8 编码。
@@ -261,7 +272,7 @@ def 语音转字幕(
         FileExistsError: 目标已存在。
         FileNotFoundError: 缺少音频、模型文件或保存目录。
     """
-    片段 = _单次识别(音频文件, 模型目录, 模型, 语言, 线程数, 自动下载)
+    片段 = _单次识别(音频文件, 模型目录, 模型, 语言, 线程数, 自动下载, 热词)
     return 生成字幕(片段, 保存地址, 格式=格式)
 
 

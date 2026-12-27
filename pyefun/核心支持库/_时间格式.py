@@ -33,6 +33,7 @@ _标记 = re.compile(
 )
 
 
+_两位数 = tuple(f"{数:02}" for 数 in range(60))
 _数字字段 = {
     "Y": "{0}",
     "YYYY": "{0}",
@@ -52,7 +53,7 @@ _数字字段 = {
 
 
 @lru_cache(maxsize=128)
-def _数字模板(模板: str, 仅通用: bool) -> str | None:
+def _数字模板(模板: str, 仅通用: bool) -> tuple[str, bool] | None:
     """只复用数字字段的排版规则，日期、语言和时区不进入缓存。"""
     # Pendulum 还会解释 a、k、W 等标记。只共享两边规则相同的字符，
     # 再按完整标记检查，以免将 MMM 或 DDD 拆成数字字段。
@@ -62,17 +63,32 @@ def _数字模板(模板: str, 仅通用: bool) -> str | None:
     if "{" in 模板 or "}" in 模板:
         return None
     try:
-        return _标记.sub(lambda 匹配: _数字字段[匹配[0]], 模板)
+        排版 = _标记.sub(lambda 匹配: _数字字段[匹配[0]], 模板)
     except KeyError:
         return None  # 转义、星期、时区等交给完整规则。
+    # 第 0 项是年份。其余字段都要求补零时，直接填入已有的两位文本。
+    if ":02}" in 排版 and not re.search(r"\{[1-6]\}", 排版):
+        return 排版.replace(":02}", "}"), True
+    return 排版, False
 
 
 def _数字排版(时间: datetime, 模板: str, 仅通用: bool = False) -> str | None:
     """无法用数字字段表达时，交回原有格式化方法。"""
     if type(模板) is str and len(模板) <= 256:
-        排版 = _数字模板(模板, 仅通用)
-        if 排版 is not None:
+        规则 = _数字模板(模板, 仅通用)
+        if 规则 is not None:
+            排版, 补零 = 规则
             时 = 时间.hour
+            if 补零:
+                return 排版.format(
+                    时间.year,
+                    _两位数[时间.month],
+                    _两位数[时间.day],
+                    _两位数[时],
+                    _两位数[时间.minute],
+                    _两位数[时间.second],
+                    _两位数[时 % 12 or 12],
+                )
             return 排版.format(
                 时间.year, 时间.month, 时间.day, 时, 时间.minute, 时间.second, 时 % 12 or 12
             )
@@ -121,18 +137,14 @@ def _格式化(时间: datetime, 模板: str, 语言: str) -> str:
         语言: zh 或 en，控制月份、星期、序数、上下午和本地格式。
     """
     if 模板 == "YYYY-MM-DD HH:mm:ss":
-        return "%d-%02d-%02d %02d:%02d:%02d" % (
-            时间.year,
-            时间.month,
-            时间.day,
-            时间.hour,
-            时间.minute,
-            时间.second,
+        return (
+            f"{时间.year}-{_两位数[时间.month]}-{_两位数[时间.day]} "
+            f"{_两位数[时间.hour]}:{_两位数[时间.minute]}:{_两位数[时间.second]}"
         )
     if 模板 == "YYYY-MM-DD":
-        return "%d-%02d-%02d" % (时间.year, 时间.month, 时间.day)
+        return f"{时间.year}-{_两位数[时间.month]}-{_两位数[时间.day]}"
     if 模板 == "HH:mm:ss":
-        return "%02d:%02d:%02d" % (时间.hour, 时间.minute, 时间.second)
+        return f"{_两位数[时间.hour]}:{_两位数[时间.minute]}:{_两位数[时间.second]}"
     if 模板 in ("X", "x"):
         return _时区标记(时间, 模板)
 

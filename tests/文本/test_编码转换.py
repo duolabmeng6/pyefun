@@ -102,3 +102,52 @@ def test_依赖内部缺少模块时保留原异常(monkeypatch, 依赖):
             编码.编码_检查(b"abc")
         else:
             文本_汉字转拼音("拼音")
+
+
+@pytest.mark.parametrize(
+    "内容",
+    [
+        "/:?#@[]+~.-_=&%",
+        "订单/上海仓/气温 -2°C/🎧.txt",
+        "中文" * 500,
+        "/a" * 500,
+        "/中文123/abc?" * 80,
+        "ab/c%7E%2b%5c%78%32%30",
+        r"原样\n\x20%20路径",
+        r"\123%25%5Cn+%FF",
+        "%20尾%2%gg%2B%",
+        "%00%FF%E4%BD%A0%F0%9F%8E%A7",
+        bytes(range(256)),
+        b"\xe4%BD%A0%ff/\x00",
+        b"%25%5c%0A%%20%2",
+        b"a\\n%2f%FF",
+    ],
+)
+def test_URL编解码与标准库逐字一致(内容):
+    from urllib.parse import quote, unquote
+
+    转义 = 编码.编码_URL编码(内容)
+    assert 转义 == quote(内容)
+    assert 编码.编码_URL解码(内容) == unquote(内容)
+    assert 编码.编码_URL解码(转义) == unquote(转义)
+
+
+def test_URL字节表与大小写转义():
+    from urllib.parse import quote, unquote
+
+    for 数 in range(256):
+        字节 = bytes([数])
+        assert 编码.编码_URL编码(字节) == quote(字节)
+        for 码 in (f"%{数:02x}", f"%{数:02X}"):
+            assert 编码.编码_URL解码(码) == 编码.编码_URL解码(码.encode()) == unquote(码)
+
+
+def test_URL保留孤立代理码点与子类行为():
+    class 自定义文本(str):
+        def encode(self, *args, **kwargs):
+            return b"other!"
+
+    assert 编码.编码_URL解码("%20\ud800") == " \ud800"
+    assert 编码.编码_URL编码("\ud800") is False
+    assert 编码.编码_URL编码(自定义文本("a b")) == "other%21"
+    assert 编码.编码_URL编码(bytearray(b"ab c")) == "ab%20c"

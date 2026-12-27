@@ -5,6 +5,7 @@
 
 import base64
 import binascii
+import codecs
 import hashlib
 import hmac
 from typing import Literal
@@ -76,6 +77,11 @@ def 编码_UTF8解码(内容: bytes) -> str | Literal[False]:
     return 内容.decode("utf-8")
 
 
+# 每个字节的写法由标准库决定，沿用默认保留正斜杠的规则。
+_URL字节表 = tuple(parse.quote_from_bytes(bytes([i])) for i in range(256))
+_URL保留 = bytes(i for i, 写法 in enumerate(_URL字节表) if len(写法) == 1)
+
+
 @异常处理返回类型逻辑型
 def 编码_URL编码(内容: str | bytes) -> str | Literal[False]:
     """对 URL 路径进行百分号编码，保留正斜杠。
@@ -91,7 +97,25 @@ def 编码_URL编码(内容: str | bytes) -> str | Literal[False]:
         assert 转义 == "/%E4%BA%A7%E5%93%81/a%20b"
         assert 编码_URL解码(转义) == 路径
     """
-    return parse.quote(内容)
+    if type(内容) is str:
+        if 内容.isascii() and len(内容) <= 64:
+            return 内容.translate(_URL字节表)
+        数据 = 内容.encode("utf-8")
+    elif type(内容) is bytes:
+        数据 = 内容
+    else:
+        return parse.quote(内容)
+
+    if len(数据) <= 64:
+        # Latin-1 只把字节映射到同编号的码点，查表时仍按原字节处理。
+        return 数据.decode("latin1").translate(_URL字节表)
+    待转义 = 数据.translate(None, _URL保留)
+    if not 待转义:
+        return 数据.decode("ascii")
+    if len(待转义) == len(数据):
+        # 整段都需要转义时直接批量输出大写十六进制。
+        return "%" + 数据.hex("%").upper()
+    return parse.quote_from_bytes(数据)
 
 
 @异常处理返回类型逻辑型
@@ -101,7 +125,25 @@ def 编码_URL解码(内容: str | bytes) -> str | Literal[False]:
     Args:
         内容: 带百分号转义的文本或字节串。解码时按 UTF-8 处理，无法解码的字节会用替代字符表示。
     """
-    return parse.unquote(内容)
+    if type(内容) is str:
+        if "%" not in 内容:
+            return 内容
+        if not 内容.isascii() or "\\" in 内容:
+            return parse.unquote(内容)
+        数据 = 内容.replace("%", "\\x").encode("ascii")
+    elif type(内容) is bytes and b"\\" not in 内容:
+        if b"%" not in 内容:
+            return 内容.decode("utf-8", "replace")
+        数据 = 内容.replace(b"%", b"\\x")
+    else:
+        return parse.unquote(内容)
+
+    # 仅处理自己产生的十六进制转义，原文中的反斜杠不能被解释为控制字符。
+    try:
+        原始字节 = codecs.escape_decode(数据)[0]
+    except ValueError:
+        return parse.unquote(内容)  # 不完整或无效的百分号仍按原规则原样保留。
+    return 原始字节.decode("utf-8", "replace")
 
 
 @异常处理返回类型逻辑型

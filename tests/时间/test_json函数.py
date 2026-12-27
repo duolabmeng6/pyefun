@@ -33,3 +33,32 @@ def test_错误可见():
         json加载("{")
     with pytest.raises(TypeError):
         json到文本({1, 2})
+
+
+@pytest.mark.parametrize("纯英文", [False, True])
+def test_紧凑编码失败后仍可处理同一对象(纯英文):
+    数据 = []
+    数据.append(数据)
+    with pytest.raises(ValueError, match="Circular reference"):
+        json到文本(数据, ascii编码=纯英文)
+    数据.clear()
+    共享 = {"中文": float("inf"), 1: float("nan"), None: -0.0}
+    数据.extend([共享, 共享])
+    assert json到文本(数据, ascii编码=纯英文) == json.dumps(
+        数据, ensure_ascii=纯英文, separators=(",", ":")
+    )
+
+
+def test_紧凑与缩进编码交替使用时保留独立选项():
+    数据 = {"中文": "</a>&", "地址": ["甲/乙", "😀"]}
+    for 缩进 in (0, 2, 0, -1, 4):
+        for 纯英文 in (False, True):
+            预期 = json.dumps(
+                数据,
+                ensure_ascii=纯英文,
+                indent=缩进 or None,
+                separators=(",", ": " if 缩进 else ":"),
+            )
+            assert json到文本(数据, False, 纯英文, False, 缩进) == 预期
+            转义 = 预期.replace("</a>&", r"\u003c/a\u003e\u0026").replace("/", r"\/")
+            assert json到文本(数据, True, 纯英文, True, 缩进) == 转义

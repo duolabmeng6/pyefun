@@ -7,6 +7,16 @@ from typing import Any
 
 __all__ = ["json到文本", "json加载"]
 
+# 只复用固定配置。标准库在每次 encode 时单独跟踪循环引用。
+_紧凑编码器 = {
+    纯英文: json.JSONEncoder(ensure_ascii=纯英文, separators=(",", ":")) for 纯英文 in (False, True)
+}
+
+
+def _紧凑文本(数据: Any, 纯英文: bool) -> str:
+    """与 json.dumps 保持相同的编码调用层数。"""
+    return _紧凑编码器[纯英文].encode(数据)
+
 
 def json到文本(
     data: Any,
@@ -32,15 +42,18 @@ def json到文本(
         assert 文本 == '{"商品":"铅笔","数量":3}'
         assert json加载(文本) == 订单
     """
-    文本 = json.dumps(
-        data,
-        ensure_ascii=ascii编码,
-        indent=缩进 or None,
-        separators=(",", ": " if 缩进 else ":"),
-    )
-    if html编码:
+    if type(缩进) is int and 缩进 == 0 and type(ascii编码) is bool:
+        文本 = _紧凑文本(data, ascii编码)
+    else:
+        文本 = json.dumps(
+            data,
+            ensure_ascii=ascii编码,
+            indent=缩进 or None,
+            separators=(",", ": " if 缩进 else ":"),
+        )
+    if html编码 and ("<" in 文本 or ">" in 文本 or "&" in 文本):
         文本 = 文本.replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
-    if 斜杠转义:
+    if 斜杠转义 and "/" in 文本:
         文本 = 文本.replace("/", r"\/")
     return 文本
 

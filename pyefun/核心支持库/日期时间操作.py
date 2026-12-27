@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Self
 
 from ._日历 import _区间, _时刻, _标准日期, _设置语言
 from ._日历 import _纪元 as _UTC纪元
+from ._时间格式 import _数字排版
 
 __all__ = [
     "date",
@@ -103,7 +104,22 @@ class 日期时间:
             开始 = 日期时间("2025-06-03T08:09:00")
             assert 开始.到文本("MM月DD日 HH:mm") == "06月03日 08:09"
         """
-        return self.t.format(format)
+        时间 = self.t
+        if type(时间) is _时刻:
+            return 时间.format(format)
+        # 只对已核对的 Pendulum 3 实现复用数字模板。子类、自定义排版器
+        # 或库升级后内部结构改变时，继续调用对象自身的 format。
+        排版 = 时间.format
+        if (
+            (库 := _兼容库()) is not None
+            and type(时间) is 库.DateTime
+            and getattr(排版, "__module__", None) == "pendulum.mixins.default"
+            and type(getattr(时间, "_formatter", None)).__module__
+            == "pendulum.formatting.formatter"
+            and (结果 := _数字排版(时间, format, 仅通用=True)) is not None
+        ):
+            return 结果
+        return 排版(format)
 
     def 取时间戳(self) -> int:
         """返回 Unix 时间戳，单位为秒。"""

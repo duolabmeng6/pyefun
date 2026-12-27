@@ -52,8 +52,12 @@ _数字字段 = {
 
 
 @lru_cache(maxsize=128)
-def _数字模板(模板: str) -> str | None:
+def _数字模板(模板: str, 仅通用: bool) -> str | None:
     """只复用数字字段的排版规则，日期、语言和时区不进入缓存。"""
+    # Pendulum 还会解释 a、k、W 等标记。只共享两边规则相同的字符，
+    # 再按完整标记检查，以免将 MMM 或 DDD 拆成数字字段。
+    if 仅通用 and not re.fullmatch(r"[-YMDHhms年月日时分秒 /:._]+", 模板):
+        return None
     # 花括号在原模板中是普通文字，不能让 format 将它们解释成占位符。
     if "{" in 模板 or "}" in 模板:
         return None
@@ -61,6 +65,18 @@ def _数字模板(模板: str) -> str | None:
         return _标记.sub(lambda 匹配: _数字字段[匹配[0]], 模板)
     except KeyError:
         return None  # 转义、星期、时区等交给完整规则。
+
+
+def _数字排版(时间: datetime, 模板: str, 仅通用: bool = False) -> str | None:
+    """无法用数字字段表达时，交回原有格式化方法。"""
+    if type(模板) is str and len(模板) <= 256:
+        排版 = _数字模板(模板, 仅通用)
+        if 排版 is not None:
+            时 = 时间.hour
+            return 排版.format(
+                时间.year, 时间.month, 时间.day, 时, 时间.minute, 时间.second, 时 % 12 or 12
+            )
+    return None
 
 
 def _序数(数: int, 中文: bool) -> str:
@@ -104,24 +120,29 @@ def _格式化(时间: datetime, 模板: str, 语言: str) -> str:
         模板: 方括号内的文字原样保留，反斜杠转义紧随的一个字符。
         语言: zh 或 en，控制月份、星期、序数、上下午和本地格式。
     """
-    年, 月, 日 = 时间.year, 时间.month, 时间.day
-    时, 分, 秒 = 时间.hour, 时间.minute, 时间.second
     if 模板 == "YYYY-MM-DD HH:mm:ss":
-        return "%d-%02d-%02d %02d:%02d:%02d" % (年, 月, 日, 时, 分, 秒)
+        return "%d-%02d-%02d %02d:%02d:%02d" % (
+            时间.year,
+            时间.month,
+            时间.day,
+            时间.hour,
+            时间.minute,
+            时间.second,
+        )
     if 模板 == "YYYY-MM-DD":
-        return "%d-%02d-%02d" % (年, 月, 日)
+        return "%d-%02d-%02d" % (时间.year, 时间.month, 时间.day)
     if 模板 == "HH:mm:ss":
-        return "%02d:%02d:%02d" % (时, 分, 秒)
+        return "%02d:%02d:%02d" % (时间.hour, 时间.minute, 时间.second)
     if 模板 in ("X", "x"):
         return _时区标记(时间, 模板)
 
     中文 = 语言 == "zh"
     本地 = _本地格式[语言]
     模板 = 本地.get(模板, 模板)
-    if type(模板) is str and len(模板) <= 256:
-        排版 = _数字模板(模板)
-        if 排版 is not None:
-            return 排版.format(年, 月, 日, 时, 分, 秒, 时 % 12 or 12)
+    if (结果 := _数字排版(时间, 模板)) is not None:
+        return 结果
+    年, 月, 日 = 时间.year, 时间.month, 时间.day
+    时, 分, 秒 = 时间.hour, 时间.minute, 时间.second
     周几 = 时间.weekday()
     周日为零 = (周几 + 1) % 7
     当地星期 = 周几 if 中文 else 周日为零

@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from pyefun.核心支持库._时间格式 import _格式化
+from pyefun.核心支持库.日期时间操作 import 日期时间
 
 
 def test_闰日与微秒不舍入():
@@ -115,3 +116,42 @@ def test_模板中的大括号和方括号按原规则处理():
     assert _格式化(时间, "{0} {YYYY} % [M] {{D}}", "zh") == "{0} {2024} % M {{29}}"
     assert _格式化(时间, r"\Y[YY] {0:02} Y/M/D", "en") == "YYY {0:02} 2024/2/29"
     assert _格式化(时间, "YYYY" * 300, "en") == "2024" * 300
+
+
+@pytest.mark.parametrize("语言", ["en", "zh", "fr"])
+def test_选装时间库的数字模板与本地化标记(语言):
+    旧库 = pytest.importorskip("pendulum")
+    原语言 = 旧库.get_locale()
+    try:
+        旧库.set_locale(语言)
+        for 文本 in ["0001-01-01", "2024-02-29T13:02:03+05:45", "9999-12-31T23:59:59Z"]:
+            时间 = 日期时间(文本)
+            原值 = 时间.datetime()
+            assert type(原值) is 旧库.DateTime
+            for 模板 in (
+                "YYYY-MM-DD HH:mm:ss",
+                "YYYY年MM月DD日 HH时mm分ss秒",
+                "Y/M/D h:mm:ss hh H:m:s",
+                "YYYYMMDDHHmmss",
+                "YY MMM MMMM DDD DDDD",
+                "LLLL dddd a A k kk ZZ",
+                r"Y [MM] \D {HH}",
+                "YYYY" * 65,
+            ):
+                assert 时间.到文本(模板) == 原值.format(模板)
+            assert 时间.datetime() is 原值
+    finally:
+        旧库.set_locale(原语言)
+
+
+def test_选装时间库的自定义排版仍然生效(monkeypatch):
+    from types import SimpleNamespace
+
+    旧库 = pytest.importorskip("pendulum")
+    时间 = 日期时间("2024-01-01")
+    自定义 = SimpleNamespace(format=lambda dt, fmt, locale: "实例" + fmt)
+    monkeypatch.setattr(时间.datetime(), "_formatter", 自定义)
+    assert 时间.到文本("YYYY-MM") == "实例YYYY-MM"
+    时间 = 日期时间("2024-01-01")
+    monkeypatch.setattr(旧库.DateTime, "format", lambda self, fmt: "自定义" + fmt)
+    assert 时间.到文本("YYYY-MM") == "自定义YYYY-MM"

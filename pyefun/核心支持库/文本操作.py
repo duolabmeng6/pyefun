@@ -1,8 +1,34 @@
 """基础字符串操作。索引从零开始，按 Unicode 码点计数，结束索引不包含在内。"""
 
+from codecs import charmap_decode as _charmap_decode
+from collections.abc import Callable as _Callable
+from typing import cast as _cast
+
+# typeshed 尚未列出字符串映射表签名。用法同标准库 encodings.cp1252 的 decode。
+_按表解码 = _cast(_Callable[[bytes, str, str], tuple[str, int]], _charmap_decode)
+
 _全角表 = {码点: 码点 + 0xFEE0 for 码点 in range(0x21, 0x7F)}
 _全角表[0x20] = 0x3000
 _半角表 = {全角: 半角 for 半角, 全角 in _全角表.items()}
+_ASCII转全角 = "".join(chr(_全角表.get(i, i)) for i in range(128))
+_全角替换 = tuple((chr(原), chr(新)) for 原, 新 in _全角表.items())
+_半角替换 = tuple((新, 原) for 原, 新 in _全角替换)
+
+
+def _长文转换(原文: str, 表: dict[int, int], 替换: tuple[tuple[str, str], ...]) -> str:
+    """宽窄字符集互不相交，替换结果不会成为下一次的目标。"""
+    需要 = []
+    for 字对 in 替换:
+        if 字对[0] in 原文:
+            需要.append(字对)
+            if len(需要) > 12:  # 避免为大量不同符号反复复制长文。
+                return 原文.translate(表)
+    if not 需要:
+        # 与 translate 一样，非空长文即使无需转换也返回新字符串。
+        return "".join((原文, ""))
+    for 原, 新 in 需要:
+        原文 = 原文.replace(原, 新)
+    return 原文
 
 
 def 取文本长度(文本数据: str) -> int:
@@ -150,6 +176,11 @@ def 到全角(欲变换的文本: str) -> str:
     Args:
         欲变换的文本: 需转换的混排文本，汉字和换行等控制字符保留原样。
     """
+    if type(欲变换的文本) is str and len(欲变换的文本) >= 32:
+        if 欲变换的文本.isascii():
+            return _按表解码(欲变换的文本.encode("ascii"), "strict", _ASCII转全角)[0]
+        if len(欲变换的文本) >= 4096:
+            return _长文转换(欲变换的文本, _全角表, _全角替换)
     return 欲变换的文本.translate(_全角表)
 
 
@@ -159,8 +190,11 @@ def 到半角(欲变换的文本: str) -> str:
     Args:
         欲变换的文本: 需转换的混排文本，已是半角的字母、数字和标点保持原样。
     """
-    if type(欲变换的文本) is str and 欲变换的文本.isascii():
-        return 欲变换的文本
+    if type(欲变换的文本) is str:
+        if 欲变换的文本.isascii():
+            return 欲变换的文本
+        if len(欲变换的文本) >= 4096:
+            return _长文转换(欲变换的文本, _半角表, _半角替换)
     return 欲变换的文本.translate(_半角表)
 
 

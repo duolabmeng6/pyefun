@@ -128,11 +128,12 @@ _QQ格式 = re.compile(r"(?<!\d)[1-9][0-9]{4,10}(?!\d)")
 _邮编格式 = re.compile(r"(?<!\d)[0-9]{6}(?!\d)")
 _身份证格式 = re.compile(r"(?<!\d)[1-9][0-9]{13,16}[0-9Xx](?![0-9Xx])")
 _数字归零 = bytes.maketrans(b"123456789", b"000000000")
-_邮编起点 = re.compile(b"0" * 6 + b"+")
+# 一次跳过整串数字。第七位以后的数字落入捕获组时，整串都不是邮编。
+_邮编起点 = re.compile(b"000000(0+)?")
 _QQ起点 = re.compile(b"0" * 5 + b"+")
 _身份证起点 = re.compile(b"0" * 14 + b"+")
-# 预看区号后是否有七位数字。只跳过本段数字，不能吞掉分隔符后的下一个候选。
-_电话起点 = re.compile(b"000(?=0?[^0]?0000000)0*")
+# 从本地号码必有的七位数字定位。连续十位以上从头检查，否则回看分隔符并捕获区号。
+_电话起点 = re.compile(b"0000000(?:000+|(?<=(0000)[^0]0{7})|(?<=(000)[^0]0{7}))")
 
 
 def strCut(内容: str, 表达式: str) -> str:
@@ -433,8 +434,9 @@ def _查找号码(原文: str, 格式: re.Pattern[str], 起点: re.Pattern[bytes
     """用连续的 ASCII 数字筛选候选起点，再按原文检查边界和分隔符。"""
     if type(原文) is not str or len(原文) <= 256:
         return 格式.findall(原文) or None
-    # 连续号码密集时直接批量匹配，省去逐项校验。
-    if 原文[:256].encode("ascii", "replace").translate(_数字归零).count(b"00000") >= 8:
+    # 先按最短的五位号码粗筛。长文再按目标格式确认密度，避免把长订单号当成多个短号码。
+    样本 = 原文[:256].encode("ascii", "replace").translate(_数字归零)
+    if 样本.count(b"00000") >= 8 and (len(原文) <= 1024 or len(起点.findall(样本)) >= 8):
         return 格式.findall(原文) or None
 
     结果 = []
@@ -444,9 +446,16 @@ def _查找号码(原文: str, 格式: re.Pattern[str], 起点: re.Pattern[bytes
         # 一个非 ASCII 码点对应一个问号，原文下标不变。多看 17 位以覆盖最长 18 位号码。
         片段 = 原文[开始 : 结束 + 17].encode("ascii", "replace").translate(_数字归零)
         for 候选 in 起点.finditer(片段):
-            位置 = 开始 + 候选.start()
+            if 候选.lastindex:
+                if 起点 is _邮编起点:
+                    continue
+                位置 = 开始 + 候选.start(候选.lastindex)  # 带分隔符的电话从区号开始
+            else:
+                位置 = 开始 + 候选.start()
             if 位置 >= 结束:
                 break
+            if 起点 is _QQ起点 and 原文[位置] == "0":
+                continue
             if 匹配 := 格式.match(原文, 位置):
                 结果.append(匹配[0])
     return 结果 or None

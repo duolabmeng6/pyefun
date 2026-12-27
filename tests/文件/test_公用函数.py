@@ -81,6 +81,38 @@ def test_异常提示(类型, 原信息, 提示):
     assert 公用.类型中文化("自定义") == "自定义"
 
 
+def test_异常提示保留长消息及多行匹配顺序():
+    字段 = str([f"field_{i:04d}" for i in range(500)])
+    for 类型 in ("TypeError", "AttributeError"):
+        assert 公用.提示(类型=类型, 原信息=字段) == 类型 + "：" + 字段
+    缺参 = "run() missing 1 required positional argument: 'n'"
+    取项 = "'int' object is not subscriptable"
+    assert 公用.提示("TypeError", 取项 + "\n" + 字段) == "整数变量不支持按索引取项"
+    assert 公用.提示("TypeError", 缺参 + "\n" + 取项) == "整数变量不支持按索引取项"
+    assert 公用.提示("TypeError", 字段 + "\n" + 缺参) == "TypeError：" + 字段 + "\n" + 缺参
+    assert (
+        公用.提示("TypeError", 缺参 + "\n" + 缺参)
+        == "函数“run()”需要“n”参数\n函数“run()”需要“n”参数"
+    )
+    assert (
+        公用.提示("AttributeError", 字段 + "\n'bool' object has no attribute 'x'")
+        == "真假变量没有属性‘x’"
+    )
+
+
+def test_异常提示尊重文本子类的引号判断():
+    class 自定义消息(str):
+        def __contains__(self, 片段):
+            assert 片段 == "'"
+            return False
+
+    for 类型, 信息 in (
+        ("TypeError", "'int' object is not subscriptable"),
+        ("AttributeError", "'bool' object has no attribute 'x'"),
+    ):
+        assert 公用.提示(类型, 自定义消息(信息)) == 类型 + "：" + 信息
+
+
 def test_动态导包和缺失依赖(monkeypatch, capsys):
     assert 公用._动态导包("json") is json
     assert 公用._动态导包("json.decoder") is json.decoder

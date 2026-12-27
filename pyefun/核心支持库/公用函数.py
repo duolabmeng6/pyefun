@@ -106,8 +106,20 @@ def 报错信息(例外: Exception) -> list[str]:
 
 # 同行任一单引号能匹配时，首个单引号也能匹配，贪婪分组会吸收中间的引号。
 # 每行只从首个引号尝试一次，避免缺少后缀时从每个引号重复扫描整行。
-_不可取项 = re.compile(r"(?m)^[^'\n]*+'(.*)' object is not subscriptable")
-_缺少属性 = re.compile(r"(?m)^[^'\n]*+'(.*)' object has no attribute '(.*)'")
+_取项字样 = "' object is not subscriptable"
+_属性字样 = "' object has no attribute '"
+_缺参字样 = " missing 1 required positional argument: '"
+_不可取项 = re.compile(r"(?m)^[^'\n]*+'(.*)" + _取项字样)
+_缺少属性 = re.compile(r"(?m)^[^'\n]*+'(.*)" + _属性字样 + "(.*)'")
+_参数缺失 = re.compile("(.*)" + _缺参字样 + "(.*)'")
+_拼接类型错误 = re.compile(r'can only concatenate str \(not "(.*)"\) to str')
+
+
+def _含异常字样(原信息: str, 字样: str) -> bool:
+    # 长消息的类型说明常在末尾。末尾没找到时再从头查，避免倒扫整段附加信息。
+    if type(原信息) is not str or (len(原信息) > 256 and 原信息.find(字样, -128) != -1):
+        return True
+    return 字样 in 原信息
 
 
 def 提示(类型: str, 原信息: str) -> str:
@@ -133,23 +145,21 @@ def 提示(类型: str, 原信息: str) -> str:
     if 类型 == "KeyError":
         return "字典中不存在此键：" + 原信息
     if 类型 == "TypeError":
-        模式 = r'can only concatenate str \(not "(.*)"\) to str'
-        if re.match(模式, 原信息):
-            return re.sub(模式, r"字符串只能拼接字符串，请将“\1”先用 str() 转换", 原信息)
-        匹配 = _不可取项.search(原信息) if "'" in 原信息 else None
-        if 匹配:
-            return f"{类型中文化(匹配.group(1))}{报错_按索引取项}"
-        参数缺失 = "(.*) missing 1 required positional argument: '(.*)'"
-        if re.match(参数缺失, 原信息):
-            return re.sub(参数缺失, r"函数“\1”需要“\2”参数", 原信息)
+        if _拼接类型错误.match(原信息):
+            return _拼接类型错误.sub(r"字符串只能拼接字符串，请将“\1”先用 str() 转换", 原信息)
+        if "'" in 原信息 and _含异常字样(原信息, _取项字样):
+            if 匹配 := _不可取项.search(原信息):
+                return f"{类型中文化(匹配.group(1))}{报错_按索引取项}"
+        if _含异常字样(原信息, _缺参字样) and _参数缺失.match(原信息):
+            return _参数缺失.sub(r"函数“\1”需要“\2”参数", 原信息)
     if 类型 == "IndexError" and 原信息 == "list index out of range":
         return 报错_列表索引
     if 类型 == "AttributeError":
         if 原信息 == "__enter__":
             return "需要添加此属性：" + 原信息 + 参考_enter
-        匹配 = _缺少属性.search(原信息) if "'" in 原信息 else None
-        if 匹配:
-            return f"{类型中文化(匹配.group(1))}{报错_无属性}‘{匹配.group(2)}’"
+        if "'" in 原信息 and _含异常字样(原信息, _属性字样):
+            if 匹配 := _缺少属性.search(原信息):
+                return f"{类型中文化(匹配.group(1))}{报错_无属性}‘{匹配.group(2)}’"
     if 类型 == "FileNotFoundError":
         return re.sub(
             r"\[Errno 2\] No such file or directory: '(.*)'", r"没找到文件或路径：‘\1’", 原信息
@@ -159,19 +169,21 @@ def 提示(类型: str, 原信息: str) -> str:
     return 类型 + "：" + 原信息
 
 
+_类型中文名 = {
+    "NoneType": "空变量",
+    "int": "整数变量",
+    "bool": "真假变量",
+    "function": "函数",
+}
+
+
 def 类型中文化(类型: str) -> str:
     """返回类型的中文说明，未收录的类型名原样返回。
 
     Args:
         类型: Python 类型名文本，例如传入 `int` 可得到“整数变量”。
     """
-    中英表 = {
-        "NoneType": "空变量",
-        "int": "整数变量",
-        "bool": "真假变量",
-        "function": "函数",
-    }
-    return 中英表.get(类型, 类型)
+    return _类型中文名.get(类型, 类型)
 
 
 def 异常处理返回类型逻辑型(

@@ -108,11 +108,24 @@ def 编码_URL编码(内容: str | bytes) -> str | Literal[False]:
         return parse.quote(内容)
 
     if len(数据) > 64:
-        转义数 = len(数据.translate(None, _URL保留))
-        if not 转义数:
+        待转义 = 数据.translate(None, _URL保留)
+        if not 待转义:
             return 数据.decode("ascii")
-        if 转义数 == len(数据):
+        if len(待转义) == len(数据):
             return "%" + 数据.hex("%").upper()
+        # 只为少数几种字节批量替换。后面有新种类时，仍按完整的字节表编码。
+        种类 = set(待转义[:64]) if len(数据) >= 1024 and len(待转义) * 5 <= len(数据) else None
+        if 种类 and (len(种类) > 16 or 待转义.translate(None, bytes(种类))):
+            种类 = None
+        del 待转义
+        if 种类:
+            # 先处理原文里的 %，避免后面写出的 %XX 再次转义。
+            if ord("%") in 种类:
+                数据 = 数据.replace(b"%", b"%25")
+                种类.remove(ord("%"))
+            for 值 in 种类:
+                数据 = 数据.replace(bytes([值]), _URL字节表[值].encode("ascii"))
+            return 数据.decode("ascii")
     # 混排路径直接按字节查表输出原字符或 %XX，无须建立逐字节的字符串列表。
     return _按表解码(数据, "strict", _URL字节表)[0]
 

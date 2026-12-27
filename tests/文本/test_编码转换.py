@@ -147,6 +147,18 @@ def test_URL字节表与大小写转义():
             assert 编码.编码_URL解码(码) == 编码.编码_URL解码(码.encode()) == unquote(码)
 
 
+def test_URL长路径的少量转义只编码一次():
+    from urllib.parse import quote
+
+    目录 = "abc/2026/" * 200
+    for 后缀 in ("空 格+%20%2f", "%%% /%25", "?#&=\0", "📦.txt"):
+        路径 = 目录 + 后缀
+        assert 编码.编码_URL编码(路径) == 编码.编码_URL编码(路径.encode()) == quote(路径)
+    for 后缀 in (b"\x00\xfe/\xff%", b" " * 128 + b"?", bytes(range(16)), bytes(range(17))):
+        路径字节 = 目录.encode() + 后缀
+        assert 编码.编码_URL编码(路径字节) == quote(路径字节)
+
+
 def test_URL长路径保留原文和畸形转义():
     from urllib.parse import unquote
 

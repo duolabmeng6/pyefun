@@ -107,6 +107,16 @@ _地址格式 = re.compile(r"(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?![0-9.])"
 _端点格式 = re.compile(rf"{_地址格式.pattern}:[0-9]{{1,5}}(?!\d)")
 # 先定位号段，便于正则引擎跳到 1。回看中的两位为已匹配的号段，仍排除前一个 Unicode 数字。
 _手机格式 = re.compile(r"1[3-9](?<!\d..)[0-9]{9}(?!\d)")
+_电话格式 = re.compile(r"(?<!\d)[0-9]{3,4}[\s-]?[0-9]{7,8}(?!\d)")
+_QQ格式 = re.compile(r"(?<!\d)[1-9][0-9]{4,10}(?!\d)")
+_邮编格式 = re.compile(r"(?<!\d)[0-9]{6}(?!\d)")
+_身份证格式 = re.compile(r"(?<!\d)[1-9][0-9]{13,16}[0-9Xx](?![0-9Xx])")
+_数字归零 = bytes.maketrans(b"123456789", b"000000000")
+_邮编起点 = re.compile(b"0" * 6 + b"+")
+_QQ起点 = re.compile(b"0" * 5 + b"+")
+_身份证起点 = re.compile(b"0" * 14 + b"+")
+# 预看区号后是否有七位数字。只跳过本段数字，不能吞掉分隔符后的下一个候选。
+_电话起点 = re.compile(b"000(?=0?[^0]?0000000)0*")
 
 
 def strCut(内容: str, 表达式: str) -> str:
@@ -385,13 +395,36 @@ def 文本_取IP地址(欲处理文本: str) -> list[str] | None:
     ] or None
 
 
+def _查找号码(原文: str, 格式: re.Pattern[str], 起点: re.Pattern[bytes]) -> list[str] | None:
+    """用连续的 ASCII 数字筛选候选起点，再按原文检查边界和分隔符。"""
+    if type(原文) is not str or len(原文) <= 256:
+        return 格式.findall(原文) or None
+    # 连续号码密集时直接批量匹配，省去逐项校验。
+    if 原文[:256].encode("ascii", "replace").translate(_数字归零).count(b"00000") >= 8:
+        return 格式.findall(原文) or None
+
+    结果 = []
+    块长 = 65536
+    for 开始 in range(0, len(原文), 块长):
+        结束 = 开始 + 块长
+        # 一个非 ASCII 码点对应一个问号，原文下标不变。多看 17 位以覆盖最长 18 位号码。
+        片段 = 原文[开始 : 结束 + 17].encode("ascii", "replace").translate(_数字归零)
+        for 候选 in 起点.finditer(片段):
+            位置 = 开始 + 候选.start()
+            if 位置 >= 结束:
+                break
+            if 匹配 := 格式.match(原文, 位置):
+                结果.append(匹配[0])
+    return 结果 or None
+
+
 def 文本_取电话号码(欲处理文本: str) -> list[str] | None:
     """提取带 3 至 4 位区号的固定电话号码，无匹配时返回 None。
 
     Args:
         欲处理文本: 区号和本地号码之间允许一个空白字符或短横线。结果保留原分隔符。
     """
-    return re.findall(r"(?<!\d)[0-9]{3,4}[\s-]?[0-9]{7,8}(?!\d)", 欲处理文本) or None
+    return _查找号码(欲处理文本, _电话格式, _电话起点)
 
 
 def 文本_取QQ号码(欲处理文本: str) -> list[str] | None:
@@ -400,7 +433,7 @@ def 文本_取QQ号码(欲处理文本: str) -> list[str] | None:
     Args:
         欲处理文本: 可以含多个号码。只按数字串格式筛选，不验证账号是否存在。
     """
-    return re.findall(r"(?<!\d)[1-9][0-9]{4,10}(?!\d)", 欲处理文本) or None
+    return _查找号码(欲处理文本, _QQ格式, _QQ起点)
 
 
 def 文本_取邮政编码(欲处理文本: str) -> list[str] | None:
@@ -409,7 +442,7 @@ def 文本_取邮政编码(欲处理文本: str) -> list[str] | None:
     Args:
         欲处理文本: 可包含多个邮编，邮编左右不能紧邻其他数字。以文本形式保留前导零。
     """
-    return re.findall(r"(?<!\d)[0-9]{6}(?!\d)", 欲处理文本) or None
+    return _查找号码(欲处理文本, _邮编格式, _邮编起点)
 
 
 def 文本_取身份证号码(欲处理文本: str) -> list[str] | None:
@@ -418,7 +451,7 @@ def 文本_取身份证号码(欲处理文本: str) -> list[str] | None:
     Args:
         欲处理文本: 允许末位使用 X 或 x 的原文。仅用于筛选候选串，不验证身份。
     """
-    return re.findall(r"(?<!\d)[1-9][0-9]{13,16}[0-9Xx](?![0-9Xx])", 欲处理文本) or None
+    return _查找号码(欲处理文本, _身份证格式, _身份证起点)
 
 
 def 文本_取双字节字符(欲处理文本: str) -> str:

@@ -94,16 +94,22 @@ _邮箱域名 = (
     "foxmail.com",
     "yeah.net",
 )
-_英文字母 = {0: re.compile(r"[a-zA-Z]+"), 1: re.compile(r"[A-Z]+"), 2: re.compile(r"[a-z]+")}
-_十进制数字 = _连续字符(r"\d")
+_筛选规则 = tuple[re.Pattern[str], tuple[int | None, ...], bytes]
+
+
+def _生成规则(字符集: str) -> _筛选规则:
+    """从同一组匹配规则生成 str.translate 和 bytes.translate 需要的两张表。"""
+    格式 = _连续字符(字符集)
+    保留 = tuple(i if 格式.fullmatch(chr(i)) else None for i in range(128))
+    删除 = bytes(i for i, 值 in enumerate(保留) if 值 is None)
+    return 格式, 保留, 删除
+
+
+_英文字母 = {0: _生成规则("[a-zA-Z]"), 1: _生成规则("[A-Z]"), 2: _生成规则("[a-z]")}
+_十进制数字 = _生成规则(r"\d")
 _双字节字符 = _连续字符(r"[^\x00-\xff]")
 # 排除 ASCII 和所有非十进制字符，剩余的是必须按原样保留的其他语言的十进制数字。
 _非ASCII十进制 = re.compile(r"[^\x00-\x7f\D]")
-_筛选表 = {
-    格式: tuple(i if 格式.fullmatch(chr(i)) else None for i in range(128))
-    for 格式 in (*_英文字母.values(), _十进制数字)
-}
-_删除表 = {格式: bytes(i for i, 值 in enumerate(表) if 值 is None) for 格式, 表 in _筛选表.items()}
 _邮箱格式 = re.compile(r"[a-zA-Z0-9_.+-]{1,64}@[a-zA-Z0-9.-]+\.[a-zA-Z]{1,63}")
 _网址格式 = re.compile(r"(?<![a-zA-Z0-9+.-])[a-zA-Z][a-zA-Z0-9+.-]*://\S+")
 _地址格式 = re.compile(rf"(?<![0-9.]){_IPv4格式.pattern}(?![0-9.])")
@@ -329,10 +335,10 @@ def 文本区分_只取字母(欲处理文本: str, type: int = 0) -> str | None
     Raises:
         ValueError: 类型不在 0 至 2 之间。
     """
-    格式 = _英文字母.get(type)
-    if 格式 is None:
+    规则 = _英文字母.get(type)
+    if 规则 is None:
         raise ValueError("type 应为 0、1 或 2")
-    return _按字符筛选(欲处理文本, 格式)
+    return _按字符筛选(欲处理文本, 规则)
 
 
 def 文本区分_只取数字(欲处理文本: str) -> str | None:
@@ -344,23 +350,30 @@ def 文本区分_只取数字(欲处理文本: str) -> str | None:
     return _按字符筛选(欲处理文本, _十进制数字)
 
 
-def _按字符筛选(原文: str, 格式: re.Pattern[str]) -> str | None:
+def _按字符筛选(原文: str, 规则: _筛选规则) -> str | None:
+    格式, 保留, 删除 = 规则
     if str.isascii(原文):
-        return str.translate(原文, _筛选表[格式]) or None
-    if 格式 is _十进制数字 and _非ASCII十进制.search(原文):
+        return str.translate(原文, 保留) or None
+    # 短字段直接找出匹配段，比编码后再过滤成本低。
+    if (
+        type(原文) is not str
+        or len(原文) <= 32
+        or (规则 is _十进制数字 and _非ASCII十进制.search(原文))
+    ):
         return "".join(格式.findall(原文)) or None
     # 目标字符均在 ASCII 内。分块限制长文中没有命中时的临时内存。
-    删除 = _删除表[格式]
     块长 = 65536
-    if type(原文) is str and len(原文) > 块长:
-        return (
-            "".join(_筛选ASCII(原文[i : i + 块长], 删除) for i in range(0, len(原文), 块长)) or None
-        )
-    return _筛选ASCII(原文, 删除) or None
+    if len(原文) <= 块长:
+        return _筛选ASCII(原文, 删除) or None
+    # 显式循环避免短编号也为生成器准备闭包。
+    片段 = []
+    for i in range(0, len(原文), 块长):
+        片段.append(_筛选ASCII(原文[i : i + 块长], 删除))
+    return "".join(片段) or None
 
 
 def _筛选ASCII(原文: str, 删除: bytes) -> str:
-    return str.encode(原文, "ascii", "ignore").translate(None, 删除).decode("ascii")
+    return 原文.encode("ascii", "ignore").translate(None, 删除).decode("ascii")
 
 
 def 判断文本(文本: str, 关键字: str | Iterable[str]) -> bool:

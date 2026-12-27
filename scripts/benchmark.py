@@ -1,9 +1,11 @@
-"""对照固定的候选版提交与当前源码。仅使用本地 Git 对象和临时目录。"""
+"""对照指定提交与当前源码。仅使用本地 Git 对象和临时目录。"""
 
 from __future__ import annotations
 
+import argparse
 import importlib
 import io
+import json
 import platform
 import statistics
 import subprocess
@@ -151,23 +153,149 @@ def compare_excel(path: Path, old_table: type, new_table: type):
             )
 
 
+def core_cases(ef: ModuleType):
+    """每项处理同一批 1000 条合成订单。输入准备和比较结果均不计时。"""
+    from urllib.parse import quote
+
+    dates = [f"2026-12-{i % 28 + 1:02} 10:{i // 60:02}:{i % 60:02}" for i in range(1000)]
+    times = [ef.创建日期时间(s) for s in dates]
+    rows = [{"编号": i, "时间": s, "状态": "正在配送"} for i, s in enumerate(dates)]
+    records = [ef.json到文本(row) for row in rows]
+    lines = [
+        f"{s} 订单[{i:08}] 北京仓 已发货 192.0.2.{i % 250}:8080 数量={i % 40} "
+        + ("邮编=100000 电话=010-12345678 手机=13900000000" if i % 50 == 0 else "自提")
+        for i, s in enumerate(dates)
+    ]
+    log = "\n".join(lines)
+    prices = [str(i) + ("", ".50", "e-2")[i % 3] for i in range(len(rows))]
+    paths = [f"订单/上海仓/{i:08} 配送中.txt" for i in range(len(rows))]
+    encoded = [quote(s) for s in paths]
+    widths = [f"订单ＡＢＣ－{i:08}　数量：１２" for i in range(len(rows))]
+    addresses = [f"service{i}@example.org" for i in range(len(rows))]
+    phones = [f"139{i:08}" for i in range(len(rows))]
+
+    def sort():
+        items = ef.数组(range(len(rows) - 1, -1, -1))
+        items.从小到大()
+        return items.取所有成员()
+
+    return {
+        "整数转换": lambda: [ef.到整数(s) for s in prices],
+        "数组排序": sort,
+        "字典合并": lambda: ef.列表_合并为字典(dates, prices),
+        "取文件名": lambda: [ef.文件_取文件名(s, False) for s in paths],
+        "日期解析": lambda: [ef.创建日期时间(s).取时间戳() for s in dates],
+        "日期排版": lambda: [t.到文本("YYYY年MM月DD日 HH:mm:ss") for t in times],
+        "日期到时间戳": lambda: [ef.日期到时间戳(s) for s in dates],
+        "JSON 写入": lambda: [ef.json到文本(row) for row in rows],
+        "JSON 读取": lambda: [ef.json加载(s) for s in records],
+        "手机与邮箱校验": lambda: (
+            [ef.正则匹配手机号码(s) for s in phones],
+            [ef.正则匹配邮箱(s) for s in addresses],
+        ),
+        "号码提取": lambda: (
+            ef.文本_取电话号码(log),
+            ef.文本_取手机号码(log),
+            ef.文本_取邮政编码(log),
+            ef.文本_取QQ号码(log),
+            ef.文本_取身份证号码(log),
+        ),
+        "地址与端口": lambda: (ef.文本_取IP地址(log), ef.文本_取IP跟端口(log)),
+        "批量取中间": lambda: ef.文本_取中间_批量(log, "[", "]"),
+        "筛选字母与数字": lambda: (ef.文本区分_只取字母(log), ef.文本区分_只取数字(log)),
+        "提取汉字": lambda: ef.文本_取出文本中汉字(log),
+        "全角转半角": lambda: [ef.到半角(s) for s in widths],
+        "半角转全角": lambda: [ef.到全角(s) for s in paths],
+        "URL 编码": lambda: [ef.编码_URL编码(s) for s in paths],
+        "URL 解码": lambda: [ef.编码_URL解码(s) for s in encoded],
+    }
+
+
+def core_sample(ef, root, imported, star):
+    """在各自的解释器中计时，防止延迟导入的代码串到另一个版本。"""
+    from hashlib import sha256
+
+    assert Path(ef.__file__).resolve().parent == Path(root) / "pyefun"
+    tasks = core_cases(ef)
+    results = {name: task() for name, task in tasks.items()}
+    digest = sha256(repr((ef.__all__, results)).encode()).hexdigest()
+
+    def batch():
+        for task in tasks.values():
+            task()
+
+    times = {"导入根包": imported, "含星号导入": star}
+    times.update({name: measure(task, ())() for name, task in tasks.items()})
+    times["整批实测"] = measure(batch, ())()
+    print(json.dumps([digest, times]))
+
+
+# 只导入 sys 和 time 后开始计时。-S 确保使用内置日期实现，不加载 Pendulum。
+_CORE = """
+import sys, time
+sys.path.insert(0, sys.argv[1])
+start = time.perf_counter_ns()
+import pyefun
+imported = time.perf_counter_ns()
+exec("from pyefun import *", {})
+star = time.perf_counter_ns()
+sys.path.insert(0, sys.argv[2])
+from benchmark import core_sample
+core_sample(pyefun, sys.argv[1], (imported - start) / 1000, (star - start) / 1000)
+"""
+
+
+def compare_core(previous: Path):
+    samples = [[], []]
+    digest = None
+    for i in range(7):
+        for j in (i % 2, 1 - i % 2):
+            path = (previous, ROOT)[j]
+            result, sample = json.loads(
+                subprocess.check_output(
+                    [sys.executable, "-I", "-S", "-X", "utf8", "-c", _CORE, path, ROOT / "scripts"]
+                )
+            )
+            if digest is not None and result != digest:
+                raise ValueError("根包公开清单或批处理结果不一致")
+            digest = result
+            samples[j].append(sample)
+    for name in samples[0][0]:
+        a, b = (statistics.median(s[name] for s in group) for group in samples)
+        label = "新进程" if name in ("导入根包", "含星号导入") else "1000 条订单"
+        print(f"| {name} | {label} | {a:.2f} | {b:.2f} | {a / b:.2f}× |")
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--core", action="store_true", help="用纯标准库实测冷启动和订单批处理")
+    parser.add_argument("--base", help="本地可信的 Git 版本，默认用各自优化前的基线")
+    args = parser.parse_args()
+    default = "15f32f23e5ff28e9d17ca9559afc0ccf344af5be" if args.core else BASE
+    base = subprocess.check_output(
+        ["git", "rev-parse", "--verify", "--end-of-options", (args.base or default) + "^{commit}"],
+        cwd=ROOT,
+        text=True,
+    ).strip()
     archive = subprocess.check_output(
-        ["git", "archive", "--format=zip", BASE, "pyefun", "pyproject.toml"], cwd=ROOT
+        ["git", "archive", "--format=zip", base, "pyefun", "pyproject.toml"], cwd=ROOT
     )
     with TemporaryDirectory() as checkout, TemporaryDirectory() as data:
         with zipfile.ZipFile(io.BytesIO(archive)) as files:
             files.extractall(checkout)
-        (old, old_table), (new, new_table) = load(Path(checkout).resolve()), load(ROOT)
-        assert old.__all__ == new.__all__
         print(
-            platform.python_implementation(), platform.python_version(), platform.system(), BASE[:7]
+            platform.python_implementation(), platform.python_version(), platform.system(), base[:7]
         )
         print("| 命令 | 输入 | 基线 μs | 当前 μs | 基线 / 当前 |")
         print("| --- | --- | ---: | ---: | ---: |")
-        for name, label, args in cases(Path(data)):
+        if args.core:
+            compare_core(Path(checkout).resolve())
+            return
+        (old, old_table), (new, new_table) = load(Path(checkout).resolve()), load(ROOT)
+        assert old.__all__ == new.__all__
+        for name, label, inputs in cases(Path(data)):
             before, after = getattr(old, name), getattr(new, name)
-            compare(name, label, args, before, after)
+            compare(name, label, inputs, before, after)
         compare_excel(Path(data) / "订单.xlsx", old_table, new_table)
 
 

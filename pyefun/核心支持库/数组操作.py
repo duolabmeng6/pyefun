@@ -108,7 +108,7 @@ class 数组:
         Raises:
             IndexError: 某个列表或元组没有指定字段。
         """
-        self.排序(reverse=True, key=_排序键(下标))
+        self.排序(reverse=True, key=_排序键(self, 下标))
 
     def 从小到大(self, 下标: int = 0) -> None:
         """原地升序排列。元组及列表按指定下标的值比较。
@@ -119,7 +119,7 @@ class 数组:
         Raises:
             IndexError: 某个列表或元组没有指定字段。
         """
-        self.排序(key=_排序键(下标))
+        self.排序(key=_排序键(self, 下标))
 
     def 取所有成员(self) -> list[Any]:
         """返回内部列表，调用者可直接修改。"""
@@ -130,10 +130,28 @@ class 数组:
         self.val = []
 
 
-def _排序键(下标: int) -> Callable[[Any], Any]:
-    """只对元组和列表取子成员，字符串等直接比较。"""
-    子序列 = (tuple, list)
-    return lambda 项: 项[下标] if isinstance(项, 子序列) else 项
+_子序列 = (tuple, list)
+
+
+def _成员同类(成员: list[Any], 类型: type) -> bool:
+    # 调用者可通过取所有成员随时修改列表，不能缓存类型或只判断首项。
+    for 项 in 成员:
+        if type(项) is not 类型:
+            return False
+    return True
+
+
+def _排序键(对象: 数组, 下标: int) -> Callable[[Any], Any] | None:
+    """同类内置成员交给列表直接排序或按列取值，混排和子类仍逐项判断。"""
+    if type(对象) is 数组 and type(对象.val) is list and 对象.val:
+        类型 = type(对象.val[0])
+        if 类型 is int or 类型 is str or 类型 is float or 类型 is bytes:
+            if _成员同类(对象.val, 类型):
+                return None
+        elif (类型 is tuple or 类型 is list) and type(下标) is int:
+            if _成员同类(对象.val, 类型):
+                return _取子项(下标)
+    return lambda 项: 项[下标] if isinstance(项, _子序列) else 项
 
 
 def 字典_取值并删除(字典: dict, 键: Any, 失败返回值: Any = None) -> Any:

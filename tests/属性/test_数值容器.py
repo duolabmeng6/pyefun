@@ -236,3 +236,38 @@ def test_同种子同调用顺序可重放且抽样不替换(种子, 起点, 数
             容器.数组_取随机成员数组(样本, 数量 + 1)
     finally:
         random.setstate(原状态)
+
+
+@pytest.mark.parametrize("列", [tuple, list])
+def test_同类行排序保留原对象与重复项顺序(列):
+    行 = [列((i, i % 7)) for i in range(100)]
+    for 倒序 in (True, False):
+        包装 = 容器.数组(行)
+        内部 = 包装.取所有成员()
+        (包装.从大到小 if 倒序 else 包装.从小到大)(下标=-1)
+        assert 内部 is 包装.取所有成员()
+        预期 = sorted(行, key=lambda 项: 项[-1], reverse=倒序)
+        assert all(甲 is 乙 for 甲, 乙 in zip(内部, 预期, strict=True))
+        with pytest.raises(IndexError):
+            包装.从小到大(下标=2)
+        assert 内部 == 预期
+
+
+def test_排序检查末项与自定义子类():
+    class 行(list):
+        def __getitem__(self, 键):
+            return -super().__getitem__(键)
+
+    for 末项 in ([50, -1], (50, -1), 行([50, 1])):
+        包装 = 容器.数组([*range(128), 末项])
+        包装.从小到大(下标=1)
+        assert 包装.取所有成员() == [末项, *range(128)]
+
+    class 自定义(容器.数组):
+        def 排序(self, **选项):
+            assert 选项["key"]([1, 0]) == 0
+            super().排序(**选项)
+
+    包装 = 自定义(range(20))
+    包装.从大到小(下标=1)
+    assert 包装.取所有成员() == list(range(19, -1, -1))

@@ -176,10 +176,15 @@ def 到全角(欲变换的文本: str) -> str:
     Args:
         欲变换的文本: 需转换的混排文本，汉字和换行等控制字符保留原样。
     """
-    if type(欲变换的文本) is str and len(欲变换的文本) >= 32:
+    if type(欲变换的文本) is str and (长度 := len(欲变换的文本)) >= 16:
         if 欲变换的文本.isascii():
-            return _按表解码(欲变换的文本.encode("ascii"), "strict", _ASCII转全角)[0]
-        if len(欲变换的文本) >= 4096:
+            # 纯控制字符由 translate 直接复制更快。长日志可能以换行或制表符开头，
+            # 多看开头的几个字符来选择算法，两种路径都会处理全文。
+            if 欲变换的文本[0].isprintable() or (
+                长度 >= 4096 and any(map(str.isprintable, 欲变换的文本[:16]))
+            ):
+                return _按表解码(欲变换的文本.encode("ascii"), "strict", _ASCII转全角)[0]
+        elif 长度 >= 4096:
             return _长文转换(欲变换的文本, _全角表, _全角替换)
     return 欲变换的文本.translate(_全角表)
 

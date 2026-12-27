@@ -38,6 +38,19 @@ def test_日期与偏移不受本地时区影响(文本, 标准结果, 时区名
         assert 结果.tzinfo is timezone.utc
 
 
+@pytest.mark.parametrize("文本,标准结果,时区名", _样本)
+def test_公开入口的完整日期与补全日期都使用原规则(monkeypatch, 文本, 标准结果, 时区名):
+    from pyefun import 创建日期时间, 日期到时间戳
+    from pyefun.核心支持库 import 日期时间操作
+
+    monkeypatch.setattr(日期时间操作, "_兼容库", lambda: None)
+    日期 = 创建日期时间(文本)
+    结果 = 日期.datetime()
+    assert (结果.isoformat(), 结果.tzname()) == (标准结果, 时区名)
+    经过 = datetime.fromisoformat(标准结果) - datetime(1970, 1, 1, tzinfo=timezone.utc)
+    assert 日期到时间戳(文本) == 日期.取时间戳() == 经过.days * 86400 + 经过.seconds
+
+
 def test_now返回当前UTC时刻():
     起点 = datetime.now(timezone.utc)
     结果 = _解析("now")

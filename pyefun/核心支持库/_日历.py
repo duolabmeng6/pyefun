@@ -33,6 +33,11 @@ def _设置语言(名称: str) -> None:
     _语言 = 语言
 
 
+def _时间戳转UTC(秒: int) -> datetime:
+    # timedelta 的前两项是天、秒。按纪元直接加秒，不受平台时间戳范围和系统闰秒表影响。
+    return _纪元 + timedelta(0, 秒)
+
+
 def _当地时间(值: _时刻) -> _时刻:
     # 重叠时取较晚的时刻，跳过的钟点按跳变幅度向前移，均沿用原接口约定。
     if isinstance(值.tzinfo, ZoneInfo):
@@ -48,7 +53,7 @@ class _时刻(datetime):
     @classmethod
     def 创建(cls, 输入: str | int) -> Self:
         if isinstance(输入, int):
-            时间 = (_纪元 + timedelta(seconds=输入)).astimezone(ZoneInfo("Asia/Shanghai"))
+            时间 = _时间戳转UTC(输入).astimezone(ZoneInfo("Asia/Shanghai"))
         elif type(输入) is str and (匹配 := _标准日期.fullmatch(输入)):
             # 完整日期无需补全或逐项拷贝。给无偏移文本补 UTC 后缀，直接构造子类。
             偏移名 = 匹配[1]

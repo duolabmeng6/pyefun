@@ -14,7 +14,7 @@ from importlib import import_module
 from types import ModuleType
 from typing import TYPE_CHECKING, Self
 
-from ._日历 import _区间, _时刻, _标准日期, _设置语言
+from ._日历 import _时间戳转UTC, _区间, _时刻, _标准日期, _设置语言
 from ._日历 import _纪元 as _UTC纪元
 from ._时间格式 import _数字排版
 
@@ -47,6 +47,37 @@ def _兼容库() -> ModuleType | None:
         if 错误.name != "pendulum":
             raise
         return None
+
+
+def _选装时间戳(库: ModuleType, 秒: int) -> DateTime:
+    """只在原版 Pendulum 上直接换算，定制方法、整数子类和越界错误仍交给原库。"""
+    if (
+        type(秒) is int
+        and getattr(库, "__name__", None) == "pendulum"
+        and getattr(库.datetime, "__module__", None) == "pendulum"
+        and getattr(库.timezone, "__module__", None) == "pendulum"
+        and getattr(库.DateTime, "__module__", None) == "pendulum.datetime"
+        and getattr(库.DateTime.add, "__module__", None) == "pendulum.datetime"
+        and getattr(库.DateTime.in_timezone, "__module__", None) == "pendulum.datetime"
+    ):
+        try:
+            当地 = _时间戳转UTC(秒).astimezone(库.timezone("Asia/Shanghai"))
+        except OverflowError:
+            pass  # 保留原库的越界异常信息。
+        else:
+            # 夏令时回拨会出现两个相同的钟面时间，fold 区分它们。
+            return 库.DateTime(
+                当地.year,
+                当地.month,
+                当地.day,
+                当地.hour,
+                当地.minute,
+                当地.second,
+                tzinfo=当地.tzinfo,
+                fold=当地.fold,
+            )
+    起点 = 库.datetime(1970, 1, 1, tz="UTC")
+    return 起点.add(seconds=秒).in_timezone("Asia/Shanghai")
 
 
 def _选装时刻(库: ModuleType, 文本: str) -> DateTime:
@@ -120,8 +151,7 @@ class 日期时间:
         if pendulum is None:
             self.t = _时刻.now(_UTC) if type(str) is _str and str == "now" else _时刻.创建(str)
         elif isinstance(str, int):
-            起点 = pendulum.datetime(1970, 1, 1, tz="UTC")
-            self.t = 起点.add(seconds=str).in_timezone("Asia/Shanghai")
+            self.t = _选装时间戳(pendulum, str)
         else:
             self.t = _选装时刻(pendulum, str)
 

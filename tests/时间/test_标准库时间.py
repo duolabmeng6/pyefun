@@ -73,6 +73,36 @@ def test_标准库上海时间往返(秒):
     assert _时刻.创建(秒).int_timestamp == 秒
 
 
+def test_选装时间库保留上海时区及回拨前后的两个时刻():
+    库 = pytest.importorskip("pendulum")
+    原点 = 库.datetime(1970, 1, 1, tz="UTC")
+    for 秒 in (-62_135_596_800, -2_208_988_800, -1, 0, 684865800, 684869400, 253_402_271_999):
+        原值 = 原点.add(seconds=秒).in_timezone("Asia/Shanghai")
+        结果 = 日期.创建日期时间(timestr=秒).datetime()
+        assert type(结果) is 库.DateTime
+        assert 结果.isoformat() == 原值.isoformat()
+        assert 结果.fold == 原值.fold
+        assert 结果.timezone_name == 原值.timezone_name
+        assert 结果.int_timestamp == 原值.int_timestamp == 秒
+    for 越界秒 in (-62_135_596_801, 253_402_272_000, 2**90):
+        with pytest.raises(OverflowError) as 原错误:
+            原点.add(seconds=越界秒).in_timezone("Asia/Shanghai")
+        with pytest.raises(OverflowError) as 错误:
+            日期.创建日期时间(越界秒)
+        assert 错误.value.args == 原错误.value.args
+
+
+def test_选装时间库保留自定义加秒行为(monkeypatch):
+    库 = pytest.importorskip("pendulum")
+    原加法 = 库.DateTime.add
+
+    def 加秒(self, *, seconds):
+        return 原加法(self, seconds=seconds + 1)
+
+    monkeypatch.setattr(库.DateTime, "add", 加秒)
+    assert 日期.创建日期时间(10).取时间戳() == 11
+
+
 @given(
     st.integers(-2_208_988_800, 4_102_444_800),
     st.integers(-36, 36),

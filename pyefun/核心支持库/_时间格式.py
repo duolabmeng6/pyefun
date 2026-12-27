@@ -2,6 +2,7 @@
 
 import re
 from datetime import datetime, timedelta
+from functools import lru_cache
 
 _月份 = (
     "January February March April May June July August September October November December".split()
@@ -32,6 +33,36 @@ _标记 = re.compile(
 )
 
 
+_数字字段 = {
+    "Y": "{0}",
+    "YYYY": "{0}",
+    "M": "{1}",
+    "MM": "{1:02}",
+    "D": "{2}",
+    "DD": "{2:02}",
+    "H": "{3}",
+    "HH": "{3:02}",
+    "m": "{4}",
+    "mm": "{4:02}",
+    "s": "{5}",
+    "ss": "{5:02}",
+    "h": "{6}",
+    "hh": "{6:02}",
+}
+
+
+@lru_cache(maxsize=128)
+def _数字模板(模板: str) -> str | None:
+    """只复用数字字段的排版规则，日期、语言和时区不进入缓存。"""
+    # 花括号在原模板中是普通文字，不能让 format 将它们解释成占位符。
+    if "{" in 模板 or "}" in 模板:
+        return None
+    try:
+        return _标记.sub(lambda 匹配: _数字字段[匹配[0]], 模板)
+    except KeyError:
+        return None  # 转义、星期、时区等交给完整规则。
+
+
 def _序数(数: int, 中文: bool) -> str:
     """英文序数在 11、12、13 结尾时统一使用 th。"""
     if 中文:
@@ -40,12 +71,18 @@ def _序数(数: int, 中文: bool) -> str:
     return f"{数}{后缀}"
 
 
+_无时区纪元 = datetime(1970, 1, 1)
+_零偏移 = timedelta()
+_一分钟 = timedelta(minutes=1)
+
+
 def _时区标记(时间: datetime, 标记: str) -> str:
     """区分地区名、当地简称与数值偏移，时间戳向下取整到秒或毫秒。"""
-    偏移 = 时间.utcoffset() or timedelta()
+    偏移 = 时间.utcoffset() or _零偏移
     if 标记 in ("X", "x"):
-        间隔 = 时间.replace(tzinfo=None) - datetime(1970, 1, 1) - 偏移
-        return str(间隔 // timedelta(milliseconds=1000 if 标记 == "X" else 1))
+        间隔 = 时间.replace(tzinfo=None) - _无时区纪元 - 偏移
+        整秒 = 间隔.days * 86400 + 间隔.seconds
+        return str(整秒 if 标记 == "X" else 整秒 * 1000 + 间隔.microseconds // 1000)
     if 标记 in ("z", "zz"):
         名称 = 时间.tzname() or "UTC"
         if 名称.startswith(("UTC+", "UTC-")):
@@ -53,8 +90,8 @@ def _时区标记(时间: datetime, 标记: str) -> str:
         if 标记 == "z":
             return getattr(时间.tzinfo, "key", None) or 名称
         return 名称
-    时, 分 = divmod(abs(偏移) // timedelta(minutes=1), 60)
-    符号 = "-" if 偏移 < timedelta() else "+"
+    时, 分 = divmod(abs(偏移) // _一分钟, 60)
+    符号 = "-" if 偏移 < _零偏移 else "+"
     分隔 = ":" if 标记 == "Z" else ""
     return f"{符号}{时:02}{分隔}{分:02}"
 
@@ -70,16 +107,21 @@ def _格式化(时间: datetime, 模板: str, 语言: str) -> str:
     年, 月, 日 = 时间.year, 时间.month, 时间.day
     时, 分, 秒 = 时间.hour, 时间.minute, 时间.second
     if 模板 == "YYYY-MM-DD HH:mm:ss":
-        return f"{年}-{月:02}-{日:02} {时:02}:{分:02}:{秒:02}"
+        return "%d-%02d-%02d %02d:%02d:%02d" % (年, 月, 日, 时, 分, 秒)
     if 模板 == "YYYY-MM-DD":
-        return f"{年}-{月:02}-{日:02}"
+        return "%d-%02d-%02d" % (年, 月, 日)
     if 模板 == "HH:mm:ss":
-        return f"{时:02}:{分:02}:{秒:02}"
+        return "%02d:%02d:%02d" % (时, 分, 秒)
     if 模板 in ("X", "x"):
         return _时区标记(时间, 模板)
 
     中文 = 语言 == "zh"
     本地 = _本地格式[语言]
+    模板 = 本地.get(模板, 模板)
+    if type(模板) is str and len(模板) <= 256:
+        排版 = _数字模板(模板)
+        if 排版 is not None:
+            return 排版.format(年, 月, 日, 时, 分, 秒, 时 % 12 or 12)
     周几 = 时间.weekday()
     周日为零 = (周几 + 1) % 7
     当地星期 = 周几 if 中文 else 周日为零
@@ -128,4 +170,4 @@ def _格式化(时间: datetime, 模板: str, 语言: str) -> str:
             return _格式化(时间, 本地[标记], 语言)
         return 标记
 
-    return _标记.sub(替换, 本地.get(模板, 模板))
+    return _标记.sub(替换, 模板)

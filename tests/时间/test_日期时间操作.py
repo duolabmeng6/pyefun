@@ -137,3 +137,18 @@ def test_按月和按天迭代():
 def test_无效日期和非日期对象(文本):
     with pytest.raises(ValueError):
         日期时间(文本)
+
+
+def test_中文预设一次排版年月日和时分秒(monkeypatch):
+    调用 = []
+    原格式化 = time.strftime
+    闰日 = time.struct_time((2024, 2, 29, 0, 5, 7, 3, 60, -1))
+
+    def 记录格式(格式, 时刻):
+        调用.append(格式)
+        return 原格式化(格式, 时刻)
+
+    monkeypatch.setattr(time, "localtime", lambda: 闰日)
+    monkeypatch.setattr(time, "strftime", 记录格式)
+    assert 取现行时间2(4) == "2024年02月29日00时05分07秒"
+    assert len(调用) == 1 and 调用[0].isascii()

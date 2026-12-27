@@ -369,6 +369,10 @@ def 取现行时间2(格式: int | str, 自定义: bool = False) -> str | None:
     时刻 = time.localtime()
     if 模板.isascii():
         return time.strftime(模板, 时刻)
+    if type(模板) is str and 模板 == _预设格式[4]:
+        # 一次取齐数字，仍由系统处理年份宽度，中文不交给 C 运行库。
+        年, 月, 日, 时, 分, 秒 = time.strftime("%Y %m %d %H %M %S", 时刻).split()
+        return f"{年}年{月}月{日}日{时}时{分}分{秒}秒"
     # Windows 3.11 的 C 运行库可能无法按当前区域设置处理中文格式字面量。
     # 保留连续的 ASCII 格式指令，非 ASCII 文本直接拼接。
     return "".join(

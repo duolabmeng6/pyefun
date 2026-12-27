@@ -10,6 +10,8 @@ from functools import cached_property
 from typing import Self
 from zoneinfo import ZoneInfo
 
+from ._时间格式 import _格式化
+
 _语言 = "en"
 _纪元 = datetime(1970, 1, 1, tzinfo=UTC)
 
@@ -103,7 +105,7 @@ class _时刻(datetime):
         return calendar.monthrange(self.year, self.month)[1]
 
     def to_date_string(self) -> str:
-        return f"{self.year}-{self.month:02}-{self.day:02}"
+        return "%d-%02d-%02d" % (self.year, self.month, self.day)
 
     def to_datetime_string(self) -> str:
         return self.format("YYYY-MM-DD HH:mm:ss")
@@ -113,8 +115,6 @@ class _时刻(datetime):
         return 文本.removesuffix("+00:00") + "Z" if self.tzinfo is UTC else 文本
 
     def format(self, fmt: str, locale: str | None = None) -> str:
-        from ._时间格式 import _格式化
-
         return _格式化(self, fmt, locale or _语言)
 
     def on(self, year: int, month: int, day: int) -> _时刻:

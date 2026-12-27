@@ -230,7 +230,7 @@ def core_sample(ef, root, imported, star):
     print(json.dumps([digest, times]))
 
 
-# 只导入 sys 和 time 后开始计时。-S 确保使用内置日期实现，不加载 Pendulum。
+# 只导入 sys 和 time 后开始计时。默认加 -S，选装环境在计时外核实日期对象。
 _CORE = """
 import sys, time
 sys.path.insert(0, sys.argv[1])
@@ -241,11 +241,16 @@ exec("from pyefun import *", {})
 star = time.perf_counter_ns()
 sys.path.insert(0, sys.argv[2])
 from benchmark import core_sample
+if not sys.flags.no_site:
+    import pendulum
+    if not isinstance(pyefun.创建日期时间("2026-12-01").datetime(), pendulum.DateTime):
+        raise RuntimeError("未使用选定的 Pendulum 日期实现")
 core_sample(pyefun, sys.argv[1], (imported - start) / 1000, (star - start) / 1000)
 """
 
 
-def compare_core(previous: Path):
+def compare_core(previous: Path, backend: str):
+    flags = ["-I"] if backend == "pendulum" else ["-I", "-S"]
     samples = [[], []]
     digest = None
     for i in range(7):
@@ -253,7 +258,7 @@ def compare_core(previous: Path):
             path = (previous, ROOT)[j]
             result, sample = json.loads(
                 subprocess.check_output(
-                    [sys.executable, "-I", "-S", "-X", "utf8", "-c", _CORE, path, ROOT / "scripts"]
+                    [sys.executable, *flags, "-X", "utf8", "-c", _CORE, path, ROOT / "scripts"]
                 )
             )
             if digest is not None and result != digest:
@@ -268,9 +273,25 @@ def compare_core(previous: Path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--core", action="store_true", help="用纯标准库实测冷启动和订单批处理")
+    parser.add_argument(
+        "--core",
+        nargs="?",
+        const="stdlib",
+        choices=("stdlib", "pendulum"),
+        help="实测冷启动和订单批处理，默认仅用标准库，可指定 pendulum 对照选装环境",
+    )
     parser.add_argument("--base", help="本地可信的 Git 版本，默认用各自优化前的基线")
     args = parser.parse_args()
+    backend = ""
+    if args.core == "pendulum":
+        from importlib.metadata import PackageNotFoundError, version
+
+        try:
+            backend = " Pendulum " + version("pendulum")
+        except PackageNotFoundError:
+            parser.error(
+                "缺少 Pendulum，请使用 uv run --locked --group verify python scripts/benchmark.py --core pendulum"
+            )
     default = "15f32f23e5ff28e9d17ca9559afc0ccf344af5be" if args.core else BASE
     base = subprocess.check_output(
         ["git", "rev-parse", "--verify", "--end-of-options", (args.base or default) + "^{commit}"],
@@ -284,12 +305,15 @@ def main():
         with zipfile.ZipFile(io.BytesIO(archive)) as files:
             files.extractall(checkout)
         print(
-            platform.python_implementation(), platform.python_version(), platform.system(), base[:7]
+            platform.python_implementation(),
+            platform.python_version(),
+            platform.system(),
+            base[:7] + backend,
         )
         print("| 命令 | 输入 | 基线 μs | 当前 μs | 基线 / 当前 |")
         print("| --- | --- | ---: | ---: | ---: |")
         if args.core:
-            compare_core(Path(checkout).resolve())
+            compare_core(Path(checkout).resolve(), args.core)
             return
         (old, old_table), (new, new_table) = load(Path(checkout).resolve()), load(ROOT)
         assert old.__all__ == new.__all__

@@ -191,3 +191,41 @@ def test_选装区间可序列化且不修改第三方原类():
     assert p.Interval.range is 旧方法
     with pytest.raises(ValueError):
         next(还原.range("days", 0))
+
+
+def test_内置当前时刻保留UTC和每次读取时钟():
+    from datetime import UTC
+
+    with patch.object(日期, "_兼容库", return_value=None):
+        开始 = datetime.now(UTC)
+        结果 = [
+            日期.now().datetime(),
+            日期.取现行时间().datetime(),
+            日期.创建日期时间("now").datetime(),
+        ]
+        结束 = datetime.now(UTC)
+    for 时刻 in 结果:
+        assert type(时刻) is _时刻
+        assert 时刻.tzinfo is UTC
+        assert 开始 <= 时刻 <= 结束
+
+
+def test_当前秒数每次重新取值并向下取整():
+    with patch.object(日期, "_兼容库", return_value=None), patch.object(日期, "time") as 时钟:
+        时钟.time_ns.side_effect = [-1, 0, 999_999_999, 1_000_000_000]
+        assert [日期.日期到时间戳() for _ in range(4)] == [-1, 0, 0, 1]
+
+
+def test_选装时间库时保留其当前时间():
+    class 自定义时间库:
+        class DateTime:
+            int_timestamp = 12345
+
+        @staticmethod
+        def parse(原文):
+            assert 原文 == "now"
+            return 自定义时间库.DateTime()
+
+    with patch.object(日期, "_兼容库", return_value=自定义时间库):
+        assert 日期.日期到时间戳() == 12345
+        assert 日期.now().取时间戳() == 12345

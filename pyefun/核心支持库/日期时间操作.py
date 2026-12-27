@@ -7,6 +7,7 @@ import time
 from builtins import str as _str
 from collections.abc import Iterable as Interval
 from copy import copy
+from datetime import UTC as _UTC
 from datetime import datetime as _datetime
 from functools import cache
 from importlib import import_module
@@ -79,7 +80,7 @@ class 日期时间:
     def __init__(self, str: str | int = "now") -> None:
         pendulum = _兼容库()
         if pendulum is None:
-            self.t = _时刻.创建(str)
+            self.t = _时刻.now(_UTC) if type(str) is _str and str == "now" else _时刻.创建(str)
         elif isinstance(str, int):
             起点 = pendulum.datetime(1970, 1, 1, tz="UTC")
             self.t = 起点.add(seconds=str).in_timezone("Asia/Shanghai")
@@ -323,7 +324,7 @@ def 日期到时间戳(str: str | int = "now") -> int:
     # 仅处理 UTC 和上海本地时间都能表示的整数秒，保留越界和子类行为。
     if type(str) is int and -62_135_596_800 <= str <= 253_402_271_999:
         return str
-    if type(str) is _str and 10 <= len(str) <= 32 and _标准日期.fullmatch(str):
+    if type(str) is _str and len(str) >= 10 and _标准日期.fullmatch(str):
         try:
             时刻 = _datetime.fromisoformat(str)
             差值 = 时刻 - (_UTC纪元 if 时刻.tzinfo else _纪元)
@@ -332,6 +333,9 @@ def 日期到时间戳(str: str | int = "now") -> int:
         else:
             # 无偏移文本一直按 UTC 解释，避免 timestamp() 使用系统本地时区。
             return 差值.days * 86_400 + 差值.seconds
+    if type(str) is _str and str == "now" and _兼容库() is None:
+        # 直接从系统时钟取 UTC 秒，整除与内置时刻一样向下取整。选装库可能有独立时钟。
+        return time.time_ns() // 1_000_000_000
     return 日期时间(str).取时间戳()
 
 

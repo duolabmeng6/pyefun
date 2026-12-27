@@ -153,19 +153,24 @@ def 编码_URL解码(内容: str | bytes) -> str | Literal[False]:
             return 内容
         if not 内容.isascii() or "\\" in 内容:
             return parse.unquote(内容)
-        # 首尾都密集时才值得批量转换。抽样只决定走哪种实现。
-        if len(内容) >= 2048 and 内容.count("%", 0, 128) >= 8 and 内容.count("%", -128) >= 8:
+        # 开头和中段的转义都密集时才值得批量转换。抽样只决定走哪种实现。
+        if (
+            len(内容) >= 1024
+            and 内容.count("%", 0, 128) >= 8
+            and 内容.count("%", len(内容) // 2, len(内容) // 2 + 128) >= 8
+        ):
             结果 = _解码长路径(内容)
             if 结果 is not None:
                 return 结果
-        数据 = 内容.replace("%", "\\x").encode("ascii")
-    elif type(内容) is bytes and b"\\" not in 内容:
-        if b"%" not in 内容:
+        # escape_decode 可以直接接收 ASCII 文本，省去中间字节串。
+        数据 = 内容.replace("%", "\\x")
+    elif type(内容) is bytes and ord("\\") not in 内容:
+        if ord("%") not in 内容:
             return 内容.decode("utf-8", "replace")
         if (
-            len(内容) >= 2048
-            and 内容.count(b"%", 0, 128) >= 8
-            and 内容.count(b"%", -128) >= 8
+            len(内容) >= 1024
+            and 内容.count(ord("%"), 0, 128) >= 8
+            and 内容.count(ord("%"), len(内容) // 2, len(内容) // 2 + 128) >= 8
             and 内容.isascii()
         ):
             结果 = _解码长路径(内容.decode("ascii"))

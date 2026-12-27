@@ -178,6 +178,18 @@ def test_URL长路径保留原文和畸形转义():
     assert 编码.编码_URL解码(前缀.encode() + b"\xe4%B8%AD") == unquote(前缀) + "中"
 
 
+def test_URL解码保留空字节和跨长度边界的转义():
+    from urllib.parse import unquote
+
+    路径 = "%41" * 12 + "x" * 4096 + "%2F" * 12
+    assert 编码.编码_URL解码(路径) == 编码.编码_URL解码(路径.encode()) == unquote(路径)
+    for 长度 in (64, 1023, 1024, 1025, 2047, 2048):
+        for 结尾 in ("%E4%B8%AD", "\x00%00+%FF", "%0\x00%25%", "%20%2", "=41%\r\n"):
+            前缀 = "%41" * ((长度 - len(结尾)) // 3)
+            路径 = 前缀.ljust(长度 - len(结尾), "/") + 结尾
+            assert 编码.编码_URL解码(路径) == 编码.编码_URL解码(路径.encode()) == unquote(路径)
+
+
 def test_URL保留孤立代理码点与子类行为():
     class 自定义文本(str):
         def encode(self, *args, **kwargs):

@@ -110,6 +110,7 @@ _英文字母 = {0: _生成规则("[a-zA-Z]"), 1: _生成规则("[A-Z]"), 2: _�
 _十进制数字 = _生成规则(r"\d")
 _双字节字符 = _连续字符(r"[^\x00-\xff]")
 _ASCII字节 = bytes(range(128))
+_非数字字节 = _十进制数字[2] + bytes(range(128, 256))
 # 排除 ASCII 和所有非十进制字符，剩余的是必须按原样保留的其他语言的十进制数字。
 _非ASCII十进制 = re.compile(r"[^\x00-\x7f\D]")
 _邮箱格式 = re.compile(r"[a-zA-Z0-9_.+-]{1,64}@[a-zA-Z0-9.-]+\.[a-zA-Z]{1,63}")
@@ -366,25 +367,53 @@ def _按字符筛选(原文: str, 规则: _筛选规则) -> str | None:
     if str.isascii(原文):
         return str.translate(原文, 保留) or None
     # 短字段直接找出匹配段，比编码后再过滤成本低。
-    if (
-        type(原文) is not str
-        or len(原文) <= 32
-        or (规则 is _十进制数字 and _非ASCII十进制.search(原文))
-    ):
+    if type(原文) is not str or len(原文) <= 32:
         return "".join(格式.findall(原文)) or None
-    # 目标字符均在 ASCII 内。分块限制长文中没有命中时的临时内存。
-    块长 = 65536
+    筛选, 块长 = _筛选ASCII, 65536
+    if 规则 is _十进制数字:
+        if len(原文) >= 4096:
+            筛选, 块长 = _筛选数字块, 32768
+        elif _非ASCII十进制.search(原文):
+            return "".join(格式.findall(原文)) or None
+    # 分块限制长文中没有命中时的临时内存。
     if len(原文) <= 块长:
-        return _筛选ASCII(原文, 删除) or None
+        return 筛选(原文, 删除) or None
     # 显式循环避免短编号也为生成器准备闭包。
     片段 = []
     for i in range(0, len(原文), 块长):
-        片段.append(_筛选ASCII(原文[i : i + 块长], 删除))
+        片段.append(筛选(原文[i : i + 块长], 删除))
     return "".join(片段) or None
 
 
 def _筛选ASCII(原文: str, 删除: bytes) -> str:
     return 原文.encode("ascii", "ignore").translate(None, 删除).decode("ascii")
+
+
+def _筛选数字块(原文: str, 删除: bytes) -> str:
+    格式, 保留, _ = _十进制数字
+    if 原文.isascii():
+        return 原文.translate(保留)
+    # 正文中数字稀疏或常用其他文字的数字时，直接按 Unicode 匹配。
+    中点 = len(原文) // 2
+    样本 = 原文[中点 : 中点 + 128]
+    样本字节 = 样本.encode("ascii", "ignore")
+    if len(样本字节.translate(None, 删除)) < 4 or _非ASCII十进制.search(样本):
+        return "".join(格式.findall(原文))
+    # 非 ASCII 字符占比较大时，直接在原文中检查其他文字的数字。
+    if len(样本字节) < 80:
+        if not _非ASCII十进制.search(原文):
+            return _筛选ASCII(原文, 删除)
+    else:
+        try:
+            数据 = 原文.encode("utf-8")
+        except UnicodeEncodeError:
+            pass  # 含孤立代理码点时保留原文。
+        else:
+            # 抽样只决定是否尝试加速。丢弃非 ASCII 字节前须检查整块的非 ASCII 字符。
+            if not 格式.search(数据.translate(None, _ASCII字节).decode("utf-8")):
+                return 数据.translate(None, _非数字字节).decode("ascii")
+            原文 = 数据.translate(None, 删除).decode("utf-8")
+    return "".join(格式.findall(原文))
 
 
 def _长文筛选宽字符(原文: str, 格式: re.Pattern[str]) -> str:

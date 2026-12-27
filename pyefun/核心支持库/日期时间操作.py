@@ -13,7 +13,7 @@ from importlib import import_module
 from types import ModuleType
 from typing import TYPE_CHECKING, Self
 
-from ._日历 import _区间, _时刻, _设置语言
+from ._日历 import _区间, _时刻, _标准日期, _设置语言
 from ._日历 import _纪元 as _UTC纪元
 
 __all__ = [
@@ -306,12 +306,6 @@ def 取现行时间戳() -> int:
 
 
 _纪元 = _datetime(1970, 1, 1)
-# Python 3.14 的 fromisoformat 接受 24:00:00，旧接口把它交给 Pendulum 处理。
-_标准日期 = re.compile(
-    r"\d{4}-\d\d-\d\d(?:[ T](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d"
-    r"(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?",
-    re.ASCII,
-)
 
 
 def 日期到时间戳(str: str | int = "now") -> int:

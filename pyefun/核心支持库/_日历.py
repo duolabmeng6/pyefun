@@ -3,14 +3,23 @@
 from __future__ import annotations
 
 import calendar
+import re
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from functools import cached_property
 from typing import Self
 from zoneinfo import ZoneInfo
 
 _语言 = "en"
 _纪元 = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+# Python 3.14 的 fromisoformat 接受 24:00:00，旧接口把它交给 Pendulum 处理。
+_标准日期 = re.compile(
+    r"\d{4}-\d\d-\d\d(?:[ T](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d"
+    r"(?:\.\d{1,6})?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?",
+    re.ASCII,
+)
 
 
 def _设置语言(名称: str) -> None:
@@ -37,6 +46,18 @@ class _时刻(datetime):
     def 创建(cls, 输入: str | int) -> Self:
         if isinstance(输入, int):
             时间 = (_纪元 + timedelta(seconds=输入)).astimezone(ZoneInfo("Asia/Shanghai"))
+        elif type(输入) is str and (匹配 := _标准日期.fullmatch(输入)):
+            # 完整日期无需补全或逐项拷贝。给无偏移文本补 UTC 后缀，直接构造子类。
+            偏移名 = 匹配[1]
+            if not 偏移名:
+                return cls.fromisoformat(输入 + ("T00:00:00Z" if len(输入) == 10 else "Z"))
+            结果 = cls.fromisoformat(输入)
+            if 偏移名 == "Z":
+                return 结果
+            # 显式零偏移仍叫 +00:00，包括输入 -00:00 的情况。
+            偏移 = 结果.utcoffset()
+            assert 偏移 is not None
+            return 结果.replace(tzinfo=timezone(偏移, 偏移名 if 偏移 else "+00:00"))
         else:
             from ._日期解析 import _解析
 

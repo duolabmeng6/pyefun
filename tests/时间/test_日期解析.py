@@ -92,3 +92,32 @@ def test_与旧版日期解析器对照():
         旧 = pendulum.parse(文本)
         新 = _解析(文本)
         assert (新.isoformat(), 新.tzname()) == (旧.isoformat(), 旧.tzname()), 文本
+
+
+@pytest.mark.parametrize(
+    "文本,时区名",
+    [
+        ("0001-01-01", "UTC"),
+        ("2024-02-29 01:23:45", "UTC"),
+        ("1969-12-31T23:59:59.999999Z", "UTC"),
+        ("2024-02-29T00:00:00-00:00", "+00:00"),
+        ("2024-02-29T00:00:00.7+00:00", "+00:00"),
+        ("2024-03-21 12:30:00-00:30", "-00:30"),
+        ("9999-12-31T23:59:59+23:59", "+23:59"),
+    ],
+)
+def test_完整日期直接构造内置时刻并保留偏移名(monkeypatch, 文本, 时区名):
+    from pyefun.核心支持库 import _日期解析
+    from pyefun.核心支持库._日历 import _时刻
+
+    def 不需要补全(日期):
+        pytest.fail(f"完整日期无需再拆分补全 {日期}")
+
+    monkeypatch.setattr(_日期解析, "_补全日期", 不需要补全)
+    结果 = _时刻.创建(文本)
+    预期 = datetime.fromisoformat(文本)
+    if 预期.tzinfo is None:
+        预期 = 预期.replace(tzinfo=timezone.utc)
+    assert type(结果) is _时刻
+    assert (结果.isoformat(), 结果.timezone_name) == (预期.isoformat(), 时区名)
+    assert (结果.tzinfo is timezone.utc) == (时区名 == "UTC")

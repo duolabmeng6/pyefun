@@ -443,3 +443,22 @@ def test_全半角长文与逐码点转换一致():
         for 转换, 表 in ((文本.到全角, _全角表), (文本.到半角, _半角表)):
             assert 转换(原文) == 原文.translate(表)
             assert 转换(_重载文本(原文)) == 原文.translate(表) + "!"
+
+
+def test_到半角在不同长度和符号种类下都保留非目标字符():
+    标准表 = {i: i - 0xFEE0 for i in range(0xFF01, 0xFF5F)} | {0x3000: 32}
+    原样字符 = "".join(map(chr, range(128))) + "订单😀\ud800\uff00\uff5f"
+    for 长度 in (511, 512, 513):
+        for 种类 in (0, 1, 12, 13, 95):
+            末段 = "".join(map(chr, 标准表))[:种类]
+            原文 = 原样字符.ljust(长度 - 种类, "中") + 末段
+            assert 文本.到半角(欲变换的文本=原文) == 原文.translate(标准表)
+            成段 = ("订货" + 末段).ljust(长度 - 1, "A") + "Ｔ"
+            assert 文本.到半角(成段) == 成段.translate(标准表)
+
+    class 自定义文本(str):
+        def translate(self, 表):
+            assert 表 == 标准表
+            return "自定义结果"
+
+    assert 文本.到半角(自定义文本("Ａb" * 300)) == "自定义结果"

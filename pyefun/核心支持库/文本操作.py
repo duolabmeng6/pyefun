@@ -1,7 +1,9 @@
 """基础字符串操作。索引从零开始，按 Unicode 码点计数，结束索引不包含在内。"""
 
+import re as _re
 from codecs import charmap_decode as _charmap_decode
 from collections.abc import Callable as _Callable
+from sys import version_info as _版本
 from typing import cast as _cast
 
 # typeshed 尚未列出序列映射表签名。每个字节可映射为一个字符或一段转义文本。
@@ -13,6 +15,10 @@ _半角表 = {全角: 半角 for 半角, 全角 in _全角表.items()}
 _ASCII转全角 = "".join(chr(_全角表.get(i, i)) for i in range(128))
 _全角替换 = tuple((chr(原), chr(新)) for 原, 新 in _全角表.items())
 _半角替换 = tuple((新, 原) for 原, 新 in _全角替换)
+# 3.11 至 3.13 的 translate 处理缺失键较慢。为混排文本中的可打印 ASCII
+# 补上原样映射，3.14 起用小表更快。自定义 translate 始终收到原表。
+_混排半角表 = {i: i for i in _全角表} | _半角表 if _版本 < (3, 14) else _半角表
+_成段全角 = _re.compile(r"[\u3000\uff01-\uff5e]{13}")
 
 
 def _长文转换(原文: str, 表: dict[int, int], 替换: tuple[tuple[str, str], ...]) -> str:
@@ -195,12 +201,16 @@ def 到半角(欲变换的文本: str) -> str:
     Args:
         欲变换的文本: 需转换的混排文本，已是半角的字母、数字和标点保持原样。
     """
-    if type(欲变换的文本) is str:
-        if 欲变换的文本.isascii():
-            return 欲变换的文本
-        if len(欲变换的文本) >= 4096:
-            return _长文转换(欲变换的文本, _半角表, _半角替换)
-    return 欲变换的文本.translate(_半角表)
+    if type(欲变换的文本) is not str:
+        return 欲变换的文本.translate(_半角表)
+    if 欲变换的文本.isascii():
+        return 欲变换的文本
+    if len(欲变换的文本) >= 512:
+        # 中等长度文本开头已有成段全角时，直接查表，避免检查整张替换表后再查表。
+        # 前 32 个字符只用来选择算法，实际转换都会处理全文。
+        if len(欲变换的文本) >= 4096 or not _成段全角.search(欲变换的文本, 0, 32):
+            return _长文转换(欲变换的文本, _混排半角表, _半角替换)
+    return 欲变换的文本.translate(_混排半角表)
 
 
 def 删首空(欲删除空格的文本: str) -> str:

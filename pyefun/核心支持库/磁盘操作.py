@@ -302,8 +302,19 @@ def 文件_取文件名(路径: _路径, 是否需要拓展名: bool = True) -> 
         assert 文件_取扩展名(路径) == "gz"
         assert 文件_路径取扩展名(路径) == ".gz"
     """
-    文件名 = os.path.basename(路径)
-    return 文件名 if 是否需要拓展名 else os.path.splitext(文件名)[0]
+    原路径 = os.fspath(路径)
+    if type(原路径) is not str:
+        # 字节串及自定义字符串仍按系统函数的切片和扩展名规则处理。
+        文件名 = os.path.basename(原路径)
+        return 文件名 if 是否需要拓展名 else os.path.splitext(文件名)[0]
+
+    # POSIX 只需取最后一个斜杠后的部分。盘符和共享路径交给系统库拆分。
+    文件名 = 原路径[原路径.rfind("/") + 1 :] if os.sep == "/" else os.path.basename(原路径)
+    if 是否需要拓展名:
+        return 文件名
+    # 最后一个点前至少要有一个非点字符，避免截断 .配置、... 这类文件名。
+    主名 = 文件名.rpartition(".")[0]
+    return 主名 if 主名.lstrip(".") else 文件名
 
 
 def 路径_取目录名(路径: _路径) -> str:
@@ -312,7 +323,7 @@ def 路径_取目录名(路径: _路径) -> str:
     Args:
         路径: 需要提取末段的路径。例如传入 `工作区/日志` 可取得 `日志`。
     """
-    return os.path.basename(路径)
+    return 文件_取文件名(路径)
 
 
 def 文件_取目录(路径: _路径) -> str:

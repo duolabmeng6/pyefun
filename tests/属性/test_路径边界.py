@@ -99,3 +99,44 @@ def test_权限判断遵循当前平台且变更命令原样传入参数(名, �
             模拟.chroot.assert_called_once_with(文件.parent)
             del 模拟.chroot
             assert not 磁盘.改变当前进程目录(文件.parent)
+
+
+@given(st.text("a.b中 １🚚/\\:\0", max_size=200))
+@example("归档.v2/.配置")
+@example("归档.v2/..订单.tar.gz")
+@example("目录/...末尾.")
+@example(".../...")
+@example("目录.txt/")
+@example(r"\\服务器\共享\记录.tar.gz")
+@example(r"C:.配置")
+def test_文件名和最后一段扩展名按照系统路径拆分(路径):
+    末段 = os.path.basename(路径)
+    assert 磁盘.路径_取目录名(路径) == 末段
+    assert 磁盘.文件_取文件名(路径) == 末段
+    assert 磁盘.文件_取文件名(路径, False) == os.path.splitext(末段)[0]
+
+
+def test_路径对象只解析一次且保留字节串结果():
+    class 路径对象:
+        次数 = 0
+
+        def __fspath__(self):
+            self.次数 += 1
+            return "归档/..订单.tar.gz"
+
+    路径 = 路径对象()
+    assert 磁盘.文件_取文件名(路径, 是否需要拓展名=False) == "..订单.tar"
+    assert 路径.次数 == 1
+    assert 磁盘.文件_取文件名(b"file.tar.gz", False) == b"file.tar"
+
+
+def test_文件名保留字符串子类的切片语义():
+    class 自定义(str):
+        def __getitem__(self, 键):
+            if isinstance(键, slice):
+                return "目录.夹/记录"
+            return super().__getitem__(键)
+
+    路径 = 自定义("记录")
+    末段 = os.path.basename(路径)
+    assert 磁盘.文件_取文件名(路径, False) == os.path.splitext(末段)[0]

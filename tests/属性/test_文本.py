@@ -153,6 +153,9 @@ def test_宽度转换是幂等投影(原文):
 @given(_原文)
 @example("０0AＢ中²a")
 @example("abc123XYZ")
+@example("ＡʰZ汉𝟞𝟠号١٢⑤Ⅲ４e²3\udfff")
+@example("订单Aa_0123" * 256 + "৫")
+@example("订单Aa_0123" * 256 + "²")
 def test_筛选按码点保序且不混淆汉字与非ASCII(原文):
     汉字 = "".join(字 for 字 in 原文 if "\u4e00" <= 字 <= "\u9fff")
     assert 文本.文本_取出文本中汉字(原文) == 汉字
@@ -165,6 +168,26 @@ def test_筛选按码点保序且不混淆汉字与非ASCII(原文):
         assert 文本.文本区分_只取字母(原文, type=类型) == (预期 or None)
     数字 = "".join(字 for 字 in 原文 if 字.isdecimal())
     assert 文本.文本区分_只取数字(原文) == (数字 or None)
+
+
+def test_长文筛选跨块保序():
+    前缀 = "汉" * 65535
+    原文 = 前缀 + "Aa12" + 前缀 + "03Z"
+    assert 文本.文本区分_只取字母(原文) == "AaZ"
+    assert 文本.文本区分_只取数字(原文) == "1203"
+    assert 文本.文本区分_只取数字(原文 + "３") == "1203３"
+    assert 文本.文本区分_只取字母(前缀 * 3) is None
+
+
+def test_中英文混排筛选读取原文():
+    class 自定义(str):
+        def encode(self, *args, **kwargs):
+            raise AssertionError("筛选不调用自定义编码")
+
+    原文 = 自定义("文A½３b5😀")
+    assert 文本.文本区分_只取字母(原文) == "Ab"
+    assert 文本.文本区分_只取数字(原文) == "３5"
+    assert 文本.文本区分_只取数字(自定义("文2")) == "2"
 
 
 @given(_原文 | st.text(string.ascii_letters, max_size=20) | st.text(string.digits, max_size=20))

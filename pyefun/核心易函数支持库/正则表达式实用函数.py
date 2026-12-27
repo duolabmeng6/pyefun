@@ -3,7 +3,13 @@
 import re
 from ipaddress import IPv4Address
 
-_基本区汉字 = re.compile(r"[\u4e00-\u9fff]+")
+
+def _连续字符(字符集: str) -> re.Pattern[str]:
+    """显式写出首字符让引擎跳到匹配处。后面没有其他条件，可一次取完同类字符。"""
+    return re.compile(rf"{字符集}{字符集}*+")
+
+
+_基本区汉字 = _连续字符(r"[\u4e00-\u9fff]")
 # 按十进制位数覆盖 0 至 255，只有单独的 0 可以零开头。
 _IPv4段 = r"(?:[0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])"
 _IPv4格式 = re.compile(rf"{_IPv4段}(?:\.{_IPv4段}){{3}}")

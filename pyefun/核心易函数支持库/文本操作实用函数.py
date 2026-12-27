@@ -5,7 +5,7 @@ import re
 import string
 from collections.abc import Iterable
 
-from .正则表达式实用函数 import 正则匹配IP地址, _IPv4格式, _基本区汉字
+from .正则表达式实用函数 import 正则匹配IP地址, _IPv4格式, _基本区汉字, _连续字符
 
 _部分汉字 = (
     "的一是了我不人在他有这个上们来到时大地为子中你说生国年着就那和要她出也得里后自以会家可下而过"
@@ -95,12 +95,15 @@ _邮箱域名 = (
     "yeah.net",
 )
 _英文字母 = {0: re.compile(r"[a-zA-Z]+"), 1: re.compile(r"[A-Z]+"), 2: re.compile(r"[a-z]+")}
-_十进制数字 = re.compile(r"\d+")
-# 从同一组正则派生 ASCII 删除表。非 ASCII 文本仍按原表达式识别各语言的十进制数字。
+_十进制数字 = _连续字符(r"\d")
+_双字节字符 = _连续字符(r"[^\x00-\xff]")
+# 排除 ASCII 和所有非十进制字符，剩余的是必须按原样保留的其他语言的十进制数字。
+_非ASCII十进制 = re.compile(r"[^\x00-\x7f\D]")
 _筛选表 = {
     格式: tuple(i if 格式.fullmatch(chr(i)) else None for i in range(128))
     for 格式 in (*_英文字母.values(), _十进制数字)
 }
+_删除表 = {格式: bytes(i for i, 值 in enumerate(表) if 值 is None) for 格式, 表 in _筛选表.items()}
 _邮箱格式 = re.compile(r"[a-zA-Z0-9_.+-]{1,64}@[a-zA-Z0-9.-]+\.[a-zA-Z]{1,63}")
 _网址格式 = re.compile(r"(?<![a-zA-Z0-9+.-])[a-zA-Z][a-zA-Z0-9+.-]*://\S+")
 _地址格式 = re.compile(rf"(?<![0-9.]){_IPv4格式.pattern}(?![0-9.])")
@@ -344,7 +347,20 @@ def 文本区分_只取数字(欲处理文本: str) -> str | None:
 def _按字符筛选(原文: str, 格式: re.Pattern[str]) -> str | None:
     if str.isascii(原文):
         return str.translate(原文, _筛选表[格式]) or None
-    return "".join(格式.findall(原文)) or None
+    if 格式 is _十进制数字 and _非ASCII十进制.search(原文):
+        return "".join(格式.findall(原文)) or None
+    # 目标字符均在 ASCII 内。分块限制长文中没有命中时的临时内存。
+    删除 = _删除表[格式]
+    块长 = 65536
+    if type(原文) is str and len(原文) > 块长:
+        return (
+            "".join(_筛选ASCII(原文[i : i + 块长], 删除) for i in range(0, len(原文), 块长)) or None
+        )
+    return _筛选ASCII(原文, 删除) or None
+
+
+def _筛选ASCII(原文: str, 删除: bytes) -> str:
+    return str.encode(原文, "ascii", "ignore").translate(None, 删除).decode("ascii")
 
 
 def 判断文本(文本: str, 关键字: str | Iterable[str]) -> bool:
@@ -462,7 +478,7 @@ def 文本_取双字节字符(欲处理文本: str) -> str:
     """
     if str.isascii(欲处理文本):
         return ""
-    return "".join(re.findall(r"[^\x00-\xff]+", 欲处理文本))
+    return "".join(_双字节字符.findall(欲处理文本))
 
 
 def 文本_取网址(欲处理文本: str) -> list[str] | None:

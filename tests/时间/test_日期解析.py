@@ -107,6 +107,68 @@ def test_与旧版日期解析器对照():
         assert (新.isoformat(), 新.tzname()) == (旧.isoformat(), 旧.tzname()), 文本
 
 
+def test_选装时间库保留原生对象和时区细节():
+    from pyefun import 创建日期时间
+
+    旧库 = pytest.importorskip("pendulum")
+    for 文本 in (
+        "0001-01-01",
+        "2024-02-29 12:34:56",
+        "1969-12-31T23:59:59.9Z",
+        "9999-12-31T23:59:59.999999Z",
+        "2024-11-03T01:30:00-04:00",
+        "2024-02-29T00:00:00-00:00",
+        "2024-02-29T00:00:00+00:00",
+        "2024-02-29T00:00:00.1234567Z",
+    ):
+        期望 = 旧库.parse(文本)
+        实际 = 创建日期时间(文本).datetime()
+        assert type(实际) is type(期望) is 旧库.DateTime
+        assert type(实际.tzinfo) is type(期望.tzinfo)
+        assert 实际.isoformat() == 期望.isoformat()
+        assert 实际.fold == 期望.fold
+        assert 实际.tzname() == 期望.tzname()
+        assert 实际.int_timestamp == 期望.int_timestamp
+        if 期望.tzinfo is 旧库.UTC:
+            assert 实际.tzinfo is 旧库.UTC
+    for 文本 in ("2023-02-29", "2024-13-01 12:34:56", "0000-01-01"):
+        with pytest.raises(ValueError) as 旧错误:
+            旧库.parse(文本)
+        with pytest.raises(type(旧错误.value)) as 新错误:
+            创建日期时间(文本)
+        assert 新错误.value.args == 旧错误.value.args
+
+
+def test_自定义日期解析仍能接管完整日期(monkeypatch):
+    from functools import wraps
+
+    from pyefun import 创建日期时间
+
+    旧库 = pytest.importorskip("pendulum")
+    指定 = 旧库.datetime(2020, 3, 4, tz="Asia/Shanghai")
+
+    @wraps(旧库.parse)
+    def 按配置解析(文本):
+        return 指定
+
+    monkeypatch.setattr(旧库, "parse", 按配置解析)
+    assert 创建日期时间("2024-01-01").datetime() is 指定
+
+
+def test_选装时间库替换日期类型时继续调用原工厂(monkeypatch):
+    from pyefun import 创建日期时间
+
+    旧库 = pytest.importorskip("pendulum")
+
+    class 自定义时刻(旧库.DateTime):
+        @classmethod
+        def create(cls, *args, **kwargs):
+            return cls(2020, 3, 4)
+
+    monkeypatch.setattr(旧库, "DateTime", 自定义时刻)
+    assert 创建日期时间("2024-01-01").取日期() == "2020-03-04"
+
+
 @pytest.mark.parametrize(
     "文本,时区名",
     [

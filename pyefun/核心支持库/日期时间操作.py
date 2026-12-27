@@ -49,6 +49,43 @@ def _兼容库() -> ModuleType | None:
         return None
 
 
+def _选装时刻(库: ModuleType, 文本: str) -> DateTime:
+    """用 Pendulum 原生类型构造完整的 UTC 日期，保留原解析器的其他行为。"""
+    解析 = 库.parse
+    # 无偏移或 Z 结尾时，Pendulum 3 使用 UTC 单例和 fold=1。显式 ±HH:MM
+    # 会生成不同的固定时区，即使偏移为零也必须交回原库。
+    if (
+        type(文本) is _str
+        and 10 <= len(文本) <= 27
+        and "+" not in 文本
+        and 文本.find("-", 10) < 0
+        and _标准日期.fullmatch(文本)
+        and 解析 is getattr(getattr(库, "parser", None), "parse", None)
+        and getattr(库.datetime, "__module__", None) == "pendulum"
+        and getattr(库.DateTime, "__module__", None) == "pendulum.datetime"
+    ):
+        try:
+            值 = _datetime.fromisoformat(文本)
+        except ValueError:
+            pass  # 无效日期仍由原库决定错误类型及消息。
+        else:
+            return 库.DateTime(
+                值.year,
+                值.month,
+                值.day,
+                值.hour,
+                值.minute,
+                值.second,
+                值.microsecond,
+                tzinfo=库.UTC,
+                fold=1,
+            )
+    时间 = 解析(文本)
+    if isinstance(时间, 库.DateTime):
+        return 时间
+    raise ValueError("需要一个日期时间，不能使用时长或区间")
+
+
 def 时间_设置语言包(名称: str = "zh") -> None:
     """设置友好时间和格式化语言。内置 zh、en，安装 pyefun[time] 后可用其他语言。
 
@@ -86,11 +123,7 @@ class 日期时间:
             起点 = pendulum.datetime(1970, 1, 1, tz="UTC")
             self.t = 起点.add(seconds=str).in_timezone("Asia/Shanghai")
         else:
-            时间 = pendulum.parse(str)
-            if isinstance(时间, pendulum.DateTime):
-                self.t = 时间
-            else:
-                raise ValueError("需要一个日期时间，不能使用时长或区间")
+            self.t = _选装时刻(pendulum, str)
 
     def 到文本(self, format: str = "YYYY-MM-DD HH:mm:ss") -> str:
         """使用日期标记输出文本，例如 YYYY年MM月DD日。方括号中的文字原样保留。

@@ -13,10 +13,16 @@ _基本区汉字 = _连续字符(r"[\u4e00-\u9fff]")
 # 按十进制位数覆盖 0 至 255，只有单独的 0 可以零开头。
 _IPv4段 = r"(?:[0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])"
 _IPv4格式 = re.compile(rf"{_IPv4段}(?:\.{_IPv4段}){{3}}")
-
-
-def _整串匹配(表达式: str, 内容: str) -> str | None:
-    return 内容 if re.fullmatch(表达式, 内容) else None
+_手机号码格式 = re.compile(r"1[3-9][0-9]{9}")
+# 点和 @ 不能出现在分段内部，读完一段后无须回溯。
+_邮箱格式 = re.compile(r"[\w+-]++(?:\.[\w+-]++)*+@[\w-]++(?:\.[\w-]++)++")
+_身份证号码格式 = re.compile(
+    r"[1-9][0-9]{5}[1-9][0-9]{3}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])[0-9]{3}[0-9Xx]"
+)
+_银行卡号格式 = re.compile(r"[1-9][0-9]{9,22}")
+_URL格式 = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*+://\S++")
+_用户名格式 = re.compile(r"[a-zA-Z0-9_]{3,20}")
+_密码格式 = re.compile(r"[a-zA-Z0-9_]{6,20}")
 
 
 def 正则匹配数字(数字: str) -> str | None:
@@ -64,7 +70,7 @@ def 正则匹配手机号码(手机号: str) -> str | None:
     Returns:
         整串符合格式时返回原文，否则返回 None。
     """
-    return _整串匹配(r"1[3-9][0-9]{9}", 手机号)
+    return 手机号 if _手机号码格式.fullmatch(手机号) else None
 
 
 def 正则匹配邮箱(邮箱: str) -> str | None:
@@ -76,7 +82,7 @@ def 正则匹配邮箱(邮箱: str) -> str | None:
     Returns:
         整串符合格式时返回原文，否则返回 None。
     """
-    return _整串匹配(r"[\w+-]+(?:\.[\w+-]+)*@[\w-]+(?:\.[\w-]+)+", 邮箱)
+    return 邮箱 if _邮箱格式.fullmatch(邮箱) else None
 
 
 def 正则匹配身份证号码(身份证号码: str) -> str | None:
@@ -88,10 +94,7 @@ def 正则匹配身份证号码(身份证号码: str) -> str | None:
     Returns:
         整串符合格式时返回原文，否则返回 None。
     """
-    return _整串匹配(
-        r"[1-9][0-9]{5}[1-9][0-9]{3}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])[0-9]{3}[0-9Xx]",
-        身份证号码,
-    )
+    return 身份证号码 if _身份证号码格式.fullmatch(身份证号码) else None
 
 
 def 正则匹配银行卡号(银行卡号: str) -> str | None:
@@ -103,7 +106,7 @@ def 正则匹配银行卡号(银行卡号: str) -> str | None:
     Returns:
         整串符合格式时返回原文，否则返回 None。
     """
-    return _整串匹配(r"[1-9][0-9]{9,22}", 银行卡号)
+    return 银行卡号 if _银行卡号格式.fullmatch(银行卡号) else None
 
 
 def 正则匹配邮政编码(邮政编码: str) -> str | None:
@@ -152,7 +155,7 @@ def 正则匹配URL(URL: str) -> str | None:
     Returns:
         整串符合格式时返回原文，否则返回 None。
     """
-    return _整串匹配(r"[a-zA-Z][a-zA-Z0-9+.-]*://[^\s]+", URL)
+    return URL if _URL格式.fullmatch(URL) else None
 
 
 def 正则匹配用户名(用户名: str) -> str | None:
@@ -164,7 +167,7 @@ def 正则匹配用户名(用户名: str) -> str | None:
     Returns:
         整串符合格式时返回原文，否则返回 None。
     """
-    return _整串匹配(r"[a-zA-Z0-9_]{3,20}", 用户名)
+    return 用户名 if _用户名格式.fullmatch(用户名) else None
 
 
 def 正则匹配密码(密码: str) -> str | None:
@@ -176,4 +179,4 @@ def 正则匹配密码(密码: str) -> str | None:
     Returns:
         整串符合格式时返回原文，否则返回 None。
     """
-    return _整串匹配(r"[a-zA-Z0-9_]{6,20}", 密码)
+    return 密码 if _密码格式.fullmatch(密码) else None

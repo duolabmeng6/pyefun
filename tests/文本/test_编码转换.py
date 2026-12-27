@@ -190,6 +190,22 @@ def test_URL解码保留空字节和跨长度边界的转义():
             assert 编码.编码_URL解码(路径) == 编码.编码_URL解码(路径.encode()) == unquote(路径)
 
 
+def test_URL长路径中转义分布不均时仍解码全文():
+    from urllib.parse import quote, unquote
+
+    密集 = quote("仓库/确认收货 " * 96)
+    空段 = "a" * 1400
+    for 路径 in (
+        "%20" * 9 + 空段 + "%2B" * 9,
+        空段 + 密集 + "%00%2f+%E4%B8%AD",
+        密集 + 空段 * 6 + "%FF%00%",
+        空段 + "%E4%B8%AD%25%5C%2" + 空段,
+        "name=" + 密集 + "&q=%zz+%20",
+    ):
+        assert 编码.编码_URL解码(路径) == unquote(路径)
+        assert 编码.编码_URL解码(路径.encode()) == unquote(路径)
+
+
 def test_URL保留孤立代理码点与子类行为():
     class 自定义文本(str):
         def encode(self, *args, **kwargs):

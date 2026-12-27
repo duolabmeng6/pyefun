@@ -147,6 +147,25 @@ def test_URL字节表与大小写转义():
             assert 编码.编码_URL解码(码) == 编码.编码_URL解码(码.encode()) == unquote(码)
 
 
+def test_URL长路径保留原文和畸形转义():
+    from urllib.parse import unquote
+
+    前缀 = "/%e4%B8%Ad+%20/%F0%9F%8E%A7" * 96
+    for 后缀 in (
+        "%00%FF%25%3D%0D%0A%5C",
+        "?q=a=41&n=2+3",
+        "%\n%41%\r\n%42%\r%43",
+        "%0%2G%%20%3",
+        "%\x00f%",
+        r"\x20%20",
+        "中%FF",
+    ):
+        路径 = 前缀 + 后缀
+        assert 编码.编码_URL解码(路径) == unquote(路径)
+        assert 编码.编码_URL解码(路径.encode()) == unquote(路径.encode())
+    assert 编码.编码_URL解码(前缀.encode() + b"\xe4%B8%AD") == unquote(前缀) + "中"
+
+
 def test_URL保留孤立代理码点与子类行为():
     class 自定义文本(str):
         def encode(self, *args, **kwargs):

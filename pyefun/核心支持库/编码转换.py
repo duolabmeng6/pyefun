@@ -117,6 +117,17 @@ def 编码_URL编码(内容: str | bytes) -> str | Literal[False]:
     return _按表解码(数据, "strict", _URL字节表)[0]
 
 
+def _解码长路径(路径: str) -> str | None:
+    # quoted-printable 的 =XX 和 %XX 都表示一个字节。排除原有的等号和软换行，
+    # 再核对每个 %XX 都恰好缩短两字节，残缺转义交还原来的解码器。
+    if "=" in 路径 or "\r" in 路径 or "\n" in 路径:
+        return None
+    原文 = binascii.a2b_qp(路径.replace("%", "="))
+    if len(原文) != len(路径) - 2 * 路径.count("%"):
+        return None
+    return 原文.decode("utf-8", "replace")
+
+
 @异常处理返回类型逻辑型
 def 编码_URL解码(内容: str | bytes) -> str | Literal[False]:
     """解码 URL 中的百分号转义，保留加号。
@@ -129,10 +140,24 @@ def 编码_URL解码(内容: str | bytes) -> str | Literal[False]:
             return 内容
         if not 内容.isascii() or "\\" in 内容:
             return parse.unquote(内容)
+        # 首尾都密集时才值得批量转换。抽样只决定走哪种实现。
+        if len(内容) >= 2048 and 内容.count("%", 0, 128) >= 8 and 内容.count("%", -128) >= 8:
+            结果 = _解码长路径(内容)
+            if 结果 is not None:
+                return 结果
         数据 = 内容.replace("%", "\\x").encode("ascii")
     elif type(内容) is bytes and b"\\" not in 内容:
         if b"%" not in 内容:
             return 内容.decode("utf-8", "replace")
+        if (
+            len(内容) >= 2048
+            and 内容.count(b"%", 0, 128) >= 8
+            and 内容.count(b"%", -128) >= 8
+            and 内容.isascii()
+        ):
+            结果 = _解码长路径(内容.decode("ascii"))
+            if 结果 is not None:
+                return 结果
         数据 = 内容.replace(b"%", b"\\x")
     else:
         return parse.unquote(内容)

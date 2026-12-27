@@ -35,6 +35,52 @@ def test_错误可见():
         json到文本({1, 2})
 
 
+def test_两个读取入口保留空白和字节编码规则():
+    class 自定义文本(str):
+        def __getitem__(self, 下标):
+            raise AssertionError("字符串子类不应走按首字符判断的分支")
+
+    原文 = '{"订单": [1, true, null, "📦"], "价格": -1.25e2}'
+    for 数据 in (
+        原文,
+        原文 + "\r\n\t ",
+        "  \n" + 原文,
+        "false",
+        '"\\ufeff"',
+        "9007199254740993",
+        自定义文本(原文),
+        原文.encode("utf-8-sig"),
+        原文.encode("utf-16"),
+        bytearray(原文, "utf-32"),
+    ):
+        预期 = json.loads(数据)
+        assert pyefun.json解析(obj=数据) == 预期
+        assert pyefun.json加载(data=数据) == 预期
+
+
+def test_多余内容和非法空白的报错位置与标准库相同():
+    for 数据 in (
+        "",
+        " \t",
+        "\ufeff{}",
+        "[]{}",
+        '"中文📦"\r\n \ttrue',
+        "0\u3000",
+        "null\v",
+        "true\f",
+        "  []  []",
+        '{"名字":\n}',
+        "[1,]",
+    ):
+        with pytest.raises(json.JSONDecodeError) as 对照:
+            json.loads(数据)
+        for 解析 in (pyefun.json加载, pyefun.json解析):
+            with pytest.raises(json.JSONDecodeError) as 实际:
+                解析(数据)
+            assert 实际.value.args == 对照.value.args
+            assert vars(实际.value) == vars(对照.value)
+
+
 @pytest.mark.parametrize("纯英文", [False, True])
 def test_紧凑编码失败后仍可处理同一对象(纯英文):
     数据 = []

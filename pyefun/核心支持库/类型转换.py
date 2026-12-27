@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from typing import Any
 
@@ -12,6 +13,8 @@ __all__ = ["json到文本", "json解析", "到字节集", "到数值", "到整�
 
 _文本类型 = (str, bytes)
 _位数检查下限 = sys.int_info.str_digits_check_threshold
+_JSON解码器 = json.JSONDecoder()
+_非JSON空白 = re.compile(r"[^ \t\r\n]")
 
 
 def 到文本(bytes: bytes | bytearray | memoryview) -> str:
@@ -119,6 +122,22 @@ def json到文本(obj: Any) -> str:
     return json.dumps(obj)
 
 
+def _读取完整值(文本: str) -> Any:
+    """从首字符解析一个值，末尾只能有 JSON 允许的四种空白。"""
+    值, 结束 = _JSON解码器.raw_decode(文本)
+    if 结束 != len(文本) and (多余 := _非JSON空白.search(文本, 结束)):
+        raise json.JSONDecodeError("Extra data", 文本, 多余.start())
+    return 值
+
+
+def _解码JSON文本(文本: str) -> Any:
+    # 与 loads → decode → raw_decode 保持相同调用深度，避免改变嵌套上限。
+    # 有前导空白时交给 decode 定位首值，紧凑文本可省去首尾两次正则匹配。
+    if 文本[0] in " \t\r\n":
+        return _JSON解码器.decode(文本)
+    return _读取完整值(文本)
+
+
 def json解析(obj: str | bytes | bytearray) -> Any:
     """解析 JSON 文本或字节数据。
 
@@ -132,4 +151,6 @@ def json解析(obj: str | bytes | bytearray) -> Any:
         JSONDecodeError: 输入不符合 JSON 语法。
         UnicodeDecodeError: 字节数据无法按识别到的编码解码。
     """
+    if type(obj) is str and obj and obj[0] != "\ufeff":
+        return _解码JSON文本(obj)
     return json.loads(obj)

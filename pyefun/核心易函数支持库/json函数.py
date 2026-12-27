@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from ..核心支持库.类型转换 import _解码JSON文本
+
 __all__ = ["json到文本", "json加载"]
 
 # 只复用固定配置。标准库在每次 encode 时单独跟踪循环引用。
@@ -70,4 +72,6 @@ def json加载(data: str | bytes | bytearray) -> Any:
     Raises:
         JSONDecodeError: 输入不符合 JSON 语法。
     """
+    if type(data) is str and data and data[0] != "\ufeff":
+        return _解码JSON文本(data)
     return json.loads(data)

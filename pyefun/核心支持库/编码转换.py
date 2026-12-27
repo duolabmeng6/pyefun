@@ -12,6 +12,7 @@ from typing import Literal
 from urllib import parse
 
 from .公用函数 import 异常处理返回类型逻辑型
+from .文本操作 import _按表解码
 
 
 def 编码_检查(bytes: bytes) -> str:
@@ -106,16 +107,14 @@ def 编码_URL编码(内容: str | bytes) -> str | Literal[False]:
     else:
         return parse.quote(内容)
 
-    if len(数据) <= 64:
-        # Latin-1 只把字节映射到同编号的码点，查表时仍按原字节处理。
-        return 数据.decode("latin1").translate(_URL字节表)
-    待转义 = 数据.translate(None, _URL保留)
-    if not 待转义:
-        return 数据.decode("ascii")
-    if len(待转义) == len(数据):
-        # 整段都需要转义时直接批量输出大写十六进制。
-        return "%" + 数据.hex("%").upper()
-    return parse.quote_from_bytes(数据)
+    if len(数据) > 64:
+        转义数 = len(数据.translate(None, _URL保留))
+        if not 转义数:
+            return 数据.decode("ascii")
+        if 转义数 == len(数据):
+            return "%" + 数据.hex("%").upper()
+    # 混排路径直接按字节查表输出原字符或 %XX，无须建立逐字节的字符串列表。
+    return _按表解码(数据, "strict", _URL字节表)[0]
 
 
 @异常处理返回类型逻辑型

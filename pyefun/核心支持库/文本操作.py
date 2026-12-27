@@ -4,8 +4,8 @@ from codecs import charmap_decode as _charmap_decode
 from collections.abc import Callable as _Callable
 from typing import cast as _cast
 
-# typeshed 尚未列出字符串映射表签名。用法同标准库 encodings.cp1252 的 decode。
-_按表解码 = _cast(_Callable[[bytes, str, str], tuple[str, int]], _charmap_decode)
+# typeshed 尚未列出序列映射表签名。每个字节可映射为一个字符或一段转义文本。
+_按表解码 = _cast(_Callable[[bytes, str, str | tuple[str, ...]], tuple[str, int]], _charmap_decode)
 
 _全角表 = {码点: 码点 + 0xFEE0 for 码点 in range(0x21, 0x7F)}
 _全角表[0x20] = 0x3000

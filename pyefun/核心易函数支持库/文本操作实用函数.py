@@ -109,6 +109,7 @@ def _生成规则(字符集: str) -> _筛选规则:
 _英文字母 = {0: _生成规则("[a-zA-Z]"), 1: _生成规则("[A-Z]"), 2: _生成规则("[a-z]")}
 _十进制数字 = _生成规则(r"\d")
 _双字节字符 = _连续字符(r"[^\x00-\xff]")
+_ASCII字节 = bytes(range(128))
 # 排除 ASCII 和所有非十进制字符，剩余的是必须按原样保留的其他语言的十进制数字。
 _非ASCII十进制 = re.compile(r"[^\x00-\x7f\D]")
 _邮箱格式 = re.compile(r"[a-zA-Z0-9_.+-]{1,64}@[a-zA-Z0-9.-]+\.[a-zA-Z]{1,63}")
@@ -298,7 +299,11 @@ def 文本_取出文本中汉字(欲处理文本: str) -> str:
     Args:
         欲处理文本: 可混有数字、标点和其他文字的字符串。仅保留 U+4E00 至 U+9FFF 范围内的字符。
     """
-    return "" if str.isascii(欲处理文本) else "".join(_基本区汉字.findall(欲处理文本))
+    if str.isascii(欲处理文本):
+        return ""
+    if type(欲处理文本) is str and len(欲处理文本) >= 1024:
+        return _长文筛选宽字符(欲处理文本, _基本区汉字)
+    return "".join(_基本区汉字.findall(欲处理文本))
 
 
 def 文本_逐字分割(欲处理文本: str) -> list[str]:
@@ -380,6 +385,28 @@ def _按字符筛选(原文: str, 规则: _筛选规则) -> str | None:
 
 def _筛选ASCII(原文: str, 删除: bytes) -> str:
     return 原文.encode("ascii", "ignore").translate(None, 删除).decode("ascii")
+
+
+def _长文筛选宽字符(原文: str, 格式: re.Pattern[str]) -> str:
+    """提取汉字或码点大于 255 的字符。两条规则都可以先排除 ASCII。"""
+    # 均匀抽样约 128 个字符。中文为主的正文直接匹配，省去转码。
+    步长 = max(1, len(原文) // 128)
+    if len(原文[::步长].encode("ascii", "ignore")) < 64:
+        return "".join(格式.findall(原文))
+
+    块长 = 16384
+    结果 = []
+    for i in range(0, len(原文), 块长):
+        片段 = 原文[i : i + 块长]
+        if 片段.isascii():
+            continue
+        # UTF-8 多字节字符的每个字节都大于 127，删除 ASCII 不会拆开一个字符。
+        try:
+            片段 = 片段.encode("utf-8").translate(None, _ASCII字节).decode("utf-8")
+        except UnicodeEncodeError:
+            pass  # 孤立代理码点不能编码，仍在原片段上匹配。
+        结果.append("".join(格式.findall(片段)))
+    return "".join(结果)
 
 
 def 判断文本(文本: str, 关键字: str | Iterable[str]) -> bool:
@@ -505,6 +532,8 @@ def 文本_取双字节字符(欲处理文本: str) -> str:
     """
     if str.isascii(欲处理文本):
         return ""
+    if type(欲处理文本) is str and len(欲处理文本) >= 1024:
+        return _长文筛选宽字符(欲处理文本, _双字节字符)
     return "".join(_双字节字符.findall(欲处理文本))
 
 

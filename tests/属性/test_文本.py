@@ -202,6 +202,17 @@ def test_长文筛选跨块保序():
     assert 文本.文本区分_只取字母(前缀 * 3) is None
 
 
+def test_长文筛选汉字和双字节字符分别保留各自的边界():
+    前缀 = "x" * 16383
+    原文 = 前缀 + "\u4dff一\u9fff\ua000" + "z" * 32768 + "\xffĀé３🐉文"
+    assert 文本.文本_取出文本中汉字(原文) == "一\u9fff文"
+    assert 文本.文本_取双字节字符(原文) == "\u4dff一\u9fff\ua000Ā３🐉文"
+    代理项 = 前缀 + "\ud800\udfff甲" + "a" * 100 + "\udc00"
+    assert 文本.文本_取出文本中汉字(代理项) == "甲"
+    assert 文本.文本_取双字节字符(代理项) == "\ud800\udfff甲\udc00"
+    assert 文本.文本_取出文本中汉字("中文" * 9000) == "中文" * 9000
+
+
 def test_中英文混排筛选读取原文():
     class 自定义(str):
         def encode(self, *args, **kwargs):
@@ -211,6 +222,9 @@ def test_中英文混排筛选读取原文():
     assert 文本.文本区分_只取字母(原文) == "Ab"
     assert 文本.文本区分_只取数字(原文) == "３5"
     assert 文本.文本区分_只取数字(自定义("文2")) == "2"
+    长文 = 自定义("A" * 3000 + 原文)
+    assert 文本.文本_取出文本中汉字(长文) == "文"
+    assert 文本.文本_取双字节字符(长文) == "文３😀"
 
 
 @given(_原文 | st.text(string.ascii_letters, max_size=20) | st.text(string.digits, max_size=20))

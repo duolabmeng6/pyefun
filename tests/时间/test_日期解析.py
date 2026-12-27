@@ -100,11 +100,28 @@ def test_拒绝非法日期时长和区间(文本):
 
 
 def test_与旧版日期解析器对照():
+    from importlib.metadata import version
+
+    from pyefun import 创建日期时间
+
     pendulum = pytest.importorskip("pendulum")
+    # 3.0、3.1 的原生扩展拒绝下列周日期和年内日，纯 Python 版本能解析。
+    # 公开入口应跟随实际安装的解析器，内置实现的固定期望另有逐项测试。
+    早期差异 = {"2024-W01-0", "2024-060T12:34:56Z", "2024366", "9999-365"}
     for 文本, _, _ in _样本:
-        旧 = pendulum.parse(文本)
+        try:
+            旧 = pendulum.parse(文本)
+        except ValueError as 错误:
+            if 文本 not in 早期差异 or not version("pendulum").startswith(("3.0.", "3.1.")):
+                raise
+            with pytest.raises(type(错误)) as 实际:
+                创建日期时间(文本)
+            assert 实际.value.args == 错误.args
+            continue
         新 = _解析(文本)
         assert (新.isoformat(), 新.tzname()) == (旧.isoformat(), 旧.tzname()), 文本
+        公开 = 创建日期时间(文本).datetime()
+        assert (公开.isoformat(), 公开.tzname()) == (旧.isoformat(), 旧.tzname()), 文本
 
 
 def test_选装时间库保留原生对象和时区细节():

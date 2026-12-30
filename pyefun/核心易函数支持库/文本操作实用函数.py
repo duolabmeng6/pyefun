@@ -47,54 +47,18 @@ _常见百家姓 = (
     "赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜戚谢邹喻柏水窦章云苏潘葛范彭"
     "郎鲁韦昌马苗凤花方俞任袁柳史唐费薛雷贺罗毕于齐萧尹姚顾孟平黄宋庞项祝董梁杜阮刘万丁石洪白田夏"
 )
-_手机前缀 = (
-    "130",
-    "131",
-    "132",
-    "134",
-    "135",
-    "136",
-    "137",
-    "138",
-    "139",
-    "147",
-    "150",
-    "151",
-    "152",
-    "153",
-    "155",
-    "156",
-    "157",
-    "158",
-    "159",
-    "170",
-    "171",
-    "180",
-    "182",
-    "183",
-    "185",
-    "186",
-    "187",
-    "188",
-    "189",
+_手机前缀 = tuple(
+    "130 131 132 134 135 136 137 138 139 147 "
+    "150 151 152 153 155 156 157 158 159 170 171 "
+    "180 182 183 185 186 187 188 189".split()
 )
-_邮箱域名 = (
-    "qq.com",
-    "sina.com",
-    "126.com",
-    "163.com",
-    "hotmail.com",
-    "139.com",
-    "189.com",
-    "sohu.com",
-    "21cn.com",
-    "tom.com",
-    "aol.com",
-    "263.com",
-    "aliyun.com",
-    "foxmail.com",
-    "yeah.net",
+_邮箱域名 = tuple(
+    "qq.com sina.com 126.com 163.com hotmail.com 139.com 189.com sohu.com "
+    "21cn.com tom.com aol.com 263.com aliyun.com foxmail.com yeah.net".split()
 )
+_随机字母表 = {0: string.ascii_lowercase, 1: string.ascii_uppercase, 2: string.ascii_letters}
+_字母和数字 = string.ascii_letters + string.digits
+_邮箱用户名 = string.ascii_lowercase + string.digits
 _筛选规则 = tuple[re.Pattern[str], tuple[int | None, ...], bytes]
 
 
@@ -198,7 +162,10 @@ def 文本_取出中间文本(需取文本: str, 左边文本: str, 右边文本
 
 
 def _随机文本(字符集: str, 数量: int) -> str:
-    return "".join(random.choices(字符集, k=max(1, 数量)))
+    if 数量 > 1:
+        return "".join(random.choices(字符集, k=数量))
+    # 与无权重的 choices 一样消耗一次随机浮点数，单字不需要中间列表。
+    return 字符集[int(random.random() * len(字符集))]
 
 
 def 文本_取随机字母(取出的数量: int, 类型: int = 2) -> str:
@@ -208,8 +175,7 @@ def 文本_取随机字母(取出的数量: int, 类型: int = 2) -> str:
         取出的数量: 生成的字符数，小于 1 时按 1 处理。
         类型: 0 仅小写，1 仅大写，2 混合抽取。其他取值按小写处理。
     """
-    字符集 = {0: string.ascii_lowercase, 1: string.ascii_uppercase, 2: string.ascii_letters}
-    return _随机文本(字符集.get(类型, string.ascii_lowercase), 取出的数量)
+    return _随机文本(_随机字母表.get(类型, string.ascii_lowercase), 取出的数量)
 
 
 def 文本_取随机字母和数字(取出的数量: int) -> str:
@@ -218,7 +184,7 @@ def 文本_取随机字母和数字(取出的数量: int) -> str:
     Args:
         取出的数量: 结果的字符数，小于 1 时按 1 处理。每次抽取独立，不保证同时出现字母和数字。
     """
-    return _随机文本(string.ascii_letters + string.digits, 取出的数量)
+    return _随机文本(_字母和数字, 取出的数量)
 
 
 def 文本_取随机数字(取出的数量: int) -> str:
@@ -255,7 +221,7 @@ def 文本_取随机手机号() -> str:
 
 def 文本_取随机邮箱() -> str:
     """按常用邮箱域名生成示例地址，地址可能真实存在。"""
-    用户名 = _随机文本(string.ascii_lowercase + string.digits, random.randint(6, 12))
+    用户名 = _随机文本(_邮箱用户名, random.randint(6, 12))
     return f"{用户名}@{random.choice(_邮箱域名)}"
 
 

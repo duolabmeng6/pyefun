@@ -3,6 +3,7 @@
 import re
 import sys
 from ipaddress import IPv4Address
+from random import Random
 
 import pytest
 
@@ -44,6 +45,16 @@ def test_随机样本满足格式():
     assert re.fullmatch(r"1[3-9][0-9]{9}", 文本.文本_取随机手机号())
     assert re.fullmatch(r"[a-z0-9]+@[a-z0-9]+\.[a-z]+", 文本.文本_取随机邮箱())
     assert IPv4Address(文本.文本_取随机IP()).version == 4
+
+
+def test_单字符和长串共用原有随机序列(monkeypatch):
+    对照 = Random(42)
+    随机源 = Random(42)
+    monkeypatch.setattr(文本, "random", 随机源)
+    for 数量 in (1, 0, -1, 8, 1, 2):
+        预期 = 对照.choices("0123456789", k=max(1, 数量))
+        assert 文本.文本_取随机数字(数量) == "".join(预期)
+    assert 随机源.getstate() == 对照.getstate()
 
 
 def test_删除边界():

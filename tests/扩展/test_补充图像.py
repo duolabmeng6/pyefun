@@ -81,14 +81,16 @@ def test_PIL显示保持像素方向(PIL图片, OpenCV, monkeypatch, 灰度):
     PIL图片.绘制点(0, 0, (200, 40, 10))
     if 灰度:
         PIL图片.颜色翻转()
-    显示, 等待 = Mock(), Mock()
+    显示, 等待, 关闭 = Mock(), Mock(), Mock()
     monkeypatch.setattr(OpenCV, "imshow", 显示)
     monkeypatch.setattr(OpenCV, "waitKey", 等待)
+    monkeypatch.setattr(OpenCV, "destroyWindow", 关闭)
     assert PIL图片.显示图片() is PIL图片
     名称, 数据 = 显示.call_args.args
     assert 名称 == "show"
     assert tuple(数据[0, 0]) == PIL图片.img.convert("RGB").getpixel((0, 0))[::-1]
     等待.assert_called_once_with(0)
+    关闭.assert_called_once_with("show")
 
 
 def test_截图只保存模拟内容(monkeypatch, tmp_path):
@@ -190,7 +192,7 @@ def test_OpenCV裁剪边界与编码失败(OpenCV, monkeypatch, tmp_path):
 def test_OpenCV显示和关闭窗口(OpenCV, monkeypatch):
     图 = 图像处理.图像操作类().创建空白图片(6, 4)
     桌面 = Mock()
-    for 方法 in ("imshow", "moveWindow", "waitKey", "destroyAllWindows"):
+    for 方法 in ("imshow", "moveWindow", "waitKey", "destroyWindow", "destroyAllWindows"):
         monkeypatch.setattr(OpenCV, 方法, getattr(桌面, 方法), raising=False)
     桌面.waitKey.return_value = 13
     assert 图.显示图片() == 13
@@ -198,8 +200,15 @@ def test_OpenCV显示和关闭窗口(OpenCV, monkeypatch):
         call.imshow("show", 图.img),
         call.moveWindow("show", 0, 0),
         call.waitKey(0),
-        call.destroyAllWindows(),
+        call.destroyWindow("show"),
     ]
+
+    桌面.waitKey.side_effect = KeyboardInterrupt
+    桌面.destroyWindow.side_effect = OpenCV.error("预览已关闭")
+    with pytest.raises(KeyboardInterrupt):
+        图.显示图片()
+    assert 桌面.destroyWindow.call_args_list == [call("show"), call("show")]
+    桌面.destroyAllWindows.assert_not_called()
 
 
 def test_OpenCV文字绘制与颜色通道(OpenCV, monkeypatch, 字体与画笔):

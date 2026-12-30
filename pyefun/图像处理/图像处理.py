@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from contextlib import suppress as _suppress
 from os import PathLike
 from pathlib import Path
 from typing import Any, Self
@@ -236,11 +237,18 @@ class 图像操作类(object):
 
     def 显示图片(self) -> int:
         """用 OpenCV 窗口显示并等待按键，需要桌面版 OpenCV。"""
+        return self._预览(移至原点=True)
+
+    def _预览(self, *, 移至原点: bool) -> int:
         cv2.imshow("show", self.img)
-        cv2.moveWindow("show", 0, 0)
-        on = cv2.waitKey(0)
-        cv2.destroyAllWindows()
-        return on
+        try:
+            if 移至原点:
+                cv2.moveWindow("show", 0, 0)
+            return cv2.waitKey(0)
+        finally:
+            # 用户可能已经点了关闭按钮。只清理预览，保留应用的其他窗口。
+            with _suppress(cv2.error):
+                cv2.destroyWindow("show")
 
     def 二值化(self, threshold: int = 127) -> 图像操作类:
         """按指定阈值将灰度图转为黑白图。

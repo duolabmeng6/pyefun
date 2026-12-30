@@ -92,13 +92,9 @@ class 图像操作PIL类(object):
 
     def 显示图片(self) -> Self:
         """用 OpenCV 窗口显示并等待按键，需要桌面版 OpenCV。"""
-        import cv2
-        import numpy as np
+        from .图像处理 import 图像操作类
 
-        # 灰度图只有两个维度，直接反转最后一维会把图片左右翻转。
-        data = cv2.cvtColor(np.asarray(self.img.convert("RGB")), cv2.COLOR_RGB2BGR)
-        cv2.imshow("show", data)
-        cv2.waitKey(0)
+        图像操作类().加载图片从PIL(self.img)._预览(移至原点=False)
         return self
 
     def 显示图片2(self) -> None:

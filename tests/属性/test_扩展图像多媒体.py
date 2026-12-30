@@ -103,13 +103,15 @@ def test_灰度图显示保持左右方向且OpenCV等待结束后关闭窗口(�
         patch.object(cv2, "imshow") as 显示,
         patch.object(cv2, "moveWindow"),
         patch.object(cv2, "waitKey", 窗口.waitKey),
+        patch.object(cv2, "destroyWindow", 窗口.destroyWindow),
         patch.object(cv2, "destroyAllWindows", 窗口.destroyAllWindows),
     ):
         图像操作PIL类(图片).显示图片()
         assert 显示.call_args.args[1].tolist() == [[[值, 值, 值] for 值 in 灰度]]
+        assert 窗口.method_calls == [call.waitKey(0), call.destroyWindow("show")]
         窗口.reset_mock()
         assert 图像操作类(np.asarray(图片)).显示图片() == 键码
-        assert 窗口.method_calls == [call.waitKey(0), call.destroyAllWindows()]
+        assert 窗口.method_calls == [call.waitKey(0), call.destroyWindow("show")]
 
 
 @pytest.mark.parametrize("后端", ["Pillow", "OpenCV"])

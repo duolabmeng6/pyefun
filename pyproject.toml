@@ -27,7 +27,7 @@ mysql = ["PyMySQL"]
 redis = ["redis"]
 orm = ["peewee"]
 mongo = ["mongoengine"]
-image = ["Pillow>=13", "numpy", "opencv-python", "qrcode", "pyzbar", "matplotlib"]
+image = ["Pillow>=13", "numpy", "opencv-python", "qrcode", "pyzbar", "matplotlib>=3.6"]
 automation = ["Pillow>=13", "selenium>=4.11", "PyAutoGUI", "PyGetWindow", "pywin32; sys_platform=='win32'", "pyperclip", "PyExecJS"]
 ai = ["openai>=1.56.1", "Flask>=3", "Markdown"]
 tts = ["duolabmeng6-voice-hub>=0.2,<0.3"]
@@ -44,7 +44,7 @@ qiniu = ["qiniu>=7.20.1,<8"]
 translate = ["volcengine; python_full_version>='3.11.5'", "tencentcloud-sdk-python-common>=3.1.129,<4", "aliyun-python-sdk-core", "aliyun-python-sdk-alimt", "pyttsx3"]
 
 [dependency-groups]
-verify = ["pendulum>=3,<4", "mongoengine", "peewee", "gevent", "apscheduler>=3,<4", "qrcode", "pyzbar", "matplotlib", "numpy", "opencv-python-headless", "tqdm"]
+verify = ["pendulum>=3,<4", "mongoengine", "peewee", "gevent", "apscheduler>=3,<4", "qrcode", "pyzbar", "matplotlib>=3.6", "numpy", "opencv-python-headless", "tqdm"]
 dev = [
     "build", "packaging>=24", "pytest>=8", "pytest-cov", "ruff", "pyright", "mkdocs-material",
     "mkdocstrings[python]", "pypinyin", "chardet", "python-dotenv", "Pillow>=13", "openpyxl",

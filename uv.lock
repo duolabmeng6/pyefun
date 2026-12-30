@@ -3282,7 +3282,7 @@ requires-dist = [
     { name = "icecream", marker = "extra == 'devtools'" },
     { name = "imageio-ffmpeg", marker = "extra == 'video'", specifier = ">=0.6" },
     { name = "markdown", marker = "extra == 'ai'" },
-    { name = "matplotlib", marker = "extra == 'image'" },
+    { name = "matplotlib", marker = "extra == 'image'", specifier = ">=3.6" },
     { name = "mongoengine", marker = "extra == 'mongo'" },
     { name = "numpy", marker = "extra == 'image'" },
     { name = "numpy", marker = "extra == 'onnx'" },
@@ -3365,7 +3365,7 @@ dev = [
 verify = [
     { name = "apscheduler", specifier = ">=3,<4" },
     { name = "gevent" },
-    { name = "matplotlib" },
+    { name = "matplotlib", specifier = ">=3.6" },
     { name = "mongoengine" },
     { name = "numpy" },
     { name = "opencv-python-headless" },

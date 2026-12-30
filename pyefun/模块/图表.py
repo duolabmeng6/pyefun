@@ -4,13 +4,19 @@ from __future__ import annotations
 
 import io
 import random
+from collections.abc import Iterator as _Iterator
 from collections.abc import Sequence
+from contextlib import contextmanager as _contextmanager
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib import rcParamsDefault as _默认配置
+from matplotlib.axes import Axes as _Axes
+from matplotlib.figure import Figure as _Figure
 from matplotlib.font_manager import fontManager
 from matplotlib.text import Text
+from matplotlib.transforms import offset_copy as _偏移
 
 from pyefun.核心支持库._安全写入 import _安全覆盖
 from pyefun.核心支持库.公用函数 import 异常处理返回类型逻辑型
@@ -30,7 +36,7 @@ from pyefun.核心支持库.公用函数 import 异常处理返回类型逻辑�
 """.split()
 
 
-def _补充中文字体(画布: plt.Figure) -> None:
+def _补充中文字体(画布: _Figure) -> None:
     """给当前图上的文字追加已安装的备用字体，保留用户首选字体和全局设置。"""
     候选 = (
         "Microsoft YaHei",
@@ -53,14 +59,25 @@ def _补充中文字体(画布: plt.Figure) -> None:
             break
 
 
+@_contextmanager
+def _新画布(图: 圆饼图 | _坐标图) -> _Iterator[tuple[_Figure, _Axes]]:
+    画布, 轴 = 图.plt.subplots(figsize=图.宽高 or None)
+    try:
+        yield 画布, 轴
+    finally:
+        图.plt.close(画布)
+
+
 def _输出(
-    图: 圆饼图 | 柱状图 | 横向柱状图 | 重叠柱状图 | 折线图,
-    画布: plt.Figure,
+    图: 圆饼图 | _坐标图,
+    画布: _Figure,
     保存地址: str,
     显示: bool,
 ) -> bytes:
     """先按文件扩展名保存，再按需显示。返回值始终由原画布编码为 PNG。"""
     _补充中文字体(画布)
+    if isinstance(图, _坐标图):
+        图._调整布局(画布)
     # 无交互时，保存的 PNG 和返回值可以共用同一次绘制。
     同步保存 = (
         not 显示 and isinstance(保存地址, (str, Path)) and Path(保存地址).suffix.lower() == ".png"
@@ -78,20 +95,56 @@ def _输出(
     return 数据
 
 
-def _标注坐标(图: 柱状图 | 横向柱状图 | 重叠柱状图 | 折线图, 显示图例: bool = False) -> None:
-    """横向柱状图沿用不显示图例的行为。"""
-    if 显示图例:
-        图.plt.legend(loc="upper right")
-    图.plt.ylabel(图.纵向标题)
-    图.plt.xlabel(图.横向标题)
-    图.plt.title(图.标题, fontdict={"fontsize": 图.标题字体大小})
+class _坐标图:
+    """同一份坐标轴设置供三种柱状图和折线图使用。"""
+
+    标题字体大小: int
+
+    def _设置坐标(
+        self,
+        宽高: tuple[float, ...],
+        标题: str,
+        横向标题: str,
+        纵向标题: str,
+        标签列表: Sequence[str],
+    ) -> None:
+        self.np, self.plt = np, plt
+        self.宽高 = 宽高
+        self.标题 = 标题
+        self.横向标题, self.纵向标题 = 横向标题, 纵向标题
+        self.标签列表 = 标签列表
+
+    def _调整布局(self, 画布: _Figure) -> None:
+        """在小图和长金额报表中为数值、刻度和轴标题留白。"""
+        轴 = 画布.axes[0]
+        最长 = max((len(项.get_text()) for 项 in 轴.texts), default=0)
+        if isinstance(self, 横向柱状图):
+            # 横向标注在柱端，每多一个字符按四分之一英寸估算两侧的留白。
+            轴.margins(x=max(0.2, 最长 / (4 * 画布.get_figwidth())))
+        if 画布.get_layout_engine() is not None:
+            return
+        小图 = (画布.get_size_inches() < _默认配置["figure.figsize"]).any()
+        if 小图:
+            if not isinstance(self, 横向柱状图):
+                轴.margins(x=0.2, y=0.2)
+            for 项 in 轴.texts:
+                项.set_fontsize(min(项.get_fontsize(), 8))
+        if 小图 or 最长 > 6:
+            画布.tight_layout()
+
+    def _标注坐标(self, 轴: _Axes, 显示图例: bool = False) -> None:
+        if 显示图例:
+            轴.legend(loc="upper right")
+        轴.set(xlabel=self.横向标题, ylabel=self.纵向标题)
+        轴.set_title(self.标题, fontsize=self.标题字体大小)
 
 
 def _准备序列(图: 柱状图 | 重叠柱状图 | 折线图, 示例末值: int = 3) -> Sequence[str]:
     """仅在标签和数值均为空时填示例。名称保留在实例内，随机颜色只用于本次绘制。"""
     if not 图.标签列表 and not 图.数值列表:
         图.标签列表 = ["a", "b", "c", "d", "e"]
-        图.数值列表 = [[33, 25, 15, 10, 示例末值], [13, 15, 13, 5, 8]]
+        示例: list[Sequence[float]] = [[33, 25, 15, 10, 示例末值], [13, 15, 13, 5, 8]]
+        图.数值列表 = 示例
     数量 = len(图.数值列表)
     if not 图.名称列表 or len(图.名称列表) < 数量:
         图.名称列表 = [f"名称{i}" for i in range(数量)]
@@ -102,37 +155,40 @@ def _准备序列(图: 柱状图 | 重叠柱状图 | 折线图, 示例末值: in
 
 def _生成柱状图(图: 柱状图 | 重叠柱状图, 保存地址: str, 显示: bool, *, 重叠: bool) -> bytes:
     """并排图按柱宽偏移每组柱子，重叠图共用标签位置并允许省略柱宽。"""
-    画布, _ = 图.plt.subplots(figsize=图.宽高 or None)
-    try:
+    with _新画布(图) as (画布, 轴):
         颜色 = _准备序列(图, 示例末值=9 if 重叠 else 3)
         位置 = 图.np.arange(len(图.标签列表))
         组数 = len(图.数值列表)
+        # 标注与柱端相隔两磅，不随数值单位改变。重叠图仍按组分配横坐标。
+        上方 = _偏移(轴.transData, 画布, y=2, units="points")
+        下方 = _偏移(轴.transData, 画布, y=-2, units="points")
+        柱宽 = (图.柱宽 or 0.8) if 重叠 else 图.柱宽
+        if 柱宽 is None:
+            raise TypeError("并排柱状图需要指定柱宽")
+        背景 = {"color": "white", "alpha": 0.9, "pad": 1} if 重叠 and 组数 > 1 else None
         for i, 数值 in enumerate(图.数值列表):
-            参数 = {"tick_label": 图.标签列表} if i == 0 else {}
-            if 图.显示项目名称:
-                参数["label"] = 图.名称列表[i]
-            if 重叠:
-                if 图.柱宽:
-                    参数["width"] = 图.柱宽
-                图.plt.bar(图.标签列表, 数值, color=颜色[i], **参数)
-                # 柱子仍重叠，数值按数据组放到柱宽内各自的中心，避免同高时相互遮挡。
-                坐标 = 位置 + ((i + 0.5) / 组数 - 0.5) * (图.柱宽 or 0.8)
-            else:
-                坐标 = 位置 + i * 图.柱宽
-                图.plt.bar(坐标, 数值, width=图.柱宽, color=颜色[i], **参数)
-            背景 = {"color": "white", "alpha": 0.9, "pad": 1} if 重叠 and 组数 > 1 else None
+            # 重叠图的标注放在各组分得的柱宽中心，避免同高时相互遮挡。
+            偏移 = (i + 0.5) / 组数 - 0.5 if 重叠 else i
+            坐标 = 位置 + 偏移 * 柱宽
+            轴.bar(
+                图.标签列表 if 重叠 else 坐标,
+                数值,
+                width=柱宽,
+                color=颜色[i],
+                tick_label=图.标签列表 if i == 0 else None,
+                label=图.名称列表[i] if 图.显示项目名称 else None,
+            )
+            # 零值也有标注，需要在零线两侧留白。
+            if 0 in 数值:
+                轴.use_sticky_edges = False
             for x, y in zip(坐标, 数值):
-                图.plt.text(x, y + 0.1, y, ha="center", va="bottom", bbox=背景)
-        if 图.显示项目名称:
-            图.plt.margins(y=0.2)
+                方向, 变换 = ("bottom", 上方) if y >= 0 else ("top", 下方)
+                轴.text(x, y, str(y), ha="center", va=方向, transform=变换, bbox=背景)
+        轴.margins(y=0.2)
         if 重叠:
-            图.plt.xticks(位置, 图.标签列表, rotation=0, fontsize=10)
-        else:
-            图.plt.xticks()
-        _标注坐标(图, 图.显示项目名称)
+            轴.set_xticks(位置, 图.标签列表, rotation=0, fontsize=10)
+        图._标注坐标(轴, 图.显示项目名称)
         return _输出(图, 画布, 保存地址, 显示)
-    finally:
-        图.plt.close(画布)
 
 
 class 圆饼图:
@@ -190,8 +246,7 @@ class 圆饼图:
         Returns:
             成功时依次得到 PNG 字节、扇区名称列表和带百分号的占比文本列表。绘制或保存失败时返回 False。
         """
-        fig, ax = self.plt.subplots(figsize=self.宽高 or None)
-        try:
+        with _新画布(self) as (fig, ax):
             if not self.标签列表 and (not self.数值列表):
                 self.标签列表 = ["张三", "李四", "王五"]
                 self.数值列表 = [111, 222, 333]
@@ -201,8 +256,8 @@ class 圆饼图:
             else:
                 颜色列表 = self.颜色列表
             if not self.间隔列表 or len(self.间隔列表) < 数量:
-                self.间隔列表 = [0 for i in range(数量)]
-            patches, text1, text2 = self.plt.pie(
+                self.间隔列表 = [0] * 数量
+            _, 标签, 比例 = self.plt.pie(
                 self.数值列表,
                 explode=self.间隔列表,
                 labels=self.标签列表,
@@ -216,17 +271,10 @@ class 圆饼图:
             if self.显示图例:
                 self.plt.legend()
             data = _输出(self, fig, 保存地址, 显示)
-            标签列表 = []
-            比例列表 = []
-            for x in range(len(text1)):
-                标签列表.append(text1[x].get_text())
-                比例列表.append(text2[x].get_text())
-            return (data, 标签列表, 比例列表)
-        finally:
-            self.plt.close(fig)
+            return data, [项.get_text() for 项 in 标签], [项.get_text() for 项 in 比例]
 
 
-class 柱状图:
+class 柱状图(_坐标图):
     """以并排柱形展示多个数值序列。"""
 
     def __init__(
@@ -258,13 +306,7 @@ class 柱状图:
             标题字体大小: 图表标题的字号，单位为磅。
             显示项目名称: 是否在右上角显示各组数据的图例。
         """
-        self.np = np
-        self.plt = plt
-        self.宽高 = 宽高
-        self.标题 = 标题
-        self.横向标题 = 横向标题
-        self.纵向标题 = 纵向标题
-        self.标签列表 = 标签列表
+        self._设置坐标(宽高, 标题, 横向标题, 纵向标题, 标签列表)
         self.数值列表 = [数值列表] if 数值列表 else []
         self.颜色列表 = 颜色列表
         self.名称列表 = 名称列表
@@ -295,7 +337,7 @@ class 柱状图:
         return _生成柱状图(self, 保存地址, 显示, 重叠=False)
 
 
-class 横向柱状图:
+class 横向柱状图(_坐标图):
     """以横向柱形展示各标签的数值。"""
 
     def __init__(
@@ -323,13 +365,7 @@ class 横向柱状图:
             标题字体大小: 图表标题的字号，单位为磅。
             显示项目名称: 保留的兼容参数。当前横向柱状图不显示图例。
         """
-        self.np = np
-        self.plt = plt
-        self.宽高 = 宽高
-        self.标题 = 标题
-        self.横向标题 = 横向标题
-        self.纵向标题 = 纵向标题
-        self.标签列表 = 标签列表
+        self._设置坐标(宽高, 标题, 横向标题, 纵向标题, 标签列表)
         self.数值列表 = 数值列表
         self.颜色 = 颜色值
         self.标题字体大小 = 标题字体大小
@@ -345,25 +381,22 @@ class 横向柱状图:
         Returns:
             即使另存为其他格式，返回的仍是 PNG 字节。绘制或保存失败时返回 False。
         """
-        fig, ax = self.plt.subplots(figsize=self.宽高 or None)
-        try:
+        with _新画布(self) as (fig, ax):
             if not self.颜色:
                 self.颜色 = random.choice(图表颜色)
             if not self.标签列表 and (not self.数值列表):
                 self.标签列表 = ["a", "b", "c", "d", "e"]
                 self.数值列表 = [33, 25, 15, 10, 3]
-            ax.barh(self.标签列表, self.数值列表, color=self.颜色)
-            labels = ax.get_xticklabels()
-            self.plt.setp(labels, rotation=0, horizontalalignment="right")
-            for a, b in zip(self.标签列表, self.数值列表):
-                self.plt.text(b + 1, a, b, ha="center", va="center")
-            _标注坐标(self)
+            柱子 = ax.barh(self.标签列表, self.数值列表, color=self.颜色)
+            self.plt.xticks(rotation=0, ha="right")
+            if 0 in self.数值列表:
+                ax.use_sticky_edges = False
+            ax.bar_label(柱子, labels=list(map(str, self.数值列表)), padding=3)
+            self._标注坐标(ax)
             return _输出(self, fig, 保存地址, 显示)
-        finally:
-            self.plt.close(fig)
 
 
-class 重叠柱状图:
+class 重叠柱状图(_坐标图):
     """在同一坐标上按顺序叠加柱形。"""
 
     def __init__(
@@ -395,13 +428,7 @@ class 重叠柱状图:
             标题字体大小: 图表标题的字号，单位为磅。
             显示项目名称: 是否在右上角显示各组数据的图例。
         """
-        self.np = np
-        self.plt = plt
-        self.宽高 = 宽高
-        self.标题 = 标题
-        self.横向标题 = 横向标题
-        self.纵向标题 = 纵向标题
-        self.标签列表 = 标签列表
+        self._设置坐标(宽高, 标题, 横向标题, 纵向标题, 标签列表)
         self.数值列表 = [数值列表] if 数值列表 else []
         self.颜色列表 = 颜色列表
         self.名称列表 = 名称列表
@@ -432,7 +459,7 @@ class 重叠柱状图:
         return _生成柱状图(self, 保存地址, 显示, 重叠=True)
 
 
-class 折线图:
+class 折线图(_坐标图):
     """按标签顺序绘制一个或多个折线序列。"""
 
     def __init__(
@@ -466,13 +493,7 @@ class 折线图:
             显示数值: 是否在各数据点标出数值。
             显示圆点: 是否用圆点标记每个数据点。
         """
-        self.np = np
-        self.plt = plt
-        self.宽高 = 宽高
-        self.标题 = 标题
-        self.横向标题 = 横向标题
-        self.纵向标题 = 纵向标题
-        self.标签列表 = 标签列表
+        self._设置坐标(宽高, 标题, 横向标题, 纵向标题, 标签列表)
         self.数值列表 = [数值列表] if 数值列表 else []
         self.颜色列表 = 颜色列表
         self.名称列表 = 名称列表
@@ -501,30 +522,24 @@ class 折线图:
         Returns:
             即使另存为其他格式，返回的仍是 PNG 字节。绘制或保存失败时返回 False。
         """
-        fig, ax = self.plt.subplots(figsize=self.宽高 or None)
-        try:
+        with _新画布(self) as (fig, ax):
             颜色列表 = _准备序列(self)
-            for i in range(len(self.数值列表)):
-                d = {}
-                if self.显示项目名称:
-                    d["label"] = self.名称列表[i]
-                if self.显示圆点:
-                    d["marker"] = "."
-                self.plt.plot(
+            for i, 数值 in enumerate(self.数值列表):
+                曲线 = ax.plot(
                     self.标签列表,
-                    self.数值列表[i],
+                    数值,
+                    label=self.名称列表[i] if self.显示项目名称 else None,
+                    marker="." if self.显示圆点 else None,
                     color=颜色列表[i],
                     linewidth=1,
                     mfc="w",
                     markersize=10,
                     mfcalt="b",
-                    **d,
                 )
                 if self.显示数值:
-                    for a, b in zip(self.标签列表, self.数值列表[i]):
-                        self.plt.text(a, b, b, ha="center", va="bottom", fontsize=8)
-            _标注坐标(self, self.显示项目名称)
-            self.plt.grid(alpha=1, linestyle=":")
+                    横坐标 = np.asarray(曲线[0].get_xdata(orig=False))
+                    for x, y in zip(横坐标, 数值):
+                        ax.text(x, y, str(y), ha="center", va="bottom", fontsize=8)
+            self._标注坐标(ax, self.显示项目名称)
+            ax.grid(alpha=1, linestyle=":")
             return _输出(self, fig, 保存地址, 显示)
-        finally:
-            self.plt.close(fig)

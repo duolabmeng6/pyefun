@@ -353,13 +353,12 @@ def test_门店图表中文可读且导出PNG只绘制一次(tmp_path, monkeypat
     assert 图片.read_bytes().startswith(b"\xff\xd8")
 
 
-def test_重叠柱同高时仍能区分两组标注(monkeypatch):
+@pytest.fixture
+def 图表画布(monkeypatch):
     monkeypatch.setenv("MPLBACKEND", "Agg")
     pytest.importorskip("matplotlib")
     from pyefun.模块 import 图表
 
-    实例 = 图表.重叠柱状图(标签列表=["A"], 数值列表=[45], 名称列表=["W1", "W2"])
-    实例.加入新数值列表([45])
     画布 = []
     保存 = 图表._输出
 
@@ -368,6 +367,41 @@ def test_重叠柱同高时仍能区分两组标注(monkeypatch):
         return 保存(图, 当前, *参数)
 
     monkeypatch.setattr(图表, "_输出", 记录)
+    return 图表, 画布
+
+
+@pytest.mark.parametrize("类型", ["横向柱状图", "柱状图", "重叠柱状图"])
+@pytest.mark.parametrize(
+    "数值", [[-0.01, 0, 0.02], [0, 0, 0], [0, -0.23, 0], [-750245.2, -835255.3, -9259.6]]
+)
+def test_小数零值和负金额标注都在画布内(图表画布, 类型, 数值):
+    图表, 画布 = 图表画布
+    实例 = getattr(图表, 类型)(
+        宽高=(4, 3),
+        标题="Report",
+        横向标题="Items",
+        纵向标题="Rate",
+        标签列表=["A", "B", "C"],
+        数值列表=数值,
+        显示项目名称=False,
+    )
+    assert 实例.生成(显示=False)
+    轴 = 画布[0].axes[0]
+    assert [项.get_text() for 项 in 轴.texts] == list(map(str, 数值))
+    for 项 in 轴.texts:
+        范围 = 项.get_window_extent()
+        assert 轴.bbox.contains((范围.x0 + 范围.x1) / 2, (范围.y0 + 范围.y1) / 2)
+        assert not any(范围.overlaps(刻度.get_window_extent()) for 刻度 in 轴.get_yticklabels())
+    for 项 in [*轴.texts, 轴.title, 轴.xaxis.label, 轴.yaxis.label]:
+        范围 = 项.get_window_extent()
+        assert 画布[0].bbox.contains(范围.x0, 范围.y0)
+        assert 画布[0].bbox.contains(范围.x1, 范围.y1)
+
+
+def test_重叠柱同高时仍能区分两组标注(图表画布):
+    图表, 画布 = 图表画布
+    实例 = 图表.重叠柱状图(标签列表=["A"], 数值列表=[45], 名称列表=["W1", "W2"])
+    实例.加入新数值列表([45])
     assert 实例.生成(显示=False)
     轴 = 画布[0].axes[0]
     assert 轴.patches[0].get_x() == 轴.patches[1].get_x()

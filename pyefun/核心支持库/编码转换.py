@@ -130,37 +130,30 @@ def 编码_URL编码(内容: str | bytes) -> str | Literal[False]:
     return _按表解码(数据, "strict", _URL字节表)[0]
 
 
-def _转义密集(路径: str | bytes) -> bool:
-    # 在三分之一和三分之二处各取一段，减少长目录前缀和首尾转义对判断的影响。
-    # 只据此选择算法，两种算法都会解码完整路径。
-    左 = len(路径) // 3
-    右 = 左 * 2
-    if isinstance(路径, str):
-        return 路径.count("%", 左, 左 + 128) >= 8 and 路径.count("%", 右, 右 + 128) >= 8
-    return 路径.count(ord("%"), 左, 左 + 128) >= 8 and 路径.count(ord("%"), 右, 右 + 128) >= 8
+_百分号转等号 = bytes.maketrans(b"%", b"=")
 
 
-def _批量解码(路径: str) -> bytes | None:
-    # quoted-printable 的 =XX 和 %XX 都表示一个字节。排除原有的等号和软换行，
-    # 再核对每个 %XX 都恰好缩短两字节，残缺转义交还原来的解码器。
-    if "=" in 路径 or "\r" in 路径 or "\n" in 路径:
-        return None
-    原文 = binascii.a2b_qp(路径.replace("%", "="))
-    if len(原文) != len(路径) - 2 * 路径.count("%"):
-        return None
-    return 原文
-
-
-def _解码长路径(路径: str | bytes) -> bytes:
-    if _转义密集(路径) and 路径.isascii():
-        原文 = _批量解码(路径 if isinstance(路径, str) else 路径.decode("ascii"))
-        if 原文 is not None:
-            return 原文
-    elif isinstance(路径, str):
-        # 长文只有少量转义时，按字节替换更快。短文本直接交给 escape_decode。
-        路径 = 路径.encode("ascii")
-    路径 = 路径.replace("%", "\\x") if isinstance(路径, str) else 路径.replace(b"%", b"\\x")
-    return codecs.escape_decode(路径)[0]
+def _URL解码字节(路径: str | bytes) -> bytes | None:
+    """密集转义用 quoted-printable 解码，稀疏转义保留原有的批量替换。"""
+    数据 = 路径.encode("utf-8") if isinstance(路径, str) else 路径
+    if len(数据) >= 512:
+        # 在三分之一和三分之二处取样，只用于选择解码方式。
+        左 = len(数据) // 3
+        右 = 左 * 2
+        if 数据.count(ord("%"), 左, 左 + 128) >= 8 and 数据.count(ord("%"), 右, 右 + 128) >= 8:
+            # 把等号、回车和换行编码成字面值，避免 =XX 和软换行吞掉原始内容。
+            预期长度 = len(数据) - 2 * 数据.count(ord("%"))  # 每个有效 %XX 缩短两字节。
+            if ord("=") in 数据:
+                数据 = 数据.replace(b"=", b"=3D")
+            if ord("\r") in 数据 or ord("\n") in 数据:
+                数据 = 数据.replace(b"\r", b"=0D").replace(b"\n", b"=0A")
+            数据 = 数据.translate(_百分号转等号)
+            原文 = binascii.a2b_qp(数据)
+            return 原文 if len(原文) == 预期长度 else None
+    if ord("\\") in 数据:
+        数据 = 数据.replace(b"\\", b"\\\\")
+    数据 = 数据.replace(b"%", b"\\x")
+    return codecs.escape_decode(数据)[0]
 
 
 @异常处理返回类型逻辑型
@@ -170,25 +163,24 @@ def 编码_URL解码(内容: str | bytes) -> str | Literal[False]:
     Args:
         内容: 带百分号转义的文本或字节串。解码时按 UTF-8 处理，无法解码的字节会用替代字符表示。
     """
+    # 短路径直接交给 escape_decode。原有反斜杠须先单独保护，避免被解释为控制字符。
     if type(内容) is str:
         if "%" not in 内容:
             return 内容
-        if not 内容.isascii() or "\\" in 内容:
-            return parse.unquote(内容)
-        数据 = 内容.replace("%", "\\x") if len(内容) < 1024 else None
-    elif type(内容) is bytes and ord("\\") not in 内容:
+        数据 = 内容.replace("%", "\\x") if len(内容) < 512 and "\\" not in 内容 else None
+    elif type(内容) is bytes:
         if ord("%") not in 内容:
             return 内容.decode("utf-8", "replace")
-        数据 = 内容.replace(b"%", b"\\x") if len(内容) < 1024 else None
+        数据 = 内容.replace(b"%", b"\\x") if len(内容) < 512 and ord("\\") not in 内容 else None
     else:
         return parse.unquote(内容)
 
-    # 仅处理自己产生的十六进制转义，原文中的反斜杠不能被解释为控制字符。
     try:
-        原始字节 = _解码长路径(内容) if 数据 is None else codecs.escape_decode(数据)[0]
+        原始字节 = codecs.escape_decode(数据)[0] if 数据 is not None else _URL解码字节(内容)
     except ValueError:
-        return parse.unquote(内容)  # 不完整或无效的百分号仍按原规则原样保留。
-    return 原始字节.decode("utf-8", "replace")
+        原始字节 = None
+    # 残缺转义和孤立代理字符交回标准库。
+    return parse.unquote(内容) if 原始字节 is None else 原始字节.decode("utf-8", "replace")
 
 
 @异常处理返回类型逻辑型

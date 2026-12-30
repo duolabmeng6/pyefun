@@ -178,12 +178,33 @@ def test_URL长路径保留原文和畸形转义():
     assert 编码.编码_URL解码(前缀.encode() + b"\xe4%B8%AD") == unquote(前缀) + "中"
 
 
+def test_URL混合中文和反斜杠直接解码(monkeypatch):
+    from urllib.parse import unquote
+
+    def 不再分段解码(内容):
+        pytest.fail("有效的混排路径不应退回逐段解码")
+
+    monkeypatch.setattr(编码.parse, "unquote", 不再分段解码)
+    for 次数 in (1, 128):
+        路径 = r"上海仓\n\x20\123\%25\%5c\%20?货号=41&q=%E4%B8%AD+" * 次数
+        assert 编码.编码_URL解码(路径) == unquote(路径)
+        assert 编码.编码_URL解码(路径.encode()) == unquote(路径.encode())
+
+
+def test_URL等号和反斜杠不能改变转义含义():
+    from urllib.parse import unquote
+
+    for 后缀 in ("%%=41", "%=41", "=3D=20==", "%a=F", r"\x41\n%%41", "%ab\ud800%ba"):
+        for 路径 in (后缀, "中文=%25%3D+" * 512 + 后缀):
+            assert 编码.编码_URL解码(路径) == unquote(路径)
+
+
 def test_URL解码保留空字节和跨长度边界的转义():
     from urllib.parse import unquote
 
     路径 = "%41" * 12 + "x" * 4096 + "%2F" * 12
     assert 编码.编码_URL解码(路径) == 编码.编码_URL解码(路径.encode()) == unquote(路径)
-    for 长度 in (64, 1023, 1024, 1025, 2047, 2048):
+    for 长度 in (64, 511, 512, 513, 1023, 1024, 1025, 2047, 2048):
         for 结尾 in ("%E4%B8%AD", "\x00%00+%FF", "%0\x00%25%", "%20%2", "=41%\r\n"):
             前缀 = "%41" * ((长度 - len(结尾)) // 3)
             路径 = 前缀.ljust(长度 - len(结尾), "/") + 结尾

@@ -237,7 +237,9 @@ def test_图像查找(模拟桌面, 视窗, monkeypatch):
     monkeypatch.setitem(sys.modules, "rapidocr_onnxruntime", 模型)
     模型.RapidOCR.return_value.return_value = (None, 0.2)
     assert 桌面.ocr(b"") == ([], [])
-    模型.RapidOCR.assert_called_once_with()
+    模型.RapidOCR.return_value.return_value = ([([], "确认收货", 0.99)], 0.1)
+    assert 桌面.ocr("回执.png") == ([[]], [("确认收货", 0.99)])
+    模型.RapidOCR.assert_called_once_with(intra_op_num_threads=1, inter_op_num_threads=1)
 
 
 def test_桌面操作转发(模拟桌面, monkeypatch):

@@ -3,6 +3,9 @@
 import os as _os
 from collections import deque as _队列
 
+# 单图的检测、方向和识别依次执行，避免每个会话都维持一组工作线程。
+_引擎选项 = {"intra_op_num_threads": 1, "inter_op_num_threads": 1}
+
 # 只保留一个空闲实例。取出后独占使用，其他并发调用无需等待。
 _空闲 = _队列(maxlen=1)
 if hasattr(_os, "register_at_fork"):
@@ -25,8 +28,7 @@ def 通用文字识别(图片路径: str) -> tuple:
     except IndexError:
         工厂, 引擎 = None, None
     if 引擎 is None or 工厂 is not RapidOCR:
-        # 单图的检测、方向和识别依次执行，避免每个会话都维持一组工作线程。
-        引擎 = RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1)
+        引擎 = RapidOCR(**_引擎选项)
     结果 = 引擎(图片路径)
     # 仅回收成功完成推理的实例，不复用异常中断后的内部状态。
     _空闲.append((RapidOCR, 引擎))

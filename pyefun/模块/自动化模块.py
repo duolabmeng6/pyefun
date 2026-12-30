@@ -390,7 +390,9 @@ class 自动化模块:
         """初始化本地 RapidOCR 引擎。"""
         from rapidocr_onnxruntime import RapidOCR
 
-        self._ocr = RapidOCR()
+        from pyefun.人工智能.通用文字识别 import _引擎选项
+
+        self._ocr = RapidOCR(**_引擎选项)
 
     def ocr(self, 图片地址: str | bytes) -> tuple[list, list]:
         """返回图片中的文字区域和对应的文本、置信度。

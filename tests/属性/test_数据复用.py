@@ -116,3 +116,41 @@ def test_只读打开流式导出的订单表(tmp_path):
         assert 表.取某行的所有内容(3) == [None] * 3
     finally:
         表.退出()
+
+
+def test_只读查找首条订单后立即结束扫描(monkeypatch):
+    pytest.importorskip("openpyxl")
+    from pyefun.excel.excel_openpyxl2 import 表格
+
+    文件 = BytesIO()
+    表 = 表格()
+    表.创建空白工作簿()
+    for 行号 in (2, 3, 300):
+        表.置内容(行号, 2, "茶")
+        表.置内容(行号, 3, 行号)
+    表.保存(文件)
+    表.关闭()
+    表.读取_工作簿对象(文件, 只读=True)
+    迭代 = 表.st.iter_rows
+    扫描 = []
+
+    def 记录扫描(**参数):
+        读过 = []
+        扫描.append(读过)
+        for 行 in 迭代(**参数):
+            读过.append(行)
+            yield 行
+
+    monkeypatch.setattr(表.st, "iter_rows", 记录扫描)
+    try:
+        assert 表.获取_关键字_行内容("茶", 2) == [None, "茶", 2]
+        assert 表.获取_关键字_行内容("茶", 2, 只取id=True) == 2
+        assert [len(行) for 行 in 扫描] == [2, 2]
+        assert 表.获取_关键字_行内容(None, 1) == [None] * 3
+        assert 表.获取_关键字_行内容(None, 5) == [None] * 3
+        assert 表.获取_关键字_行内容(300, 3) == [None, "茶", 300]
+        assert 表.获取_关键字_行内容("300", 3) == "没有查询数据"
+        with pytest.raises(ValueError):
+            表.获取_关键字_行内容("茶", 0)
+    finally:
+        表.退出()

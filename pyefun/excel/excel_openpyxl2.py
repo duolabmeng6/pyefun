@@ -1,11 +1,12 @@
 """兼容旧版表格接口，行列从 1 开始，工作表位置从 0 开始。"""
 
+from contextlib import closing
 from os import PathLike
 from typing import Any
 
 from openpyxl import load_workbook
 
-from .excel_openpyxl import Excel
+from .excel_openpyxl import Excel, _可流式读取
 
 
 class 表格(Excel):
@@ -94,6 +95,18 @@ class 表格(Excel):
         Returns:
             首个匹配行的值列表，或从 1 开始的行号。未找到时返回字符串“没有查询数据”。
         """
+        if type(self) is 表格 and _可流式读取(self, 关键列) and 关键列 <= self.取列数():
+            # 只查行号时无需组装整行。命中后立即关闭读取流，避免再次解压定位。
+            首列, 末列 = (关键列, 关键列) if 只取id is True else (1, self.取列数())
+            区域 = self.st.iter_rows(min_col=首列, max_col=末列, values_only=True)
+            with closing(区域):
+                for i in range(1, self.取行数() + 1):
+                    行 = next(区域, ())
+                    if (行[关键列 - 首列] if 行 else None) == 关键字:
+                        if 只取id:
+                            return i
+                        return list(行) if 行 else [None] * 末列
+            return "没有查询数据"
         for i, value in enumerate(self.取某列的所有内容(关键列), 1):
             if value == 关键字:
                 return i if 只取id else self.获取_某行所有值(i)

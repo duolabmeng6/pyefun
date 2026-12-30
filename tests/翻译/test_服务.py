@@ -102,35 +102,24 @@ def test_腾讯参数和异常边界(monkeypatch):
     class 服务异常(Exception):
         pass
 
-    认证, 请求, 客户端, 服务配置, 连接配置 = Mock(), Mock(), Mock(), Mock(), Mock()
+    认证, 客户端 = Mock(), Mock()
     替身 = {
         "common": SimpleNamespace(credential=SimpleNamespace(Credential=认证)),
         "common.exception.tencent_cloud_sdk_exception": SimpleNamespace(
             TencentCloudSDKException=服务异常
         ),
-        "common.profile.client_profile": SimpleNamespace(ClientProfile=服务配置),
-        "common.profile.http_profile": SimpleNamespace(HttpProfile=连接配置),
-        "tmt.v20180321": SimpleNamespace(
-            models=SimpleNamespace(TextTranslateRequest=请求),
-            tmt_client=SimpleNamespace(TmtClient=客户端),
-        ),
+        "common.common_client": SimpleNamespace(CommonClient=客户端),
     }
     for 路径, 模块 in 替身.items():
         monkeypatch.setitem(sys.modules, "tencentcloud." + 路径, 模块)
-    发送 = 客户端.return_value.TextTranslate
-    发送.return_value.to_json_string.return_value = '{"TargetText":"hello"}'
+    发送 = 客户端.return_value.call_json
+    发送.return_value = {"Response": {"TargetText": "hello"}}
     assert 腾讯.腾讯翻译("id", "key", "你好", "zh", "en") == "hello"
     认证.assert_called_once_with("id", "key")
-    assert 连接配置.return_value.endpoint == "tmt.tencentcloudapi.com"
-    assert 服务配置.return_value.httpProfile is 连接配置.return_value
-    客户端.assert_called_once_with(认证.return_value, "ap-guangzhou", 服务配置.return_value)
-    assert json.loads(请求.return_value.from_json_string.call_args.args[0]) == {
-        "SourceText": "你好",
-        "Source": "zh",
-        "Target": "en",
-        "ProjectId": 0,
-    }
-    发送.assert_called_once_with(请求.return_value)
+    客户端.assert_called_once_with("tmt", "2018-03-21", 认证.return_value, "ap-guangzhou")
+    发送.assert_called_once_with(
+        "TextTranslate", {"SourceText": "你好", "Source": "zh", "Target": "en", "ProjectId": 0}
+    )
     发送.side_effect = 服务异常()
     assert 腾讯.腾讯翻译("id", "key", "你好") is None
     发送.side_effect = RuntimeError("非 SDK 异常")

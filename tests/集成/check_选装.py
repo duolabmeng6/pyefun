@@ -51,7 +51,7 @@ from unittest.mock import patch
     "s3": "boto3 pyefun.文件存储.S3",
     "qiniu": "qiniu pyefun.文件存储.七牛",
     "translate": (
-        "pyefun.翻译.翻译工厂类 pyttsx3 tencentcloud.tmt.v20180321.tmt_client "
+        "pyefun.翻译.翻译工厂类 pyttsx3 tencentcloud.common.common_client "
         "aliyunsdkalimt.request.v20181012.TranslateRequest"
     ),
 }
@@ -199,6 +199,35 @@ def 检查对话与图片():
     with patch.object(http.Client, "send", 本地响应):
         assert 聊天机器人("offline", "测试") == "正常"
         assert 图像生成("offline", "测试") == "https://example.invalid/test.png"
+
+
+def 检查腾讯翻译():
+    """用已安装的腾讯云 SDK 组装真实请求，只在发送前替换网络响应。"""
+    import requests
+
+    from pyefun.翻译.翻译工厂类 import 腾讯翻译类
+
+    原文 = "订单 05 + 2 件 📦"
+
+    def 本地响应(self, 请求, **参数):
+        assert 请求.url.startswith("https://tmt.tencentcloudapi.com/")
+        assert 请求.headers["X-TC-Action"] == "TextTranslate"
+        assert 请求.headers["X-TC-Version"] == "2018-03-21"
+        assert 请求.headers["X-TC-Region"] == "ap-guangzhou"
+        assert json.loads(请求.body) == {
+            "SourceText": 原文,
+            "Source": "zh",
+            "Target": "en",
+            "ProjectId": 0,
+        }
+        响应 = requests.Response()
+        响应.status_code = 200
+        响应.headers["Content-Type"] = "application/json"
+        响应._content = b'{"Response":{"TargetText":"Order 05 + 2 items","RequestId":"local"}}'
+        return 响应
+
+    with patch.object(requests.Session, "send", 本地响应):
+        assert 腾讯翻译类("local", "sample").翻译(原文, "zh", "en") == "Order 05 + 2 items"
 
 
 def 检查工具():
@@ -786,6 +815,7 @@ def 检查(组, 版本):
         译者 = 必应翻译类()
         工厂.注册翻译模块("样本", 译者)
         assert 工厂.取翻译模块("样本") is 译者
+        检查腾讯翻译()
     else:
         raise AssertionError(f"待补充选装组的离线调用 {组}")
 

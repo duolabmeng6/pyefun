@@ -3210,7 +3210,7 @@ translate = [
     { name = "aliyun-python-sdk-alimt" },
     { name = "aliyun-python-sdk-core" },
     { name = "pyttsx3" },
-    { name = "tencentcloud-sdk-python-tmt" },
+    { name = "tencentcloud-sdk-python-common" },
     { name = "volcengine", marker = "python_full_version >= '3.11.5'" },
 ]
 tts = [
@@ -3315,7 +3315,7 @@ requires-dist = [
     { name = "requests", specifier = ">=2.32" },
     { name = "selenium", marker = "extra == 'automation'", specifier = ">=4.11" },
     { name = "sherpa-onnx", marker = "extra == 'asr'", specifier = ">=2.0.4,<3" },
-    { name = "tencentcloud-sdk-python-tmt", marker = "extra == 'translate'" },
+    { name = "tencentcloud-sdk-python-common", marker = "extra == 'translate'", specifier = ">=3.1.129,<4" },
     { name = "tqdm", marker = "extra == 'tools'" },
     { name = "tzdata", marker = "sys_platform == 'win32'" },
     { name = "ubelt", marker = "extra == 'devtools'" },
@@ -7312,18 +7312,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/cc/6b/dae62f07338cc674c03edb649eb1b575dbf3f1e638db01391c0559152496/tencentcloud_sdk_python_common-3.1.229.tar.gz", hash = "sha256:1dc9d6fbfd39c20a4bfa43a42fb2b957c5833462a6cde4be37e817089e1084be", size = 22655, upload-time = "2026-12-17T19:33:24.905Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4f/55/5fd7d05b25be33cec10ca7db2f2e8700db17c6faf9b6fbb8c0062e278f1b/tencentcloud_sdk_python_common-3.1.229-py2.py3-none-any.whl", hash = "sha256:3d8c9b2fe1c5677e0bd3db1ae45c9fb758e9e9417263475b49042460f23330a2", size = 34279, upload-time = "2026-12-17T19:33:22.954Z" },
-]
-
-[[package]]
-name = "tencentcloud-sdk-python-tmt"
-version = "3.1.129"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "tencentcloud-sdk-python-common" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/ec/73/b6cecced9eb9c069f5f114465976cf3177ab5e12d7d1b96e1a508fe1a1de/tencentcloud_sdk_python_tmt-3.1.129.tar.gz", hash = "sha256:c716405fb20ff13469373bf8c8904cda67aa165a9ea85f65e332bc5cb6bf83a2", size = 7879, upload-time = "2026-07-07T20:18:34.896Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/10/63/3c965d554e9ec2d54d5aabf3842b9ba6ee4d37b12ff0deda1d3ace9cefa5/tencentcloud_sdk_python_tmt-3.1.129-py2.py3-none-any.whl", hash = "sha256:33707610cfc0fd8ced2c7ba77f70f4c3c0ab7bd32503e1f9b238623a26df9aaa", size = 10566, upload-time = "2026-07-07T20:18:33.409Z" },
 ]
 
 [[package]]

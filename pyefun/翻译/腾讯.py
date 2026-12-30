@@ -1,7 +1,5 @@
 """腾讯翻译适配器。调用会将文本发送给第三方，服务可用性需单独验证。"""
 
-import json
-
 
 def 腾讯翻译(
     SecretId: str, SecretKey: str, 欲翻译文本: str, 源语言: str = "auto", 目标语言: str = "zh"
@@ -16,24 +14,14 @@ def 腾讯翻译(
         目标语言: 目标语言代码，须由当前服务支持。
     """
     from tencentcloud.common import credential
+    from tencentcloud.common.common_client import CommonClient
     from tencentcloud.common.exception.tencent_cloud_sdk_exception import TencentCloudSDKException
-    from tencentcloud.common.profile.client_profile import ClientProfile
-    from tencentcloud.common.profile.http_profile import HttpProfile
-    from tencentcloud.tmt.v20180321 import models, tmt_client
 
     try:
+        # TMT 专用包 3.1.129 已移除文字翻译类。由通用 SDK 处理请求、签名和错误。
         cred = credential.Credential(SecretId, SecretKey)
-        httpProfile = HttpProfile()
-        httpProfile.endpoint = "tmt.tencentcloudapi.com"
-
-        clientProfile = ClientProfile()
-        clientProfile.httpProfile = httpProfile
-        client = tmt_client.TmtClient(cred, "ap-guangzhou", clientProfile)
-
-        req = models.TextTranslateRequest()
+        client = CommonClient("tmt", "2018-03-21", cred, "ap-guangzhou")
         params = {"SourceText": 欲翻译文本, "Source": 源语言, "Target": 目标语言, "ProjectId": 0}
-        req.from_json_string(json.dumps(params))
-        resp = client.TextTranslate(req)
-        return json.loads(resp.to_json_string())["TargetText"]
+        return client.call_json("TextTranslate", params)["Response"]["TargetText"]
     except TencentCloudSDKException:
         return None

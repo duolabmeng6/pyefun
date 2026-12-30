@@ -188,10 +188,35 @@ def test_识别前拒绝缺失录音及已存在字幕(模型, tmp_path):
     引擎.decode_stream.assert_not_called()
 
 
-def test_截断的录音不保留残缺字幕(模型, tmp_path):
+@pytest.mark.parametrize("阈值", [0, 100, 255, 256, 32767])
+def test_帧内只有一个采样越过阈值也要计时(模型, tmp_path, 阈值):
+    路径, _, 引擎 = 模型
+    录音 = tmp_path / "轻声.wav"
+    安静 = [阈值, -阈值] * 160
+    发声 = 安静.copy()
+    发声[137] = -阈值 - 1
+    采样 = 安静 * 15 + 发声 * 4 + 安静 * 24 + 发声 + 安静 * 25
+    采样 += 发声 * 3 + 安静 * 25 + 安静 * 12 + 发声 * 4 + 安静[:17]
+    with wave.open(str(录音), "wb") as 文件:
+        文件.setparams((1, 2, 16000, 0, "NONE", ""))
+        文件.writeframes(struct.pack(f"<{len(采样)}h", *采样))
+
+    识别器 = ai.离线语音识别(路径, 静音阈值=阈值)
+    结果 = 识别器.识别(录音)
+    # 连续 24 帧安静不足半秒。孤立的三帧短响不成段。尾段带 17 个采样。
+    assert 结果 == [(0.1, 1.38, "你好"), (1.98, len(采样) / 16000, "你好")]
+    调用 = 引擎.create_stream.return_value.accept_waveform.call_args_list
+    for 参数, 原始 in zip(调用, [采样[5 * 320 : 69 * 320], 采样[99 * 320 :]], strict=True):
+        采样率, 声音 = 参数.args
+        assert 采样率 == 16000
+        assert list(声音) == [值 / 32768 for 值 in 原始]
+
+
+@pytest.mark.parametrize("缺失字节", [1, 64])
+def test_截断的录音不保留残缺字幕(模型, tmp_path, 缺失字节):
     路径, _, _ = 模型
     录音 = 写录音(tmp_path / "中断.wav", [(2000, 1), (0, 1), (2000, 1)])
-    录音.write_bytes(录音.read_bytes()[:-64])
+    录音.write_bytes(录音.read_bytes()[:-缺失字节])
     with pytest.raises(ValueError, match="WAV"):
         ai.语音转字幕(录音, 路径, tmp_path / "残缺.srt")
     assert not (tmp_path / "残缺.srt").exists()

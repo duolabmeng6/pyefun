@@ -10,6 +10,8 @@ from pathlib import Path
 
 _采样率 = 16000
 _帧长 = _采样率 // 50  # 每帧 20 毫秒
+_帧字节 = _帧长 * 2
+_全零帧 = bytes(_帧字节)
 _最短发声 = 4 * _帧长  # 排除开关录音时的孤立短响
 
 
@@ -24,14 +26,19 @@ def _读取帧(路径: Path) -> Generator[bytes, None, None]:
         else:
             with 录音:
                 if 录音.getparams()[:3] == (1, 2, _采样率):
-                    while 数据 := 录音.readframes(_帧长):
-                        yield 数据
+                    # 一次读取一秒，按 20 毫秒切分，尾帧可以不足 20 毫秒。
+                    while 数据 := 录音.readframes(_采样率):
+                        if len(数据) % 2:
+                            raise ValueError("WAV 文件不完整")
+                        for i in range(0, len(数据), _帧字节):
+                            yield 数据[i : i + _帧字节]
                     if 录音.tell() < 录音.getnframes():
                         raise ValueError("WAV 文件不完整")
                     return
 
     from ..ffmpeg.ffmpeg import _查找ffmpeg
 
+    # 与 wave.readframes 一样按本机字节序输出，避免在大端系统上重复交换 WAV 采样。
     命令 = [
         _查找ffmpeg(),
         "-nostdin",
@@ -49,13 +56,13 @@ def _读取帧(路径: Path) -> Generator[bytes, None, None]:
         "-ar",
         str(_采样率),
         "-f",
-        "s16le",
+        "s16le" if sys.byteorder == "little" else "s16be",
         "pipe:1",
     ]
     with subprocess.Popen(命令, stdout=subprocess.PIPE) as 解码:
         try:
             assert 解码.stdout is not None
-            while 数据 := 解码.stdout.read(_帧长 * 2):
+            while 数据 := 解码.stdout.read(_帧字节):
                 yield 数据
             if 解码.wait():
                 raise subprocess.CalledProcessError(解码.returncode, 命令)
@@ -74,11 +81,15 @@ def _分段(
     with closing(_读取帧(Path(文件).absolute())) as 各帧:
         for 数据 in 各帧:
             帧 = array("h", 数据)
-            if sys.byteorder != "little":
-                帧.byteswap()
             位置 += len(帧)
             缓冲.extend(帧)
-            if max(帧) > 静音阈值 or min(帧) < -静音阈值:
+            # 全零帧不用逐个检查。首尾任一采样超限即可确认有声，其他帧仍核对完整极值。
+            if 数据 != _全零帧 and (
+                abs(帧[0]) > 静音阈值
+                or abs(帧[-1]) > 静音阈值
+                or max(帧) > 静音阈值
+                or min(帧) < -静音阈值
+            ):
                 有声 += len(帧)
                 安静 = 0
             elif not 有声:

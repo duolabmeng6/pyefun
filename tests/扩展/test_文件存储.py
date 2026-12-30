@@ -4,8 +4,10 @@ import inspect
 import os
 import shutil
 import stat
+from contextlib import contextmanager, nullcontext
 from io import BytesIO, StringIO
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -437,3 +439,47 @@ def test_跨平台路径规则在列举时也生效(tmp_path):
     assert 盘.列举("资料/文") == 盘.列举() == ["资料/文档.txt"]
     assert 盘.列举("资料/文档.") == ["资料/文档.txt"]
     assert 盘.列举("资料/文档 ") == []
+
+
+def test_列举前缀不访问无关项的属性(tmp_path, monkeypatch):
+    盘 = 本地文件存储(tmp_path)
+    盘.写入("订单.csv", b"A")
+    盘.写入("订单明细/第一批.csv", b"B")
+    扫描 = os.scandir
+
+    class 不可读文件:
+        name = "库存.csv"
+
+        def stat(self, *, follow_symlinks):
+            raise PermissionError("不能读取库存属性")
+
+    @contextmanager
+    def 含无关项(目录):
+        with 扫描(目录) as 各项:
+            yield [不可读文件(), *各项]
+
+    with monkeypatch.context() as 环境:
+        环境.setattr(os, "scandir", 含无关项)
+        assert 盘.列举("订单.") == ["订单.csv"]
+        assert 盘.list("本月") == []
+
+    assert 盘.列举("订") == ["订单.csv", "订单明细/第一批.csv"]
+    assert 盘.列举("订单明细/第") == ["订单明细/第一批.csv"]
+
+
+def test_列举排除带重解析标记的普通文件(tmp_path, monkeypatch):
+    from pyefun.文件存储 import _本地
+
+    盘 = 本地文件存储(tmp_path)
+    重解析点 = Mock()
+    重解析点.name = "订单.csv"
+    重解析点.stat.return_value.st_mode = stat.S_IFREG
+    重解析点.stat.return_value.st_file_attributes = stat.FILE_ATTRIBUTE_REPARSE_POINT
+    重解析点.is_file.return_value = True
+    系统 = Mock(wraps=os)
+    系统.name = "nt"
+    系统.scandir.return_value = nullcontext([重解析点])
+    monkeypatch.setattr(_本地, "os", 系统)
+    monkeypatch.setattr(_本地, "_目录描述符", False)
+    assert 盘.列举("订单.") == []
+    重解析点.stat.assert_called_once_with(follow_symlinks=False)

@@ -181,17 +181,19 @@ class _本地操作(_磁盘):
                     os.scandir(目录 if 描述符 is None else 描述符) as 项目,
                 ):
                     for 项 in 项目:
+                        名称 = f"{当前}/{项.name}" if 当前 else 项.name
+                        if not 名称.startswith(前缀):
+                            continue
                         try:
-                            _路径(项.name)
-                            信息 = 项.stat(follow_symlinks=False)
+                            # 不跟随符号链接。Windows 还需排除目录联接等重解析点。
+                            if os.name == "nt" and _是链接(项.stat(follow_symlinks=False)):
+                                continue
+                            if 项.is_file(follow_symlinks=False):
+                                yield 名称  # 文件的完整相对路径由基类 list 统一校验。
+                            elif 项.is_dir(follow_symlinks=False):
+                                _路径(项.name)
+                                待查.append(名称)
                         except (ValueError, FileNotFoundError):
                             continue
-                        if _是链接(信息):
-                            continue
-                        名称 = f"{当前}/{项.name}" if 当前 else 项.name
-                        if stat.S_ISREG(信息.st_mode):
-                            yield 名称
-                        elif stat.S_ISDIR(信息.st_mode) and 名称.startswith(前缀.removesuffix("/")):
-                            待查.append(名称)
             except FileNotFoundError:
                 continue

@@ -13,6 +13,7 @@ from typing import BinaryIO
 
 from .接口 import 文件存储接口
 
+_保留字符 = re.compile(r'[\\:<>"|?*\x00-\x1f\x7f-\x9f]')
 _保留名称 = re.compile(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]", re.I)
 
 
@@ -20,7 +21,7 @@ def _路径(键: str, *, 前缀: bool = False) -> str:
     """保持原始名称，拒绝会在不同平台被解释成不同位置的路径。"""
     if not isinstance(键, str):
         raise TypeError("请使用字符串形式的盘内路径")
-    if re.search(r'[\\:<>"|?*\x00-\x1f\x7f-\x9f]', 键):
+    if _保留字符.search(键):
         raise ValueError("盘内路径包含保留字符，请用 / 分隔目录")
     各段 = 键.split("/")
     # 列举时最后一段仅用于字符串匹配，可以是未写完的“报告.”，不能作为目录打开。

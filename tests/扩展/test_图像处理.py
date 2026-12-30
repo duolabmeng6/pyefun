@@ -40,6 +40,40 @@ def test_PIL(tmp_path):
         图片_压缩(path, step=0)
 
 
+@pytest.mark.parametrize("宽, 高", [(0, 8), (8, 0), (1, 1), (5, 1), (1, 5), (311, 207)])
+def test_OpenCV底色各行独立且裁剪保留原图引用(宽, 高):
+    pytest.importorskip("cv2")
+    pytest.importorskip("PIL")
+    from pyefun.图像处理 import 图像操作类
+
+    图 = 图像操作类().创建空白图片(宽, 高, (5, 19, 210))
+    assert 图.img.shape == (高, 宽, 3)
+    assert 图.img.tobytes() == bytes([210, 19, 5]) * 宽 * 高
+    if 宽 and 高:
+        图.剪裁(-1, -1, 宽 + 1, 1).绘制点(0, 0, (255, 0, 0))
+        assert tuple(图.取颜色(0, 0)) == (0, 0, 255)
+        assert 图.img.tobytes()[3:] == bytes([210, 19, 5]) * (宽 * 高 - 1)
+
+
+def test_OpenCV传入RGB图片时不复制相同模式():
+    pytest.importorskip("cv2")
+    pytest.importorskip("PIL")
+    from unittest.mock import patch
+
+    from PIL import Image
+
+    from pyefun.图像处理 import 图像操作类
+
+    图片 = Image.new("RGB", (16, 32), (10, 20, 30))
+    with patch.object(图片, "convert", side_effect=AssertionError("无需转换")):
+        图 = 图像操作类().加载图片从PIL(图片)
+    图.绘制点(0, 0)
+    assert 图片.getpixel((0, 0)) == (10, 20, 30)
+    assert tuple(图.取颜色(1, 1)) == (30, 20, 10)
+    图.加载图片从PIL(图片.convert("L"))
+    assert 图.到PIL().tobytes() == 图片.convert("L").convert("RGB").tobytes()
+
+
 def test_CV2(tmp_path):
     pytest.importorskip("cv2")
     pytest.importorskip("PIL")

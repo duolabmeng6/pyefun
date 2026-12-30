@@ -26,7 +26,7 @@ class 图像操作类(object):
         Args:
             obj: 图片文件路径或 OpenCV 图像数组。传入已有数组时直接引用，绘制可能修改原数组。
         """
-        if isinstance(obj, (str, PathLike)):
+        if obj is not None and type(obj) is not np.ndarray and isinstance(obj, (str, PathLike)):
             self.加载图片从文件(obj)
         else:
             self.img = obj
@@ -45,7 +45,13 @@ class 图像操作类(object):
             修改后的当前对象。
         """
         self.img = np.zeros((高度, 宽度, 3), np.uint8)
-        self.img[:] = [颜色[2], 颜色[1], 颜色[0]]
+        底色 = [颜色[2], 颜色[1], 颜色[0]]
+        if 1 in self.img.shape:
+            self.img[:] = 底色
+        else:
+            # 只对第一行逐像素填色，剩下的行整行复制。空画布的切片也有效。
+            self.img[:1] = 底色
+            self.img[1:] = self.img[:1]
         return self
 
     def 加载图片从文件(self, img_path: str | PathLike[str]) -> Self:
@@ -86,8 +92,7 @@ class 图像操作类(object):
         Returns:
             当前对象。解码成功时得到 BGR 彩色图，透明通道会被丢弃。
         """
-        img_bytes = base64.b64decode(img_bytes)
-        img_array = np.frombuffer(img_bytes, np.uint8)
+        img_array = np.frombuffer(base64.b64decode(img_bytes), np.uint8)
         self.img = cv2.imdecode(img_array, cv2.IMREAD_COLOR)
         return self
 
@@ -100,14 +105,14 @@ class 图像操作类(object):
         Returns:
             修改后的当前对象。
         """
-        self.img = cv2.cvtColor(np.asarray(image.convert("RGB")), cv2.COLOR_RGB2BGR)
+        if image.mode != "RGB":
+            image = image.convert("RGB")
+        self.img = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR)
         return self
 
     def 到base64(self) -> bytes:
         """返回 JPEG 的 Base64 字节串。"""
-        _, img_encode = cv2.imencode(".jpg", self.img)
-        base64_str = base64.b64encode(img_encode.tobytes())
-        return base64_str
+        return base64.b64encode(cv2.imencode(".jpg", self.img)[1])
 
     def 到PIL(self) -> Image.Image:
         """将 BGR 图像转换为 Pillow RGB 图片。"""
@@ -139,13 +144,11 @@ class 图像操作类(object):
 
     def 图像翻转左右(self) -> 图像操作类:
         """沿竖直中线左右镜像。"""
-        img = cv2.flip(self.img, 1)
-        return 图像操作类(img)
+        return 图像操作类(cv2.flip(self.img, 1))
 
     def 图像翻转上下(self) -> 图像操作类:
         """沿水平中线上下镜像。"""
-        img = cv2.flip(self.img, 0)
-        return 图像操作类(img)
+        return 图像操作类(cv2.flip(self.img, 0))
 
     def 取颜色(self, x: int, y: int) -> Any:
         """返回灰度值或 BGR 像素。
@@ -195,17 +198,12 @@ class 图像操作类(object):
         Raises:
             IndexError: 边界修正后右边界小于左边界，或下边界小于上边界。
         """
-        if 0 > x1:
-            x1 = 0
-        if 0 > y1:
-            y1 = 0
-        if self.宽度 < x2:
-            x2 = self.宽度
-        if self.高度 < y2:
-            y2 = self.高度
-        if x2 < x1:
-            raise IndexError("尺寸不对")
-        if y2 < y1:
+        x1 = 0 if x1 < 0 else x1
+        y1 = 0 if y1 < 0 else y1
+        宽, 高 = self.宽度, self.高度
+        x2 = 宽 if 宽 < x2 else x2
+        y2 = 高 if 高 < y2 else y2
+        if x2 < x1 or y2 < y1:
             raise IndexError("尺寸不对")
         return 图像操作类(self.img[y1:y2, x1:x2])
 
@@ -228,7 +226,7 @@ class 图像操作类(object):
         if not success:
             raise OSError(f"无法编码图片 {path}")
         with _安全覆盖(path) as 暂存:
-            暂存.write_bytes(data.tobytes())
+            暂存.write_bytes(data)
         return self
 
     def 到字节集(self) -> bytes:

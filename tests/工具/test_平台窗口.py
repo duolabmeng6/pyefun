@@ -233,9 +233,6 @@ def test_图像查找(模拟桌面, 视窗, monkeypatch):
     后端.screenshot.return_value.getpixel.return_value = (3, 4, 5)
     assert 桌面.获取当前鼠标位置颜色() == (3, 4, 5)
     后端.screenshot.return_value.getpixel.assert_called_once_with((1, 2))
-    桌面.截图全屏("全")
-    桌面.截图("局部", 方框)
-    assert 后端.screenshot.call_args_list[-2:] == [call("全"), call("局部", region=方框)]
     模型 = Mock()
     monkeypatch.setitem(sys.modules, "rapidocr_onnxruntime", 模型)
     模型.RapidOCR.return_value.return_value = (None, 0.2)
@@ -326,3 +323,68 @@ def test_鼠标动作完整覆盖按下和弹起并拒绝不可哈希的参数(�
         事件.reset_mock()
         assert 视窗.鼠标_点击(按键, 类型) is False
         事件.assert_not_called()
+
+
+def test_连续截图只保留最新区域且失败后能重试(模拟桌面, tmp_path):
+    图像 = pytest.importorskip("PIL.Image")
+    桌面, 后端 = 模拟桌面
+    路径 = tmp_path / "收货单 12月.png"
+    区域 = (10, 12, 6, 8)
+    颜色 = "blue"
+
+    def 截屏(文件名=None, *, region=None):
+        屏幕 = 图像.new("RGB", (50, 30), 颜色)
+        if 文件名:
+            # 部分后端对已有路径自动改名，另一些先保存整屏、再返回裁剪图。
+            保存 = Path(文件名)
+            屏幕.save(保存.with_stem(保存.stem + "_000") if 保存.exists() else 保存)
+        if 颜色 == "red":
+            raise OSError("截屏失败")
+        if region is None:
+            return 屏幕
+        assert region == 区域
+        return 屏幕.crop((10, 12, 16, 20))
+
+    后端.screenshot.side_effect = 截屏
+    桌面.截图全屏(str(路径))
+    with 图像.open(路径) as 整屏:
+        assert 整屏.size == (50, 30)
+    颜色 = "green"
+    桌面.截图(str(路径), 区域)
+    with 图像.open(路径) as 局部:
+        assert 局部.size == (6, 8)
+        assert 局部.getpixel((0, 0)) == (0, 128, 0)
+    已保存 = 路径.read_bytes()
+    后端.screenshot.side_effect = lambda *a, **kw: 图像.new("RGB", (50, 30))
+    with pytest.raises(OSError, match="截图尺寸"):
+        桌面.截图(str(路径), 区域)
+    assert 路径.read_bytes() == 已保存
+    后端.screenshot.side_effect = 截屏
+    颜色 = "red"
+    for 截取 in (桌面.截图全屏, 桌面.截图):
+        with pytest.raises(OSError, match="截屏失败"):
+            截取(str(路径))
+        assert 路径.read_bytes() == 已保存
+    颜色 = "white"
+    桌面.截图全屏(str(路径))
+    with 图像.open(路径) as 最新:
+        assert 最新.size == (50, 30) and 最新.getpixel((0, 0)) == (255, 255, 255)
+    assert list(tmp_path.iterdir()) == [路径]
+
+
+def test_区域截图处理同名文件与链接(模拟桌面, tmp_path):
+    图像 = pytest.importorskip("PIL.Image")
+    桌面, 后端 = 模拟桌面
+    目标 = tmp_path / "screen.png"
+    入口 = tmp_path / "链接.png"
+    目标.write_bytes(b"before")
+    try:
+        入口.symlink_to(目标)
+    except OSError:
+        pytest.skip("此环境不支持创建符号链接")
+    后端.screenshot.return_value = 图像.new("RGB", (6, 8))
+    桌面.截图(str(入口), (1, 2, 6, 8))
+    assert 入口.is_symlink()
+    with 图像.open(目标) as 结果:
+        assert 结果.size == (6, 8)
+    assert not Path(后端.screenshot.call_args.args[0]).exists()

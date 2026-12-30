@@ -6,7 +6,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable as _Callable
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
+
+from pyefun.核心支持库._安全写入 import _安全覆盖
 
 
 class 自动化模块:
@@ -106,7 +110,8 @@ class 自动化模块:
         Args:
             图片保存路径: 截图的本地保存路径，包含图片扩展名。已有文件可能被覆盖。
         """
-        self._gui.screenshot(图片保存路径)
+        with _安全覆盖(图片保存路径) as 暂存:
+            self._gui.screenshot(str(暂存))
 
     def 检查指定位置的像素值(
         self, x: int, y: int, 颜色值: tuple[int, int, int] = (255, 255, 245), 误差值: int = 10
@@ -129,8 +134,18 @@ class 自动化模块:
         Args:
             图片保存路径: 截图的本地保存路径，包含图片扩展名。已有文件可能被覆盖。
             截屏区域: 按 `(左, 上, 宽, 高)` 指定的屏幕区域，单位为像素。
+
+        Raises:
+            OSError: 返回的图片尺寸与指定区域不符，或保存失败。已有普通文件保持不变。
         """
-        self._gui.screenshot(图片保存路径, region=截屏区域)
+        if 截屏区域 is None:
+            return self.截图全屏(图片保存路径)
+        # 有些后端先将整屏写入文件，再返回裁剪图。只提交返回的区域，底稿单独清理。
+        with _安全覆盖(图片保存路径) as 暂存, TemporaryDirectory() as 目录:
+            with self._gui.screenshot(str(Path(目录) / "screen.png"), region=截屏区域) as 图片:
+                if 图片.size != tuple(截屏区域[2:]):
+                    raise OSError("截图尺寸与指定区域不符")
+                图片.save(暂存)
 
     def 鼠标移动(self, x: int, y: int, 时间: float = 0) -> None:
         """在指定秒数内移动到坐标。

@@ -12,6 +12,15 @@ from pyefun.核心支持库 import 公用函数
 from pyefun.核心支持库 import 磁盘操作 as 磁盘
 
 
+def test_磁盘旧入口按名称排序并复用文件领域的函数():
+    from pyefun import 文件
+
+    assert 磁盘.__all__ == sorted(文件.__all__)
+    assert 磁盘.__all__ is not 文件.__all__
+    for 名称 in 磁盘.__all__:
+        assert getattr(磁盘, 名称) is getattr(文件, 名称)
+
+
 @pytest.fixture(autouse=True)
 def 隔离工作目录(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)

@@ -59,6 +59,14 @@ assert not {"http.cookiejar", "multiprocessing.pool", "importlib.metadata"} & sy
 from pyefun import __version__
 assert __version__ == ef.__version__ == vars(ef)["__version__"]
 assert not {"http.cookiejar", "multiprocessing.pool"} & sys.modules.keys()
+
+# 使用者在本地筛选领域名单，不应改变稍后首次加载的旧入口。
+原名单 = ef.文件.__all__[:]
+ef.文件.__all__.clear()
+from pyefun.核心支持库 import 磁盘操作
+assert 磁盘操作.__all__ == sorted(原名单)
+ef.文件.__all__.extend(原名单)
+
 from pyefun import *
 assert 取文本左边 is ef.取文本左边
 assert 线程池 is ef.并发.线程池 and eRequests is ef.网络.eRequests

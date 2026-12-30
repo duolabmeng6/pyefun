@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import ctypes as _ctypes
 import os
 import subprocess
 import sys
@@ -202,6 +203,18 @@ def 窗口_取窗口类名(窗口句柄: int) -> str:
     return win32gui.GetClassName(窗口句柄)
 
 
+def _读取标题(句柄: int) -> str:
+    标题 = win32gui.GetWindowText(句柄)
+    # pywin32 只容纳 511 个 UTF-16 码元，边界上的代理对可能只留下前 255 个完整字符。
+    if len(标题) < 255 or (长度 := win32gui.GetWindowTextLength(句柄)) <= 511:
+        return 标题
+    from ctypes.wintypes import HWND
+
+    缓冲 = _ctypes.create_unicode_buffer(长度 + 1)
+    _ctypes.windll.user32.GetWindowTextW(HWND(句柄), 缓冲, len(缓冲))
+    return 缓冲.value
+
+
 @异常处理返回类型逻辑型
 def 窗口_取窗口标题(窗口句柄: int) -> str:
     """返回窗口标题。
@@ -209,7 +222,7 @@ def 窗口_取窗口标题(窗口句柄: int) -> str:
     Args:
         窗口句柄: 目标窗口的整数句柄，可由 `窗口_取窗口句柄` 获取。
     """
-    return win32gui.GetWindowText(窗口句柄)
+    return _读取标题(窗口句柄)
 
 
 @异常处理返回类型逻辑型
@@ -294,12 +307,10 @@ def 窗口_取窗口文本内容(窗口句柄: int) -> str:
     Args:
         窗口句柄: 要读取文本的窗口或控件句柄。
     """
-    bufSize = win32api.SendMessage(窗口句柄, win32con.WM_GETTEXTLENGTH, 0, 0) + 1
-    strBuf = win32gui.PyMakeBuffer(2 * bufSize)
-    length = win32gui.SendMessage(窗口句柄, win32con.WM_GETTEXT, bufSize, strBuf)
-    address, _ = win32gui.PyGetBufferAddressAndLen(strBuf)
-    text = win32gui.PyGetString(address, length)
-    return text
+    容量 = win32api.SendMessage(窗口句柄, win32con.WM_GETTEXTLENGTH, 0, 0) + 1
+    缓冲 = _ctypes.create_unicode_buffer(容量)
+    长度 = win32gui.SendMessage(窗口句柄, win32con.WM_GETTEXT, 容量, 缓冲)
+    return 缓冲[:长度]
 
 
 @异常处理返回类型逻辑型
@@ -484,12 +495,7 @@ def 窗口_置后台(窗口句柄: int) -> int:
 
 def _MyCallback(hwnd: int, extra: dict) -> None:
     """按句柄记录顶级窗口的十六进制句柄、类名与标题。"""
-    windows = extra
-    temp = []
-    temp.append(hex(hwnd))
-    temp.append(win32gui.GetClassName(hwnd))
-    temp.append(win32gui.GetWindowText(hwnd))
-    windows[hwnd] = temp
+    extra[hwnd] = [hex(hwnd), win32gui.GetClassName(hwnd), _读取标题(hwnd)]
 
 
 @异常处理返回类型逻辑型

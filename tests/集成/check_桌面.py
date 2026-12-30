@@ -97,13 +97,22 @@ def test_隐藏窗口录入修改并清空中文单号(收货窗口):
     )
     assert set(winapi.窗口_枚举子窗口句柄(窗口)) == {标签, 输入框}
     assert winapi.窗口_取窗口类名(输入框).lower() == "edit"
-    for 单号 in ("沪仓-00012", "📦 青梅 0013", "补录" * 300, ""):
+    for 单号 in (
+        "沪仓-00012",
+        "📦 青梅 0013",
+        "仓" * 511,
+        "📦" * 256,
+        "补录" * 300,
+        "仓" * 510 + "📦货",
+        "",
+    ):
         assert winapi.窗口_发送文本(输入框, 单号)
-        assert win32gui.GetWindowText(输入框) == 单号
         长度 = len(单号.encode("utf-16-le")) // 2
+        assert win32gui.GetWindowTextLength(输入框) == 长度
         assert winapi.窗口_发送信息2(输入框, win32con.WM_GETTEXTLENGTH) == 长度
         assert winapi.窗口_取窗口文本长度(输入框) == 长度 + 1
         assert winapi.窗口_取窗口文本内容(输入框) == 单号
+        assert winapi.窗口_取窗口标题(输入框) == 单号
     assert winapi.窗口_取窗口文本内容(标签) == "单号"
     assert winapi.窗口_取窗口标题(窗口) == 标题
     assert not win32gui.IsWindowVisible(窗口)

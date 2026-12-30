@@ -40,12 +40,37 @@ def test_枚举窗口(视窗):
     系统.FindWindow.assert_called_once_with("Edit", "草稿")
     assert 视窗.窗口_取窗口类名(10) == "Edit"
     assert 视窗.窗口_取窗口标题(10) == "草稿"
+    系统.GetWindowTextLength.assert_not_called()
     assert 视窗.窗口_取窗口矩形(10) == (5, 8, 15, 28)
     assert 视窗.窗口_取坐标处窗口句柄(6, 9) == 11
     系统.WindowFromPoint.assert_called_once_with((6, 9))
     assert 视窗.窗口_枚举子窗口句柄(10) == [11]
     assert 视窗.窗口_置父窗口(11, 10) == 12
     系统.SetParent.assert_called_once_with(11, 10)
+
+
+def test_长窗口标题按系统报告的码元数完整读取(视窗, monkeypatch):
+    import ctypes
+
+    系统 = 视窗.win32gui
+    标题 = "📦" * 255 + "📦单号"
+    长度 = len(标题.encode("utf-16-le")) // 2
+    系统.GetWindowText.return_value = 标题[:255] + "\ud83d"
+    系统.GetWindowTextLength.return_value = 长度
+    系统.GetClassName.return_value = "Edit"
+    系统.EnumWindows.side_effect = lambda fn, data: fn(10, data)
+
+    def 读取(句柄, 缓冲, 容量):
+        assert 句柄.value == 10
+        assert 容量 == 长度 + 1
+        缓冲.value = 标题
+        return 长度
+
+    接口 = Mock()
+    接口.user32.GetWindowTextW.side_effect = 读取
+    monkeypatch.setattr(ctypes, "windll", 接口, raising=False)
+    assert 视窗.窗口_取窗口标题(10) == 标题
+    assert 视窗.窗口_取所有顶级窗口句柄() == {10: ["0xa", "Edit", 标题]}
 
 
 def test_窗口状态(视窗):
@@ -92,11 +117,15 @@ def test_消息与文本缓冲区(视窗):
     assert 视窗.窗口_发送文本(2, "中文") == 2
     视窗.win32api.SendMessage.assert_called_once_with(2, 常量.WM_SETTEXT, 0, "中文")
     assert 视窗.窗口_取窗口文本长度(2) == 3
-    系统.PyGetBufferAddressAndLen.return_value = (10, 6)
-    系统.PyGetString.return_value = "中文"
+
+    def 读取(句柄, 消息, 容量, 缓冲):
+        assert (句柄, 消息, 容量) == (2, 常量.WM_GETTEXT, 3)
+        assert len(缓冲) == 容量
+        缓冲.value = "中文"
+        return 2
+
+    系统.SendMessage.side_effect = 读取
     assert 视窗.窗口_取窗口文本内容(2) == "中文"
-    系统.PyMakeBuffer.assert_called_once_with(6)
-    系统.PyGetString.assert_called_once_with(10, 2)
     常量.MB_YESNO, 常量.MB_ICONERROR = 1, 8
     视窗.win32api.MessageBox.return_value = 6
     assert 视窗.信息框("是否保存", 类型=2, 图标=3) == 6

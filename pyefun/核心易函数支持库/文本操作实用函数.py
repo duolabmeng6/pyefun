@@ -383,24 +383,27 @@ def _筛选数字块(原文: str, 删除: bytes) -> str:
 
 
 def _长文筛选宽字符(原文: str, 格式: re.Pattern[str]) -> str:
-    """提取汉字或码点大于 255 的字符。两条规则都可以先排除 ASCII。"""
-    # 均匀抽样约 128 个字符。中文为主的正文直接匹配，省去转码。
-    步长 = max(1, len(原文) // 128)
-    if len(原文[::步长].encode("ascii", "ignore")) < 64:
-        return "".join(格式.findall(原文))
-
-    块长 = 16384
+    """汉字与码点大于 255 的字符都不含 ASCII，长文分块去掉这些字节。"""
+    if 格式.fullmatch(原文):
+        return 原文
+    # 每段抽样 128 字符。取汉字仍需逐段匹配，仅在 ASCII 占多数时先去掉它们。
+    阈值 = 80 if 格式 is _基本区汉字 else 1
     结果 = []
+    块长 = 16384
     for i in range(0, len(原文), 块长):
         片段 = 原文[i : i + 块长]
         if 片段.isascii():
             continue
-        # UTF-8 多字节字符的每个字节都大于 127，删除 ASCII 不会拆开一个字符。
-        try:
-            片段 = 片段.encode("utf-8").translate(None, _ASCII字节).decode("utf-8")
-        except UnicodeEncodeError:
-            pass  # 孤立代理码点不能编码，仍在原片段上匹配。
-        结果.append("".join(格式.findall(片段)))
+        中点 = len(片段) // 2
+        if len(片段[中点 : 中点 + 128].encode("ascii", "ignore")) >= 阈值:
+            try:
+                片段 = 片段.encode("utf-8").translate(None, _ASCII字节).decode("utf-8")
+            except UnicodeEncodeError:
+                pass  # 孤立代理码点不转码。
+        # Latin-1 恰好覆盖码点 0～255。没有这类字符时，宽字符规则可保留整段。
+        if 格式 is _基本区汉字 or 片段.encode("latin-1", "ignore"):
+            片段 = "".join(格式.findall(片段))
+        结果.append(片段)
     return "".join(结果)
 
 

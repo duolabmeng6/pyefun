@@ -188,6 +188,32 @@ def test_xls_多表与样式持久化(tmp_path, xls):
     assert xls.打开Excel(路径).取sheet从索引(1).取内容(1, 1) == 30
 
 
+@pytest.mark.parametrize("复制失败", [False, True])
+def test_xls_重开文件不能再保存上一份副本(tmp_path, xls, monkeypatch, 复制失败):
+    for 店名 in ("上海", "南京"):
+        簿 = xls.创建Excel空工作簿()
+        簿.添加sheet("门店").置内容(0, 0, 店名)
+        簿.保存(str(tmp_path / f"{店名}.xls"))
+    处理 = xls.打开Excel(str(tmp_path / "上海.xls"), 编辑=True)
+    处理.取sheet从索引(0).置内容(1, 0, 88)
+    目标 = tmp_path / "南京.xls"
+    原件 = 目标.read_bytes()
+    if 复制失败:
+
+        def 失败(簿):
+            raise ValueError("复制失败")
+
+        monkeypatch.setattr(xls, "copy", 失败)
+        with pytest.raises(ValueError, match="复制失败"):
+            处理.打开Excel(str(目标), 编辑=True)
+    else:
+        处理.打开Excel(str(目标))
+    assert 处理.取sheet从名称("门店").取内容(0, 0) == "南京"
+    with pytest.raises(AttributeError):
+        处理.保存(str(目标))
+    assert 目标.read_bytes() == 原件
+
+
 def test_xls_文件和内存图片都嵌入工作簿(tmp_path, xls):
     图片 = pytest.importorskip("PIL.Image")
     from xlrd.compdoc import CompDoc

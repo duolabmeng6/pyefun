@@ -25,19 +25,15 @@ class Excel:
         Raises:
             FileNotFoundError: 没有找到指定文件。
         """
-        self.工作簿读操作 = xlrd.open_workbook(
-            filename=文件路径,
-            verbosity=0,
-            file_contents=None,
-            encoding_override=None,
-            formatting_info=保留样式,
-            on_demand=False,
-            ragged_rows=False,
-        )
+        self.工作簿读操作 = xlrd.open_workbook(文件路径, formatting_info=保留样式)
+        # 只读打开或创建新副本失败时，保存都不能再写出上一份工作簿。
+        if hasattr(self, "工作簿写操作"):
+            del self.工作簿写操作
         self.sheetw = None
-        self.编辑 = 编辑
-        if self.编辑:
+        self.编辑 = False
+        if 编辑:
             self.工作簿写操作 = self.复制为写操作excel()
+            self.编辑 = True
 
     def 复制为写操作excel(self) -> Excel写工作簿:
         """用当前读取的工作簿生成可写副本。"""

@@ -20,11 +20,6 @@ class sqlite工具类:
         """
         self._connection = sqlite3.connect(database)
 
-    @staticmethod
-    def _dict_factory(cursor: sqlite3.Cursor, row: tuple) -> dict[str, Any]:
-        """将列名映射到对应的值，重名时保留最后一列。"""
-        return dict(zip((col[0] for col in cursor.description), row))
-
     def execute(
         self,
         sql: str,
@@ -61,8 +56,12 @@ class sqlite工具类:
         """
         cursor = self._connection.cursor()
         try:
-            cursor.row_factory = self._dict_factory if result_dict else None
+            cursor.row_factory = None
             data = cursor.execute(sql, args).fetchall()
+            if result_dict and data:
+                names = [col[0] for col in cursor.description]
+                for i, row in enumerate(data):
+                    data[i] = dict(zip(names, row))
             if commit:
                 self._connection.commit()
             return data

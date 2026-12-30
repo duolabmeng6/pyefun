@@ -25,6 +25,34 @@ def test_sqlite读写与资源释放():
         db.execute("select 1")
 
 
+def test_sqlite每次查询只读一次列名且保留最后一个重名值(monkeypatch):
+    读取次数 = 0
+
+    class 游标(sqlite3.Cursor):
+        @property
+        def description(self):
+            nonlocal 读取次数
+            读取次数 += 1
+            return super().description
+
+    class 连接(sqlite3.Connection):
+        def cursor(self):
+            return super().cursor(游标)
+
+    monkeypatch.setattr(sqlite3, "connect", 连接)
+    with sqlite工具类(":memory:") as 库:
+        查询 = (
+            "select 1 as 标签, '春茶' as 标签 union all select 2, NULL union all select 3, '果汁'"
+        )
+        assert 库.execute(查询) == [{"标签": "春茶"}, {"标签": None}, {"标签": "果汁"}]
+        assert 读取次数 == 1
+        assert 库.execute("select 4 as 数量") == [{"数量": 4}]
+        assert 读取次数 == 2
+        assert 库.execute("select 5 as 价格 where 0") == []
+        assert 库.execute(查询, result_dict=False) == [(1, "春茶"), (2, None), (3, "果汁")]
+        assert 读取次数 == 2
+
+
 def test_sqlite回滚(tmp_path):
     path = tmp_path / "示例.db"
     with pytest.raises(RuntimeError), sqlite工具类(path) as db:

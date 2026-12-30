@@ -77,10 +77,12 @@ def test_OCR空结果与逐段文本顺序一致(内容):
     替身.RapidOCR.return_value.return_value = (识别, None)
     with patch.dict(sys.modules, {"rapidocr_onnxruntime": 替身}):
         结果 = OCR.通用文字识别获取Json("模拟.png")
-        assert 替身.mock_calls == [call.RapidOCR(), call.RapidOCR()("模拟.png")]
-        替身.reset_mock()
         assert OCR.通用文字识别获取文字("模拟.png") == " ".join(文字)
-        assert 替身.mock_calls == [call.RapidOCR(), call.RapidOCR()("模拟.png")]
+        assert 替身.mock_calls == [
+            call.RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1),
+            call.RapidOCR()("模拟.png"),
+            call.RapidOCR()("模拟.png"),
+        ]
     assert 结果[::2] == 文字
     assert 结果[1::2] == [
         {"text_box_position": [(i, i)], "text": 串, "confidence": "0.75"}

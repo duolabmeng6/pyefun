@@ -224,5 +224,5 @@ def test_文字识别转发路径并返回原始结果(monkeypatch):
     引擎.return_value.return_value = 原始结果
     monkeypatch.setitem(sys.modules, "rapidocr_onnxruntime", SimpleNamespace(RapidOCR=引擎))
     assert 通用文字识别.通用文字识别("中文目录/样本.png") is 原始结果
-    引擎.assert_called_once_with()
+    引擎.assert_called_once_with(intra_op_num_threads=1, inter_op_num_threads=1)
     引擎.return_value.assert_called_once_with("中文目录/样本.png")

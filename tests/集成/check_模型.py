@@ -1,5 +1,6 @@
 """显式运行安装包的离线模型测试。中文样本额外需要 fonts-noto-cjk。"""
 
+import multiprocessing
 import sys
 from pathlib import Path
 
@@ -46,6 +47,30 @@ def test_RapidOCR自带模型识别单行和空白(内容):
     assert 文字 == 详情["text"] == 内容
     assert len(详情["text_box_position"]) == 4
     assert 0 < float(详情["confidence"]) <= 1
+
+
+def _识别票号():
+    assert 通用文字识别.通用文字识别获取文字("票号.png") == "20261230"
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="验证 Linux 旧程序显式使用的 fork 启动方式")
+def test_父进程识别后子进程可以重新加载模型():
+    图片 = Image.new("RGB", (600, 160), "white")
+    ImageDraw.Draw(图片).text(
+        (65, 24), "20261230", font=ImageFont.load_default(size=64), fill="black"
+    )
+    图片.save("票号.png")
+    _识别票号()
+    子进程 = multiprocessing.get_context("fork").Process(target=_识别票号)
+    子进程.start()
+    try:
+        子进程.join(timeout=90)
+        assert 子进程.exitcode == 0
+    finally:
+        if 子进程.is_alive():
+            子进程.kill()
+            子进程.join()
+        子进程.close()
 
 
 def test_ONNX通道均值模型预测三原色的类别和概率():

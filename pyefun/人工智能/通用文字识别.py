@@ -1,15 +1,36 @@
 """RapidOCR 文字识别，需要 rapidocr-onnxruntime。"""
 
+import os as _os
+from collections import deque as _队列
+
+# 只保留一个空闲实例。取出后独占使用，其他并发调用无需等待。
+_空闲 = _队列(maxlen=1)
+if hasattr(_os, "register_at_fork"):
+    # ONNX Runtime 不能在子进程析构父进程的线程池，必须在 fork 之前释放。
+    _os.register_at_fork(before=_空闲.clear)
+
 
 def 通用文字识别(图片路径: str) -> tuple:
     """返回 RapidOCR 的原始识别结果与用时。
+
+    首次调用时加载模型。同一进程最多保留一个空闲引擎，每次都重新读取图片。
 
     Args:
         图片路径: RapidOCR 能读取的本地图片路径。
     """
     from rapidocr_onnxruntime import RapidOCR
 
-    return RapidOCR()(图片路径)
+    try:
+        工厂, 引擎 = _空闲.pop()
+    except IndexError:
+        工厂, 引擎 = None, None
+    if 引擎 is None or 工厂 is not RapidOCR:
+        # 单图的检测、方向和识别依次执行，避免每个会话都维持一组工作线程。
+        引擎 = RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1)
+    结果 = 引擎(图片路径)
+    # 仅回收成功完成推理的实例，不复用异常中断后的内部状态。
+    _空闲.append((RapidOCR, 引擎))
+    return 结果
 
 
 def 通用文字识别获取文字(图片路径: str) -> str:

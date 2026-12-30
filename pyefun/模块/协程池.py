@@ -2,9 +2,10 @@
 
 import asyncio
 import queue
+from collections import deque
 from collections.abc import Awaitable, Callable
 from concurrent.futures import Future, ThreadPoolExecutor
-from threading import BoundedSemaphore, Thread, current_thread
+from threading import BoundedSemaphore, Condition, Thread, current_thread
 from typing import Any
 
 
@@ -35,7 +36,9 @@ class 协程池:
         """
         if 协程数量 < 1:
             raise ValueError("协程数量必须为正数")
-        self._task, self._task_done_count, self._task_progress_list = self.task_create()
+        self._待办: deque[Any] = deque()
+        self._已结束 = 0
+        self._状态 = Condition()
         self._owned = loop is None
         self._closed = False
         self.semaphore = asyncio.Semaphore(协程数量)
@@ -55,7 +58,7 @@ class 协程池:
         Args:
             item: 加入队列的占位值。每次调用只增加一个待完成任务，与值的大小无关。
         """
-        self._task.put(item)
+        self._待办.append(item)
 
     def task_done(self, fn: Future | None) -> None:
         """更新完成计数，并通知等待线程。
@@ -66,9 +69,14 @@ class 协程池:
         Raises:
             Empty: 没有尚待完成的任务，检查是否重复调用。
         """
-        self._task.get_nowait()
-        self._task_done_count.put(1)
-        self._task.task_done()
+        with self._状态:
+            if not self._待办:
+                raise queue.Empty
+            # 占位对象到离开锁后再释放，已结束任务只累计数量。
+            _占位 = self._待办.popleft()
+            self._已结束 += 1
+            if self._closed and not self._待办:
+                self._状态.notify_all()
 
     def task_progress(self, total: int) -> int:
         """返回已结束任务占总量的整数百分比，包括失败或取消的任务。
@@ -84,7 +92,7 @@ class 协程池:
         """
         if total <= 0:
             raise ValueError("总任务数必须为正数")
-        return min(100, self._task_done_count.qsize() * 100 // total)
+        return min(100, self._已结束 * 100 // total)
 
     def get_task(self) -> set[asyncio.Task]:
         """返回事件循环内未完成的任务集合。"""
@@ -98,10 +106,11 @@ class 协程池:
         """
         if current_thread() is self._loop_thread:
             raise RuntimeError("请从协程池外等待")
-        if self._closed:
-            return
-        self._closed = True
-        self._task.join()
+        with self._状态:
+            if self._closed:
+                return
+            self._closed = True
+            self._状态.wait_for(lambda: not self._待办)
         self._loop.call_soon_threadsafe(self._loop.stop)
         self._loop_thread.join()
         self._thread_pool.shutdown()
@@ -111,7 +120,7 @@ class 协程池:
     @property
     def running(self) -> int:
         """返回尚未完成的任务数。"""
-        return self._task.qsize()
+        return len(self._待办)
 
     @property
     def 已投递任务数量(self) -> int:
@@ -204,9 +213,11 @@ class 协程池:
 
     def _submit(self, func: Callable, *args: Any, **kwds: Any) -> Future:
         """提交前登记任务，异常或取消时同样归还槽位。"""
-        if self._closed:
-            raise RuntimeError("协程池已关闭")
-        self.task_add()
+        # 关闭检查和登记必须同步，避免等待线程在两者之间停掉循环。
+        with self._状态:
+            if self._closed:
+                raise RuntimeError("协程池已关闭")
+            self.task_add()
         try:
             future = asyncio.run_coroutine_threadsafe(func(*args, **kwds), self._loop)
         except BaseException:

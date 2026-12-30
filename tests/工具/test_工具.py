@@ -2,7 +2,9 @@
 
 import asyncio
 import logging
+import queue
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
@@ -65,6 +67,59 @@ def test_协程池状态():
         池.stop_loop()
         assert not 循环.is_closed()
         循环.close()
+
+
+def test_协程池并发登记不保留每次完成的标记():
+    池 = 协程池()
+    待办, 完成, 进度 = 池.task_create()
+    assert 待办.empty() and 完成.empty() and 进度 == []
+
+    def 一组任务(组号):
+        for 编号 in range(1000):
+            池.task_add((组号, 编号))
+            池.task_done(None)
+
+    try:
+        with ThreadPoolExecutor(4) as 线程:
+            list(线程.map(一组任务, range(8)))
+        assert 池.running == 池.已投递任务数量 == 0
+        assert 池.task_progress(10000) == 80
+        with pytest.raises(queue.Empty):
+            池.task_done(None)
+        assert 池.task_progress(8001) == 99
+        assert not any(isinstance(值, queue.Queue) and not 值.empty() for 值 in vars(池).values())
+    finally:
+        池.等待()
+
+
+def test_协程池等待不能在登记途中关闭循环():
+    开始登记, 继续登记, 开始等待 = Event(), Event(), Event()
+
+    class 延迟登记池(协程池):
+        def task_add(self, item=1):
+            开始登记.set()
+            assert 继续登记.wait(5)
+            super().task_add(item)
+
+    池 = 延迟登记池()
+
+    def 结算():
+        开始等待.set()
+        池.等待()
+
+    with ThreadPoolExecutor(2) as 线程:
+        提交 = 线程.submit(池.投递任务, asyncio.sleep, 0, result="已入库")
+        assert 开始登记.wait(5)
+        关闭 = 线程.submit(结算)
+        assert 开始等待.wait(5)
+        try:
+            with pytest.raises(TimeoutError):
+                关闭.result(timeout=0.05)
+        finally:
+            继续登记.set()
+        关闭.result(timeout=5)
+        assert 提交.result().result(timeout=5) == "已入库"
+    assert 池.running == 0 and 池.task_progress(1) == 100
 
 
 def test_数据类型():

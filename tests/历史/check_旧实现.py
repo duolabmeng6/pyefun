@@ -6,6 +6,7 @@ import subprocess
 from functools import cache
 from pathlib import Path
 
+import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 from packaging.version import Version
@@ -91,7 +92,6 @@ def test_两类单选事件的全部名称绑定():
         assert 绑定 == 别名 | (新名 if 提交 == 版本 else 旧名)
 
 
-@cache
 def 插入签名(提交):
     树 = 源码树(提交, f"{组件}/ListCtrl.py")
     方法 = next(n for n in ast.walk(树) if isinstance(n, ast.FunctionDef) and n.name == "插入表项")
@@ -107,12 +107,17 @@ def 插入签名(提交):
     )
 
 
+@pytest.fixture(scope="module")
+def 插入接口():
+    """在 Hypothesis 对单个例子计时前读完 Git 历史。"""
+    版本 = "9093815bc595287fa5b6f9d97619d94a23423629"
+    return (插入签名(版本 + "^"), 0), (插入签名(版本), -1)
+
+
 @given(st.integers(), st.text(), st.integers(-1, 2**31 - 1))
 @example(0, "", 0)
-def test_插入表项仅省略图片时使用负一(索引, 文本, 图片):
-    版本 = "9093815bc595287fa5b6f9d97619d94a23423629"
-    for 提交, 缺省 in [(版本 + "^", 0), (版本, -1)]:
-        接口 = 插入签名(提交)
+def test_插入表项仅省略图片时使用负一(插入接口, 索引, 文本, 图片):
+    for 接口, 缺省 in 插入接口:
         省略 = 接口.bind(None, 索引, 文本)
         省略.apply_defaults()
         assert 省略.args == (None, 索引, 文本, 缺省)
@@ -143,7 +148,7 @@ def test_旧发布入口补回客户端导入后随自动标签工作流移除()
     assert set(删除.decode().splitlines()) == set(文件)
 
 
-@cache
+@pytest.fixture(scope="module")
 def _核对旧标签公式():
     """每轮测试只读一次旧提交，确认排序键、字段和顺序与下方模型相符。"""
     版本 = "f76933aebe3a8ce2e6098f8526a5bd9a47533ed9"
@@ -165,12 +170,12 @@ def _核对旧标签公式():
 
 def _历史比较键(版本号):
     """独立推导变更前后的比较键。正数在十位以内时，缩放等价于向右补零。"""
-    _核对旧标签公式()
     位串 = 版本号.replace(".", "")
     assert 1 <= len(位串) <= 10 and 位串[0] != "0"
     return int(位串), 位串.ljust(10, "0")
 
 
+@pytest.mark.usefixtures("_核对旧标签公式")
 @given(st.integers(1, 999), st.integers(0, 8), st.integers(10, 99999), st.integers(0, 9))
 @example(1, 2, 22, 1)
 def test_次版本递增而补丁位数减少时补零修复了排序(主, 次, 长补丁, 短补丁):
@@ -182,6 +187,7 @@ def test_次版本递增而补丁位数减少时补零修复了排序(主, 次, 
     assert 旧低 > 旧高 and 新低 < 新高
 
 
+@pytest.mark.usefixtures("_核对旧标签公式")
 @given(st.integers(1, 999), st.integers(1, 9), st.integers(1, 5))
 @example(1, 2, 1)
 @example(999, 9, 5)

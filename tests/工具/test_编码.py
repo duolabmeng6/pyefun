@@ -34,6 +34,38 @@ def test_已知值():
         编码.zlib解压(b"??")
 
 
+def test_URL入口默认UTF8采用同一编解码规则(monkeypatch):
+    from urllib.parse import quote
+
+    from pyefun.编码解码 import url编码解码
+
+    def 不重复转换(*args, **kwargs):
+        pytest.fail("默认 UTF-8 不应逐个调用标准库的通用转换")
+
+    原文 = "青梅+茶/a b\\123%20=仓库"
+    转义 = quote(原文)
+    monkeypatch.setattr(url编码解码, "quote", 不重复转换)
+    monkeypatch.setattr(url编码解码, "unquote", 不重复转换)
+    assert 编码.url编码(欲编码的文本=原文) == 转义
+    assert 编码.url解码(url=转义) == 编码.url解码(转义.encode()) == 原文
+
+
+def test_URL入口保留自选编码和原始异常():
+    from urllib.parse import quote, unquote
+
+    for 字符集 in ("utf-8", "UTF-8", "gbk", "utf-16-le"):
+        路径 = quote("目录/发货单+1", encoding=字符集)
+        assert 编码.url编码("目录/发货单+1", encoding=字符集) == 路径
+        for 内容 in (路径, 路径.encode(), "%G1%00%f=", "中文%20\\x2B", b"%fd+\xff"):
+            assert 编码.url解码(内容, encoding=字符集) == unquote(内容, encoding=字符集)
+    with pytest.raises(UnicodeEncodeError):
+        编码.url编码("\ud800")
+    with pytest.raises(TypeError):
+        编码.url编码(b"abc")
+    with pytest.raises(LookupError):
+        编码.url解码("%41", "no-such-encoding")
+
+
 def test_目录和前缀(tmp_path):
     源 = tmp_path / "源"
     (源 / "空").mkdir(parents=True)

@@ -234,3 +234,31 @@ def test_根包与系统入口实时反映异常显示级别(capsys):
     for 模块 in (ef, 系统):
         with pytest.raises(AttributeError):
             getattr(模块, "不存在的兼容接口")
+
+
+def test_独立wxefun可在初始化时从旧路径取回事件模块(monkeypatch, tmp_path):
+    # 对应 wxefun 1977cfb 的 component/StaticText.py，在包尚未初始化完毕时回读。
+    包 = tmp_path / "wxefun"
+    包.mkdir()
+    (包 / "__init__.py").write_text(
+        "from .evt import 标签样式\nfrom pyefun.wxefun import evt\n", encoding="utf8"
+    )
+    (包 / "evt.py").write_text("标签样式 = object()\n", encoding="utf8")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    for 名称 in ("wxefun", "wxefun.evt"):
+        monkeypatch.delitem(sys.modules, 名称, raising=False)
+    try:
+        独立包 = importlib.import_module("wxefun")
+        assert 独立包.evt.标签样式 is 独立包.标签样式
+    finally:
+        sys.modules.pop("wxefun", None)
+        sys.modules.pop("wxefun.evt", None)
+
+
+def test_未装独立wxefun时旧路径仍可单独导入(monkeypatch):
+    monkeypatch.setitem(sys.modules, "wxefun", None)
+    monkeypatch.setitem(sys.modules, "wxefun.evt", None)
+    from pyefun import wxefun
+
+    assert not hasattr(wxefun, "evt")
+    assert not hasattr(wxefun, "窗口")

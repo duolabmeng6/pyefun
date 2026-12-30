@@ -36,7 +36,7 @@ uv run --locked python 示例代码/线程池进程池协程池例子/协程池�
 
 ## wx 历史示例
 
-[wxefun](wxefun/) 与 [wxpython](wxpython/) 共保留 14 个桌面程序，以及原来的界面定义和图片。窗口类依赖已迁出的 [wxefun 独立项目](https://github.com/duolabmeng6/wxefun)、匹配的 wxPython 版本和图形桌面。PyEfun 2.0 安装包不包含这些组件。旧界面未在当前环境启动，具体事件名和控件属性需要对照外部项目的版本确认。
+[wxefun](wxefun/) 与 [wxpython](wxpython/) 共保留 14 个桌面程序，以及原来的界面定义和图片。窗口类依赖已迁出的 [wxefun 独立项目](https://github.com/duolabmeng6/wxefun)、匹配的 wxPython 版本和图形桌面。PyEfun 2.0 安装包不包含这些组件。独立项目[此版本](https://github.com/duolabmeng6/wxefun/tree/1977cfb1584a9254efed6e2d6d33fc972887ee73)需要将包含 `wxefun` 的目录加入 Python 搜索路径。使用 `import wxefun as wx`，旧路径仅供该项目取回已加载的事件定义。Debian 13 上还需 `python3-wxgtk4.0` 和 `python3-wxgtk-webview4.0`，可先运行 `python -c "import wx.html2, wxefun"` 核对环境。
 
 [代码自动生成测试](wxpython/代码自动生成测试.py) 可单独离线运行。它从示例类的语法树生成方法模板，无需运行待分析的源码。仅显式传入 `复制到剪贴板=True` 时调用剪贴板工具。
 

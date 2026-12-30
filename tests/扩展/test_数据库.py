@@ -93,6 +93,13 @@ def test_mysql参数绑定及事务(monkeypatch):
     )
     c.查找记录_按时间范围("t", "ts", "2021", "2022", "%Y")
     assert cursor.execute.call_args.args[1] == ("%Y", "2021", "2022")
+    开始, 结束 = "2026-12-31 23:59:58", "2027-01-01 00:00:00"
+    c.查找记录_按时间范围("t", "ts", 开始, 结束)
+    assert cursor.execute.call_args.args[1] == ("%Y-%m-%d %H:%i:%S", 开始, 结束)
+    c.查找记录_指定日期("t", "ts", 开始)
+    assert cursor.execute.call_args.args[1] == ("%Y-%m-%d %H:%i:%S", 开始)
+    c.查找记录_指定日期("t", "ts", "December", 时间格式="%M")
+    assert cursor.execute.call_args.args[1] == ("%M", "December")
     cursor.fetchone.return_value = {"count(*)": 3}
     assert c.查找记录_取记录数("t") == 3
     assert c.事务_开启() and c.事务_设置保留点("p") and c.事务_保留点回滚("p")

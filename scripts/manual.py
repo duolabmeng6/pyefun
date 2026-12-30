@@ -341,6 +341,7 @@ SAFE_TEXT_DEFAULTS = {
     "A1:A10",
     "ffffff",
     "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%d %H:%i:%S",
     "YYYY-MM-DD HH:mm:ss",
     "提示",
     "确定",

@@ -59,6 +59,20 @@ def test_mysql事务与中文参数(临时容器):
         assert c.执行SQL语句("SELECT * FROM 书目 WHERE 名称=%s", ("新版" + 书名,)) == 1
         assert c.取下一条记录() == {"编号": 1, "名称": "新版" + 书名, "数据": 数据}
         assert c.执行SQL语句("INSERT INTO 书目 (编号) VALUES (1)") is False
+
+        assert c.执行SQL语句("SET SESSION time_zone='+08:00', lc_time_names='en_US'") is not False
+        assert c.执行SQL语句("CREATE TEMPORARY TABLE 借阅 (编号 INT, 借出 BIGINT)") is not False
+        时刻 = ["2026-12-31 23:59:58", "2026-12-31 23:59:59", "2027-01-01 00:00:00"]
+        for 编号, 时间 in enumerate(时刻):
+            assert (
+                c.执行SQL语句("INSERT INTO 借阅 VALUES (%s, UNIX_TIMESTAMP(%s))", (编号, 时间)) == 1
+            )
+        assert c.查找记录_按时间范围("借阅", "借出", 时刻[1], 时刻[2]) == 2
+        assert sorted(行["编号"] for 行 in c.取全部记录()) == [1, 2]
+        assert c.查找记录_指定日期("借阅", "借出", 时刻[1]) == 1
+        assert c.取下一条记录()["编号"] == 1
+        assert c.查找记录_指定日期("借阅", "借出", "2026-12-31", "%Y-%m-%d") == 2
+        assert c.查找记录_指定日期("借阅", "借出", "December", 时间格式="%M") == 2
         assert c.关闭游标()
         assert db.断开连接()
         assert db.是否在线()

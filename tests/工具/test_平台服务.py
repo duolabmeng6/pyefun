@@ -57,6 +57,24 @@ def test_aria2方法(入口, 方法, 参数):
     远程.assert_called_once_with(*参数)
 
 
+def test_aria2省略选项仍能插队(tmp_path):
+    客户端 = 下载.Aria2Rpc()
+    客户端.server = Mock()
+    文件 = tmp_path / "源"
+    文件.write_bytes(b"file-data")
+    客户端.add_uri("源", position=0)
+    客户端.add_meta_link(str(文件), position=1)
+    客户端.add_torrent(str(文件), position=2)
+    客户端.add_torrent(str(文件), options={"pause": "true"})
+    getattr(客户端.server, "aria2.addUri").assert_called_once_with(["源"], {}, 0)
+    内容 = Binary(b"file-data")
+    getattr(客户端.server, "aria2.addMetalink").assert_called_once_with(内容, {}, 1)
+    assert getattr(客户端.server, "aria2.addTorrent").call_args_list == [
+        call(内容, [], {}, 2),
+        call(内容, [], {"pause": "true"}, None),
+    ]
+
+
 def test_aria2文件参数(tmp_path):
     文件 = tmp_path / "源"
     文件.write_bytes(b"file-data")

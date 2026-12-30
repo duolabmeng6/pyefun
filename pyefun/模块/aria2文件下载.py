@@ -10,6 +10,13 @@ from pathlib import Path
 from typing import Any
 
 
+def _任务参数(选项: dict | None, 位置: int | None) -> tuple[dict | None, int | None]:
+    # aria2 忽略 XML-RPC 的空值。传入位置时要用空字典占住选项这一位。
+    if 选项 is None and 位置 is not None:
+        选项 = {}
+    return 选项, 位置
+
+
 class Aria2Rpc(object):
     """延迟创建服务连接，配置密钥时为请求附加令牌。"""
 
@@ -77,7 +84,7 @@ class Aria2Rpc(object):
             新任务的 GID，可交给 `tell_status` 查询进度。
         """
         uris = [uris] if isinstance(uris, str) else uris
-        return self.call("aria2.addUri", uris, options, position)
+        return self.call("aria2.addUri", uris, *_任务参数(options, position))
 
     def add_torrent(
         self,
@@ -98,8 +105,10 @@ class Aria2Rpc(object):
             OSError: 客户端无法读取种子文件。
         """
         uris = [uris] if isinstance(uris, str) else uris
+        if uris is None and (options is not None or position is not None):
+            uris = []
         torrent = xmlrpclib.Binary(Path(torrent).read_bytes())
-        return self.call("aria2.addTorrent", torrent, uris, options, position)
+        return self.call("aria2.addTorrent", torrent, uris, *_任务参数(options, position))
 
     def add_meta_link(
         self, meta_link: str, options: dict | None = None, position: int | None = None
@@ -115,7 +124,7 @@ class Aria2Rpc(object):
             OSError: 客户端无法读取 Metalink 文件。
         """
         meta_link = xmlrpclib.Binary(Path(meta_link).read_bytes())
-        return self.call("aria2.addMetalink", meta_link, options, position)
+        return self.call("aria2.addMetalink", meta_link, *_任务参数(options, position))
 
     def remove(self, gid: str) -> str:
         """移除指定任务。

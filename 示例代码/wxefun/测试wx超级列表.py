@@ -1,34 +1,25 @@
-"""历史 wxefun 示例，演示测试wx超级列表。运行条件见示例目录的 README。"""
+"""通过布局器让超级列表始终填满窗口，运行条件见示例目录的 README。"""
 
 
 def main() -> None:
-    """仅在显式运行时加载单独维护的 wxefun 和启动桌面程序。"""
     import wxefun as wx
 
-    class Frame(wx.Frame):
-        def __init__(self):
-            wx.Frame.__init__(self, None, title="", size=(400, 250), name="frame", style=541072384)
-            self.启动窗口 = wx.Panel(self)
-            self.启动窗口.SetOwnBackgroundColour((231, 231, 231, 255))
-            self.Centre()
-            self.超级列表框1 = wx.ListCtrl(
-                self.启动窗口, size=(400, 400), pos=(0, 0), name="listCtrl", style=8227
-            )
-            self.超级列表框1.SetForegroundColour((0, 0, 0, 216))
-            self.超级列表框1.插入列(0, "标题", 0, 100)
-            self.超级列表框1.插入列(0, "一列", 0, 100)
-            for i in range(10):
-                x = self.超级列表框1.插入行(0, str(i))
-                self.超级列表框1.置标题(x, 1, str(i))
-
-    class myApp(wx.App):
-        def OnInit(self):
-            self.frame = Frame()
-            self.frame.Show(True)
-            return True
-
-    app = myApp()
-    app.MainLoop()
+    应用 = wx.App()
+    窗口 = wx.Frame(None, title="超级列表", size=(400, 300))
+    窗口.启动窗口 = wx.Panel(窗口)
+    样式 = wx.LC_REPORT | wx.LC_SINGLE_SEL | wx.LC_VRULES | wx.LC_HRULES
+    列表 = 窗口.超级列表框1 = wx.ListCtrl(窗口.启动窗口, style=样式)
+    布局 = wx.BoxSizer(wx.VERTICAL)
+    布局.Add(列表, 1, wx.EXPAND)
+    窗口.启动窗口.SetSizer(布局)
+    列表.插入列(0, "标题", 0, 100)
+    列表.插入列(0, "一列", 0, 100)
+    for i in range(10):
+        行 = 列表.插入行(0, str(i))
+        列表.置标题(行, 1, str(i))
+    窗口.Centre()
+    窗口.Show()
+    应用.MainLoop()
 
 
 if __name__ == "__main__":

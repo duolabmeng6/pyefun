@@ -74,9 +74,9 @@ def 到整数(val: str | bytes | float) -> int:
         assert 到整数("-7.8") == -7
         assert 向下取整(-7.8) == -8
     """
-    # 常见的小数文本直接解析，避免批量转换时每一项都先触发 ValueError。
-    if type(val) is str and "." in val:
-        val = float(val)
+    # 整数文本直接解析以保留精度。小数和科学计数法跳过必定失败的整数解析。
+    if type(val) is str and ("." in val or "e" in val or "E" in val):
+        return int(float(val))
     try:
         return int(val)
     except ValueError:

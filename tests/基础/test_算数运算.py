@@ -5,6 +5,7 @@ import random
 import pytest
 
 from pyefun.核心支持库 import 算数运算 as 算
+from pyefun.核心支持库 import 类型转换
 from pyefun.核心支持库.类型转换 import 到整数
 
 
@@ -36,6 +37,29 @@ def test_舍入():
 )
 def test_数值转换(数, 结果):
     assert 到整数(数) == 算.取整数(数) == 结果
+
+
+def test_小数和科学计数法不先触发整数解析异常(monkeypatch):
+    参数 = []
+
+    def 转整数(输入):
+        参数.append(输入)
+        return int(输入)
+
+    monkeypatch.setattr(类型转换, "int", 转整数, raising=False)
+    for 原文 in ("-127e-1", "+1_27E-1", " １２７e-１ ", "12.70"):
+        assert 到整数(原文) == int(float(原文))
+    assert 参数 == [-12.7, 12.7, 12.7, 12.7]
+
+
+def test_整数转换不改变子类定义的转换顺序():
+    class 金额(str):
+        def __int__(self):
+            return 8
+
+    assert 到整数(金额("4e2")) == 到整数(金额("9.8")) == 8
+    assert 到整数(b"12.70") == 算.取整数(b"127e-1") == 算.取整数(b"127E-1") == 12
+    assert 到整数(b"9007199254740993") == 到整数("+9_007_199_254_740_993") == 9007199254740993
 
 
 def test_数学函数():

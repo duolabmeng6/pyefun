@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 from datetime import datetime, timezone
+from io import BytesIO
 from os import PathLike
 from typing import Any
 from weakref import ref
@@ -98,13 +100,21 @@ class Excel:
         Args:
             文件路径: 写入 .xlsx 文件的路径。要保留原文件，请指定另一个名称。
         """
-        if hasattr(文件路径, "write") or self.wb.read_only:
-            self.wb.save(文件路径)
-            return
-        if self.wb.write_only and not self.wb.worksheets:
-            self.wb.create_sheet()
-        # openpyxl 写出中途异常时可能仍占用文件。显式关闭 ZIP，Windows 才能清理暂存目录。
-        with _安全覆盖(文件路径) as 暂存, ZipFile(暂存, "w", ZIP_DEFLATED) as 归档:
+        with ExitStack() as 栈:
+            # openpyxl 会关闭从 XLSX 读出的图片流。写入副本，成功和失败后都恢复原引用。
+            for 表 in self.wb.worksheets:
+                for 图片 in getattr(表, "_images", ()):
+                    if isinstance(图片.ref, BytesIO):
+                        栈.callback(setattr, 图片, "ref", 图片.ref)
+                        图片.ref = BytesIO(图片.ref.getvalue())
+            if hasattr(文件路径, "write") or self.wb.read_only:
+                self.wb.save(文件路径)
+                return
+            if self.wb.write_only and not self.wb.worksheets:
+                self.wb.create_sheet()
+            # 写出中途异常也要关闭 ZIP，Windows 才能清理暂存目录。
+            暂存 = 栈.enter_context(_安全覆盖(文件路径))
+            归档 = 栈.enter_context(ZipFile(暂存, "w", ZIP_DEFLATED))
             self.wb.properties.modified = datetime.now(timezone.utc).replace(tzinfo=None)
             ExcelWriter(self.wb, 归档).write_data()
 

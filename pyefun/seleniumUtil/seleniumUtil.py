@@ -124,9 +124,15 @@ def _取元素列表(驱动: WebDriver, 方式: str, 值: str) -> list[浏览器
     return [浏览器元素操作(驱动, 元素) for 元素 in 驱动.find_elements(方式, 值)]
 
 
-def _滚动到边缘(驱动: WebDriver, 属性: Literal["scrollLeft", "scrollTop"], 位置: int) -> bool:
+def _滚动到边缘(驱动: WebDriver, 属性: Literal["scrollLeft", "scrollTop"], 方向: int) -> bool:
     """只调整指定方向的滚动位置，保留另一方向的偏移。"""
-    驱动.execute_script(f"var q=document.documentElement.{属性}={位置}")
+    # RTL 页向左滚动时 scrollLeft 为负数。让浏览器把目标限制到真实边界。
+    长度 = "scrollWidth" if 属性 == "scrollLeft" else "scrollHeight"
+    驱动.execute_script(
+        "const page = document.scrollingElement || document.documentElement;"
+        f"page.{属性} = arguments[0] * page.{长度};",
+        方向,
+    )
     return True
 
 
@@ -700,20 +706,20 @@ class 浏览器类:
         return True
 
     def 滚动条靠左(self) -> bool:
-        """将水平滚动位置设为 0，保留垂直位置。"""
-        return _滚动到边缘(self.浏览器, "scrollLeft", 0)
+        """滚动到页面最左侧，保留垂直位置。"""
+        return _滚动到边缘(self.浏览器, "scrollLeft", -1)
 
     def 滚动条靠右(self) -> bool:
-        """将水平滚动位置设为 10000 像素。超宽页面可能仍未到达右侧。"""
-        return _滚动到边缘(self.浏览器, "scrollLeft", 10000)
+        """滚动到页面最右侧，保留垂直位置。"""
+        return _滚动到边缘(self.浏览器, "scrollLeft", 1)
 
     def 滚动条靠顶(self) -> bool:
         """将垂直滚动位置设为 0，保留水平位置。"""
         return _滚动到边缘(self.浏览器, "scrollTop", 0)
 
     def 滚动条靠底(self) -> bool:
-        """将垂直滚动位置设为 10000 像素。超长页面可能仍未到达底部。"""
-        return _滚动到边缘(self.浏览器, "scrollTop", 10000)
+        """滚动到页面底部，保留水平位置。"""
+        return _滚动到边缘(self.浏览器, "scrollTop", 1)
 
     def 窗口截图保存(self, 保存地址: str) -> bool:
         """将当前可见页面保存为 PNG 文件。

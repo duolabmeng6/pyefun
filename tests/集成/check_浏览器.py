@@ -105,8 +105,8 @@ def 页面():
 
     with ThreadingHTTPServer(("127.0.0.1", 0), 处理器) as 服务:
 
-        def 构造(内容):
-            资源["/"] = ("text/html; charset=utf-8", ("<!doctype html>" + 内容).encode())
+        def 构造(内容, *, 文档类型="<!doctype html>"):
+            资源["/"] = ("text/html; charset=utf-8", (文档类型 + 内容).encode())
             return f"http://127.0.0.1:{服务.server_port}/"
 
         线程 = Thread(target=服务.serve_forever, args=(0.05,))
@@ -142,6 +142,37 @@ def test_中文输入选择与弹窗拦截(页面, 启动):
     assert 浏览器.取页面标题() == "中文 + 空格b"
     assert 浏览器.取元素从id("不存在") is False
     assert 浏览器.截图png().startswith(b"\x89PNG")
+
+
+def test_超长报表滚动到四边并保留另一轴(页面, 启动):
+    浏览器 = 启动()
+    构造, _ = 页面
+
+    def 边距():
+        return 浏览器.运行JS("""
+            const 页 = document.scrollingElement;
+            const 表 = document.querySelector("main").getBoundingClientRect();
+            return [表.left, 表.top, 页.clientWidth - 表.right, 页.clientHeight - 表.bottom];
+        """)
+
+    for 文档类型, 方向 in [("<!doctype html>", "ltr"), ("", "ltr"), ("<!doctype html>", "rtl")]:
+        页面地址 = 构造(
+            f'<html dir="{方向}"><style>body {{margin:0}} main {{width:24000px;height:32000px}}</style>'
+            "<main>订单明细</main>",
+            文档类型=文档类型,
+        )
+        assert 浏览器.浏览网页(页面地址, 隐藏Navigator=False)
+        assert 浏览器.滚动条靠左() and 浏览器.滚动条靠顶()
+        assert 边距()[:2] == [0, 0]
+        assert 浏览器.滚动条靠底()
+        左, 上, 右, 下 = 边距()
+        assert 左 == 下 == 0 and 上 < -10000 and 右 < -10000
+        assert 浏览器.滚动条靠右()
+        assert 边距()[2:] == [0, 0]
+        assert 浏览器.滚动条靠顶()
+        assert 边距()[1:3] == [0, 0]
+        assert 浏览器.滚动条靠左()
+        assert 边距()[:2] == [0, 0]
 
 
 @pytest.mark.parametrize("禁脚本", [False, True])

@@ -1,6 +1,7 @@
 """回读临时工作簿，验证跨格式的工作表定位、样式和嵌入图像。"""
 
-from io import BytesIO
+from functools import partial
+from io import BytesIO, StringIO
 from struct import pack
 from xml.etree import ElementTree
 from zipfile import ZipFile
@@ -236,3 +237,59 @@ def test_xls_文件和内存图片都嵌入工作簿(tmp_path, xls):
         像素偏移 = int.from_bytes(位图[10:14], "little")
         图像记录 = pack("<IHHHH", 12, 宽, 高, 1, 24) + 位图[像素偏移:]
         assert 数据流.count(图像记录) == 1
+
+
+def test_早期xls读取不启用不支持的延迟加载(tmp_path, xls, monkeypatch):
+    # BIFF2 的开始记录、左上角整数和结束记录。
+    文件 = tmp_path / "早期.xls"
+    文件.write_bytes(pack("<4H", 9, 4, 2, 16) + pack("<4H3xH", 2, 9, 0, 0, 36) + pack("<2H", 10, 0))
+    输出 = StringIO()
+    monkeypatch.setattr(xls.xlrd, "open_workbook", partial(xls.xlrd.open_workbook, logfile=输出))
+    assert xls.打开Excel(str(文件)).取sheet从索引(0).取内容(0, 0) == 36
+    assert "on_demand" not in 输出.getvalue()
+
+
+@pytest.mark.parametrize("编辑", [False, True])
+def test_xls_跨表复制保留位图位置缩放和分段像素(tmp_path, xls, 编辑):
+    图片 = pytest.importorskip("PIL.Image")
+    from xlrd.compdoc import CompDoc
+
+    簿 = xls.创建Excel空工作簿()
+    位图 = []
+    for 索引, 大小 in enumerate(((8, 5), (101, 83))):
+        页 = 簿.添加sheet(f"封面{索引}")
+        页.置内容(0, 0, 索引)
+        数据 = BytesIO()
+        图片.new("RGB", 大小, "green").save(数据, format="BMP")
+        页.置图片从数据(2, 1, 数据.getvalue(), x=5, y=3, scale_x=1.5, scale_y=2)
+        # 由 xlwt 生成完整记录，包含定位信息和大图的续块。用它核对实际输出的 BIFF 流。
+        位图.append(页.sheetw.bmp_rec)
+    原件 = tmp_path / "源.xls"
+    簿.保存(str(原件))
+    读 = xls.打开Excel(str(原件), 编辑=编辑, 保留样式=编辑)
+    原件.unlink()
+    副本 = 读 if 编辑 else 读.复制为写操作excel()
+    副本.取sheet从名称("封面1").置内容(1, 0, "已复核")
+    for 次序 in (1, 2):
+        输出 = tmp_path / f"复核{次序}.xls"
+        副本.保存(str(输出))
+        结果 = CompDoc(输出.read_bytes()).get_named_stream("Workbook")
+        assert all(结果.count(图) == 1 for 图 in 位图)
+        assert 结果.index(位图[0]) < 结果.index(位图[1])
+        assert xls.打开Excel(str(输出)).取sheet从索引(1).取内容(1, 0) == "已复核"
+
+
+def test_xls_位图记录止于完整像素且不读取下一条(xls):
+    # 一行 2740 个像素，连同位图头需要两个 BIFF 块。
+    首块 = pack("<4H2I4H", 0x7F, 8224, 9, 1, 8232, 12, 2740, 1, 1, 24) + bytes(8204)
+    续块 = pack("<2H", 0x3C, 16) + bytes(16)
+    结束 = pack("<2H", 10, 0)
+    完整 = 首块 + 续块 + 结束
+    assert xls._位图末尾(完整, 0, len(完整)) == len(首块) + len(续块)
+    for 截止 in (0, 23, len(首块), len(首块) + 8):
+        assert xls._位图末尾(完整, 0, 截止) is None
+    assert xls._位图末尾(首块 + 结束, 0, len(首块 + 结束)) is None
+    for 位置 in (4, 8, 16, 22):
+        错误 = bytearray(完整)
+        错误[位置] ^= 1
+        assert xls._位图末尾(错误, 0, len(错误)) is None

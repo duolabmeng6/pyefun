@@ -2,13 +2,74 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
+from struct import pack, unpack_from
 from typing import Any
 
 import xlrd
 import xlwt
+from xlrd.biffh import XL_CONTINUE, XL_EOF, XL_OBJ
 from xlutils.copy import copy
 
 from pyefun.核心支持库._安全写入 import _安全覆盖
+
+# 只认 xlwt 的 60 字节图片对象。除中间 16 字节的单元格定位外，固定字段应完全相同。
+_图片头 = pack("<HHIHHH", XL_OBJ, 60, 1, 8, 1, 0x0614)
+_图片尾 = pack("<17H", 0, 0, 0, 0, 0x0909, 0, 0xFF08, 1, 0, 9, 0, 0, 0, 0, 1, 0, 0)
+
+
+def _位图末尾(数据: bytes, 位置: int, 末尾: int) -> int | None:
+    """核对 IMDATA 中的 24 位位图头、四字节行对齐和每个续块，不带走其他记录。"""
+    if 位置 + 24 > 末尾:
+        return None
+    类型, 来源, 大小, 头长, 宽, 高, 平面, 位深 = unpack_from("<HHIIHHHH", 数据, 位置 + 4)
+    if (类型, 来源, 头长, 平面, 位深) != (9, 1, 12, 1, 24) or not 宽 or not 高:
+        return None
+    if 大小 != 12 + ((宽 * 3 + 3) // 4 * 4) * 高:
+        return None
+    预期, 剩余 = 0x007F, 大小 + 8
+    while 剩余 and 位置 + 4 <= 末尾:
+        编号, 长度 = unpack_from("<HH", 数据, 位置)
+        if 编号 != 预期 or 长度 != min(剩余, 8224):
+            return None
+        位置 += 4 + 长度
+        剩余 -= 长度
+        预期 = XL_CONTINUE
+    return 位置 if not 剩余 and 位置 <= 末尾 else None
+
+
+def _收集位图(工作簿: xlrd.book.Book) -> dict[int, bytes]:
+    """xlrd 读取单元格时会忽略位图，须在关闭源文件前按工作表保留完整记录。"""
+    数据 = 工作簿.mem
+    if 工作簿.biff_version != 80 or 数据 is None:
+        return {}
+    末尾 = min(len(数据), 工作簿.base + 工作簿.stream_len)
+    # 标签顺序可以和文件中的顺序不同。先按偏移划分每张表，跳过不含位图的表。
+    起点: list[int] = getattr(工作簿, "_sh_abs_posn", [])
+    各表 = sorted((位置, 序号) for 序号, 位置 in enumerate(起点) if 0 <= 位置 < 末尾)
+    各表.append((末尾, -1))
+    图片 = {}
+    for (位置, 序号), (末尾, _) in pairwise(各表):
+        if 数据.find(_图片头, 位置, 末尾) < 0:
+            continue
+        记录 = []
+        while 位置 + 4 <= 末尾:
+            编号, 长度 = unpack_from("<HH", 数据, 位置)
+            if 编号 == XL_EOF:
+                break
+            下条 = 位置 + 4 + 长度
+            if (
+                编号 == XL_OBJ
+                and 数据[位置 : 位置 + 14] == _图片头
+                and 数据[位置 + 30 : 下条] == _图片尾
+                and (结束 := _位图末尾(数据, 下条, 末尾))
+            ):
+                记录.append(数据[位置:结束])
+                下条 = 结束
+            位置 = 下条
+        if 记录:
+            图片[序号] = b"".join(记录)
+    return 图片
 
 
 class Excel:
@@ -25,7 +86,13 @@ class Excel:
         Raises:
             FileNotFoundError: 没有找到指定文件。
         """
-        self.工作簿读操作 = xlrd.open_workbook(文件路径, formatting_info=保留样式)
+        # 早期的裸 BIFF 数据不支持延迟加载，xlwt 写出的 XLS 使用复合文档。
+        复合文档 = hasattr(xlrd, "inspect_format") and xlrd.inspect_format(文件路径) == "xls"
+        with xlrd.open_workbook(文件路径, formatting_info=保留样式, on_demand=复合文档) as 读:
+            读.sheets()
+            读.on_demand = False  # 已全部载入，复制时不能让 xlutils 卸载工作表。
+            self._位图 = _收集位图(读)
+        self.工作簿读操作 = 读
         # 只读打开或创建新副本失败时，保存都不能再写出上一份工作簿。
         if hasattr(self, "工作簿写操作"):
             del self.工作簿写操作
@@ -38,6 +105,8 @@ class Excel:
     def 复制为写操作excel(self) -> Excel写工作簿:
         """用当前读取的工作簿生成可写副本。"""
         wb = copy(self.工作簿读操作)
+        for 序号, 记录 in self._位图.items():
+            wb.get_sheet(序号)._Worksheet__bmp_rec = 记录
         return Excel写工作簿(wb)
 
     def 取sheet从索引(self, 索引: int) -> ExcelSheet:

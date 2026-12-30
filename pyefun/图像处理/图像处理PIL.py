@@ -215,6 +215,43 @@ class 图像操作PIL类(object):
         draw.text((x1, y1), text, color, _加载字体(font, font_size))
         return self
 
+    def _填充(
+        self,
+        顶点: list[tuple[int, int]],
+        颜色: tuple[int, int, int],
+        透明度: float,
+        *,
+        圆形: bool = False,
+    ) -> Self:
+        # 在原坐标上绘制，保留 Pillow 对边界像素的取整以及外部持有的原图。
+        图层 = self.img.copy()
+        画笔 = ImageDraw.Draw(图层)
+        绘制 = 画笔.ellipse if 圆形 else 画笔.polygon
+        绘制(顶点, outline=颜色, fill=颜色)
+        宽, 高 = 图层.size
+        面积 = 宽 * 高
+        if type(透明度) in (int, float) and 图层.mode in ("RGB", "RGBA", "L"):
+            if 透明度 == 1:
+                self.img = 图层
+                return self
+            # 小图直接混合更便宜。非整数坐标由 Pillow 自行取整。
+            if (
+                面积 >= 128 * 128
+                and 0 < 透明度 < 1
+                and all(type(v) is int for p in 顶点 for v in p)
+            ):
+                横, 纵 = zip(*顶点)
+                左, 右 = max(0, min(横)), min(宽, max(横) + 1)
+                上, 下 = max(0, min(纵)), min(高, max(纵) + 1)
+                # 两块裁图和一块混合结果都要分配内存。只在小范围填色时裁剪。
+                if 左 < 右 and 上 < 下 and (右 - 左) * (下 - 上) * 4 <= 面积:
+                    框 = (左, 上, 右, 下)
+                    图层.paste(Image.blend(self.img.crop(框), 图层.crop(框), 透明度), 框)
+                    self.img = 图层
+                    return self
+        self.img = Image.blend(self.img, 图层, 透明度)
+        return self
+
     def 绘制填充矩形(
         self,
         x1: int,
@@ -237,11 +274,7 @@ class 图像操作PIL类(object):
         Returns:
             修改后的当前对象。
         """
-        img_left = self.img.copy()
-        draw_left = ImageDraw.Draw(img_left)
-        draw_left.polygon([(x1, y1), (x2, y1), (x2, y2), (x1, y2)], outline=color, fill=color)
-        self.img = Image.blend(self.img, img_left, 透明度)
-        return self
+        return self._填充([(x1, y1), (x2, y1), (x2, y2), (x1, y2)], color, 透明度)
 
     def 绘制多边形(
         self, points: list[tuple[int, int]], color: tuple[int, int, int] = (255, 0, 0)
@@ -275,11 +308,8 @@ class 图像操作PIL类(object):
         Returns:
             修改后的当前对象。
         """
-        img_left = self.img.copy()
-        draw_left = ImageDraw.Draw(img_left)
-        draw_left.polygon([tuple(p) for p in points], outline=color, fill=color)
-        self.img = Image.blend(self.img, img_left, 透明度)
-        return self
+        顶点 = [p if isinstance(p, tuple) else tuple(p) for p in points]
+        return self._填充(顶点, color, 透明度)
 
     def 到base64(self) -> str:
         """返回 JPEG 的 Base64 字符串。"""
@@ -401,11 +431,7 @@ class 图像操作PIL类(object):
         Returns:
             修改后的当前对象。
         """
-        img_left = self.img.copy()
-        draw_left = ImageDraw.Draw(img_left)
-        draw_left.ellipse((x1 - r, y1 - r, x1 + r, y1 + r), outline=color, fill=color)
-        self.img = Image.blend(self.img, img_left, 透明度)
-        return self
+        return self._填充([(x1 - r, y1 - r), (x1 + r, y1 + r)], color, 透明度, 圆形=True)
 
     def 增强对比度(self, 增强倍数: float = 1.5) -> Self:
         """调整对比度，倍数 1 保持原样。

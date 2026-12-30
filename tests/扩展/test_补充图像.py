@@ -62,6 +62,49 @@ def test_PIL文字绘制(PIL图片, 字体与画笔):
     画笔.return_value.text.assert_called_once_with((1, 2), "中文", (9, 8, 7), 字体.return_value)
 
 
+@pytest.mark.parametrize(
+    "方法, 参数, 图元, 顶点",
+    [
+        ("矩形", (41, 67, 5, 12), "polygon", [(41, 67), (5, 67), (5, 12), (41, 12)]),
+        ("多边形", ([(2, 3), [7, 45], (36, 9)],), "polygon", [(2, 3), (7, 45), (36, 9)]),
+        ("圆形", (990, 470, 15), "ellipse", (975, 455, 1005, 485)),
+        ("圆形", (5, 7, 15), "ellipse", (-10, -8, 20, 22)),
+        ("矩形", (1023, 511, 1023, 511), "polygon", [(1023, 511)] * 4),
+    ],
+)
+def test_PIL小范围填充像素等同整图混合且不改原图(monkeypatch, 方法, 参数, 图元, 顶点):
+    pytest.importorskip("PIL")
+    from PIL import Image, ImageDraw
+
+    原图 = Image.new("RGBA", (1024, 512), (20, 70, 80, 150))
+    原图.info["单号"] = "青梅"
+    原像素 = 原图.tobytes()
+    颜色 = (77, 99, 30, 75)
+    图层 = 原图.copy()
+    getattr(ImageDraw.Draw(图层), 图元)(顶点, outline=颜色, fill=颜色)
+    预期 = Image.blend(原图, 图层, 0.37)
+    混合 = Mock(wraps=Image.blend)
+    monkeypatch.setattr(Image, "blend", 混合)
+    图 = 图像处理.图像操作PIL类(原图)
+    assert getattr(图, "绘制填充" + 方法)(*参数, 颜色, 0.37) is 图
+    assert 图.img.tobytes() == 预期.tobytes()
+    assert 图.img.info == 原图.info and 图.img.info is not 原图.info
+    assert 原图.tobytes() == 原像素
+    assert all(调用.args[0].width < 原图.width for 调用 in 混合.call_args_list)
+
+
+def test_PIL不透明填充仍保留原图和调色板模式的限制(PIL图片):
+    from PIL import Image
+
+    原图 = PIL图片.img
+    PIL图片.绘制填充矩形(0, 0, 5, 3, 透明度=1)
+    assert 原图.getpixel((0, 0)) == (10, 20, 30)
+    assert PIL图片.取颜色(5, 3) == (255, 0, 0)
+    调色板图 = Image.new("P", (256, 128))
+    with pytest.raises(ValueError):
+        图像处理.图像操作PIL类(调色板图).绘制填充圆形(8, 8, 3, 透明度=1)
+
+
 def test_PIL系统查看器(PIL图片, monkeypatch):
     查看 = Mock()
     monkeypatch.setattr(PIL图片.img, "show", 查看)

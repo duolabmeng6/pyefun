@@ -84,7 +84,8 @@ def 图片_压缩(
         for q in range(quality, -1, -step):
             output.save(暂存, quality=q)
             size = 暂存.stat().st_size / 1024
-            if size <= mb:
+            # Pillow 的 PNG 编码器忽略 quality，重试只会写出相同的文件。
+            if size <= mb or 暂存.suffix.lower() == ".png":
                 break
     return outfile, size
 

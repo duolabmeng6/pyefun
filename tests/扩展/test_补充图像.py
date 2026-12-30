@@ -135,6 +135,27 @@ def test_压缩目标与参数校验(tmp_path, monkeypatch, PIL图片):
     assert 质量 == [15, 5]
 
 
+def test_PNG忽略质量参数时不重复编码(tmp_path, monkeypatch, PIL图片):
+    from PIL import Image
+
+    from pyefun.图像处理.图像处理函数 import 图片_压缩
+
+    原图 = tmp_path / "小票.png"
+    输出 = tmp_path / "打印副本.PNG"
+    PIL图片.保存为文件(原图)
+    编码 = Image.Image.save
+    次数 = []
+
+    def 记录(self, 文件, *, quality):
+        次数.append(quality)
+        编码(self, 文件, quality=quality)
+
+    monkeypatch.setattr(Image.Image, "save", 记录)
+    assert 图片_压缩(原图, 输出, mb=0) == (输出, 输出.stat().st_size / 1024)
+    assert 输出.read_bytes() == 原图.read_bytes()
+    assert 次数 == [80]
+
+
 def test_压缩另存的文件可正常解码(tmp_path, PIL图片):
     from PIL import Image
 

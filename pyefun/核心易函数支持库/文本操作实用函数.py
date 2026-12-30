@@ -91,11 +91,11 @@ _端点格式 = re.compile(
 _手机格式 = re.compile(r"1[3-9](?<!\d..)[0-9]{9}(?!\d)")
 _电话格式 = re.compile(r"(?<!\d)[0-9]{3,4}[\s-]?[0-9]{7,8}(?!\d)")
 _QQ格式 = re.compile(r"(?<!\d)[1-9][0-9]{4,10}(?!\d)")
-_邮编格式 = re.compile(r"(?<!\d)[0-9]{6}(?!\d)")
+_邮编格式 = re.compile(r"[0-9](?<!\d.)[0-9]{5}(?!\d)")
 _身份证格式 = re.compile(r"(?<!\d)[1-9][0-9]{13,16}[0-9Xx](?![0-9Xx])")
-_数字归零 = bytes.maketrans(b"123456789", b"000000000")
-# 一次跳过整串数字。第七位以后的数字落入捕获组时，整串都不是邮编。
-_邮编起点 = re.compile(b"000000(0+)?")
+# 数字替换成 0，其余字节标成空格。邮编从数字串末尾定位，排除七位及以上的编号。
+_数字归零 = bytes(48 if 48 <= 字节 <= 57 else 32 for 字节 in range(256))
+_邮编起点 = re.compile(b"000000 (?<!0{7} )")
 _QQ起点 = re.compile(b"0" * 5 + b"+")
 _身份证起点 = re.compile(b"0" * 14 + b"+")
 # 从本地号码必有的七位数字定位。连续十位以上从头检查，否则回看分隔符并捕获区号。
@@ -468,15 +468,17 @@ def _查找号码(原文: str, 格式: re.Pattern[str], 起点: re.Pattern[bytes
     块长 = 65536
     for 开始 in range(0, len(原文), 块长):
         结束 = 开始 + 块长
-        # 一个非 ASCII 码点对应一个问号，原文下标不变。多看 17 位以覆盖最长 18 位号码。
+        # 每个码点只占一个字节，原文下标不变。多看 17 位以覆盖最长 18 位号码。
         片段 = 原文[开始 : 结束 + 17].encode("ascii", "replace").translate(_数字归零)
+        if b"0" not in 片段:
+            continue
+        if 起点 is _邮编起点:
+            if len(片段) > 6 and b" " not in 片段:
+                continue
+            # 最后一个邮编可能恰好在文末。Unicode 数字边界仍在原文检查。
+            片段 += b" "
         for 候选 in 起点.finditer(片段):
-            if 候选.lastindex:
-                if 起点 is _邮编起点:
-                    continue
-                位置 = 开始 + 候选.start(候选.lastindex)  # 带分隔符的电话从区号开始
-            else:
-                位置 = 开始 + 候选.start()
+            位置 = 开始 + 候选.start(候选.lastindex or 0)  # 带分隔符的电话从区号开始
             if 位置 >= 结束:
                 break
             if 起点 is _QQ起点 and 原文[位置] == "0":

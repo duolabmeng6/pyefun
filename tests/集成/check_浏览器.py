@@ -5,6 +5,7 @@
 """
 
 import os
+import runpy
 import shutil
 from base64 import b64decode
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -34,10 +35,7 @@ def 临时目录():
 
 
 @pytest.fixture
-def 启动(临时目录, monkeypatch):
-    """每个用例启动一个独立实例，不连接既有浏览器，不调用驱动下载器。"""
-    from pyefun.seleniumUtil import 浏览器类
-
+def 本机环境(临时目录, monkeypatch):
     程序 = _查找程序("CHROME_BIN", "chromium", "chromium-browser", "google-chrome", "chrome")
     # GitHub 托管运行器也可能只设置驱动所在目录。
     驱动目录 = os.environ.get("CHROMEWEBDRIVER")
@@ -49,6 +47,18 @@ def 启动(临时目录, monkeypatch):
     monkeypatch.setenv("HOME", str(临时目录))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(临时目录 / "配置"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(临时目录 / "缓存"))
+    monkeypatch.setenv("CHROME_BINARY", 程序)
+    monkeypatch.setenv("CHROMEDRIVER", 驱动)
+    monkeypatch.setenv("PATH", str(Path(驱动).parent), prepend=os.pathsep)
+    return 程序, 驱动
+
+
+@pytest.fixture
+def 启动(临时目录, 本机环境):
+    """每个用例启动一个独立实例，不连接既有浏览器，不调用驱动下载器。"""
+    from pyefun.seleniumUtil import 浏览器类
+
+    程序, 驱动 = 本机环境
     浏览器 = 浏览器类()
 
     def 打开(**设置):
@@ -148,3 +158,21 @@ def test_本地页面的脚本与图片开关(页面, 启动, 禁脚本, 禁图�
     assert 浏览器.取页面标题() == ("未执行" if 禁脚本 else "执行")
     assert 浏览器.取元素从id("样图").取属性值("naturalWidth") == ("0" if 禁图片 else "1")
     assert ("/pixel.gif" in 请求) is not 禁图片
+
+
+@pytest.mark.parametrize("文件名", ["浏览器自动化测试", "浏览器隐藏特征", "函数计算上运行"])
+def test_实际运行浏览器示例(文件名, 本机环境, monkeypatch, capsys):
+    目录 = Path(__file__).resolve().parents[2] / "示例代码/浏览器操作"
+    monkeypatch.syspath_prepend(str(目录))
+    示例 = runpy.run_path(str(目录 / f"{文件名}.py"))
+    if "handler" in 示例:
+        assert 示例["handler"](None, None) == "PyEfun"
+        return
+
+    示例["main"]()
+    输出 = capsys.readouterr().out.splitlines()
+    if 文件名 == "浏览器自动化测试":
+        assert any("本地搜索" in 行 for 行 in 输出)
+        assert "pyefun" in 输出
+    else:
+        assert any(行.startswith("浏览器语言 ") and len(行.split()) == 2 for 行 in 输出)

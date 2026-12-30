@@ -100,3 +100,34 @@ def test_回调取消前后旧文件都可读(tmp_path, monkeypatch):
         下载文件("模拟", 路径, 取消)
     assert 路径.read_bytes() == b"old"
     assert list(tmp_path.iterdir()) == [路径]
+
+
+@pytest.mark.parametrize("编码", ["gzip", "identity"])
+def test_下载进度与文件字节使用相同口径(tmp_path, monkeypatch, 编码):
+    路径 = tmp_path / "商品清单.csv"
+    文件 = "茶叶,6\n".encode() * 40000
+    传输 = gzip.compress(文件) if 编码 == "gzip" else 文件
+
+    def 请求(*参数, **选项):
+        响应 = requests.Response()
+        响应.status_code = 200
+        响应.headers.update({"Content-Encoding": 编码, "Content-Length": str(len(传输))})
+        响应.raw = HTTPResponse(body=BytesIO(传输), headers=响应.headers, preload_content=False)
+        return 响应
+
+    monkeypatch.setattr(requests, "get", 请求)
+    进度 = []
+    assert 下载文件("模拟", 路径, lambda *值: 进度.append(值))
+    assert 路径.read_bytes() == 文件
+    assert len(进度) > 1 and 进度[-1][1] == round(len(文件) / 2**20, 2)
+    if 编码 == "gzip":
+        assert all(百分比 == 总量 == 秒 == 0 for 百分比, _, 总量, _, 秒 in 进度)
+    else:
+        assert 进度[0][0] < 100 == 进度[-1][0]
+
+    模块 = MagicMock()
+    monkeypatch.setitem(sys.modules, "tqdm", 模块)
+    assert 下载文件进度条("模拟", 路径)
+    进度条 = 模块.tqdm.return_value.__enter__.return_value
+    assert 进度条.total == (None if 编码 == "gzip" else len(文件))
+    assert sum(调用.args[0] for 调用 in 进度条.update.call_args_list) == len(文件)

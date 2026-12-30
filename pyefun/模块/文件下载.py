@@ -26,7 +26,10 @@ def _下载(
         # urllib3 1.26 默认允许提前结束。在解压前核对 Content-Length。
         if getattr(响应.raw, "enforce_content_length", None) is False:
             响应.raw.enforce_content_length = True
-        总量 = int(响应.headers.get("content-length") or 0) if 写入 else 0
+        # iter_content 返回解压后的字节，压缩响应的 Content-Length 仅表示传输长度。
+        总量 = 0
+        if 写入 and 响应.headers.get("content-encoding", "").strip().lower() in ("", "identity"):
+            总量 = int(响应.headers.get("content-length") or 0)
         with _安全覆盖(保存地址) as 暂存, 暂存.open("wb") as 文件:
             for 数据 in 响应.iter_content(chunk_size=分块大小):
                 if not 数据:
@@ -73,7 +76,7 @@ def 下载文件(
     """覆盖下载，成功返回 True，网络与磁盘错误向上传播。
 
     每块写入后可回调百分比、已下载 MiB、总 MiB、平均 MiB/s、预计剩余秒数。
-    长度未知时百分比、总量和剩余秒数为 0。
+    未提供文件长度或服务器压缩传输时，百分比、总量和剩余秒数为 0。
 
     Args:
         url: 传给 requests 的 HTTP 或 HTTPS 地址，连接和读取超时设为 30 秒。
@@ -84,6 +87,8 @@ def 下载文件(
         RequestException: 连接失败、请求超时或服务器返回 HTTP 错误状态。
         OSError: 无法打开目标文件或写入失败。
     """
+    if 回调函数 is None:
+        return _下载(url, 保存地址, 分块大小=64 * 1024)
     开始 = time.monotonic()
 
     def 写入(文件: BinaryIO, 数据: bytes, 总量: int) -> None:

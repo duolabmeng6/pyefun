@@ -42,6 +42,36 @@ def test_未安装发行包时读取源码版本(monkeypatch):
     assert 入口["取文本长度"]("你好") == 2
 
 
+def test_只取文本不加载网络进程池或发行包元数据(tmp_path):
+    脚本 = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import pyefun as ef
+
+assert {"文本", "取文本左边", "线程池", "__version__"} <= set(dir(ef))
+assert len(ef.__all__) == len(set(ef.__all__))
+assert not any(n.startswith("pyefun.核心") for n in sys.modules)
+from pyefun import 取文本左边
+assert 取文本左边("春夏", 1) == "春"
+assert 取文本左边 is ef.文本.取文本左边 is vars(ef)["取文本左边"]
+assert not {"http.cookiejar", "multiprocessing.pool", "importlib.metadata"} & sys.modules.keys()
+
+from pyefun import __version__
+assert __version__ == ef.__version__ == vars(ef)["__version__"]
+assert not {"http.cookiejar", "multiprocessing.pool"} & sys.modules.keys()
+from pyefun import *
+assert 取文本左边 is ef.取文本左边
+assert 线程池 is ef.并发.线程池 and eRequests is ef.网络.eRequests
+assert not {"requests", "pendulum"} & sys.modules.keys()
+"""
+    subprocess.run(
+        [sys.executable, "-I", "-S", "-B", "-X", "utf8", "-c", 脚本, str(_项目)],
+        cwd=tmp_path,
+        check=True,
+        timeout=20,
+    )
+
+
 def test_隔离解释器仅用标准库执行旧式脚本(tmp_path):
     # 跳过 site 和用户路径，避免当前开发环境已安装的扩展掩盖过早导入。
     脚本 = """

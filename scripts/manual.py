@@ -156,7 +156,7 @@ def group_modules(sources: dict[str, Module]) -> dict[str, list[Module]]:
     """从领域包的显式导入推导实现模块归属，未归类的新模块仍会被收录。"""
     owners = {"pyefun.efcFile": "文件存储"}
     for name in DOMAINS:
-        for node in sources[f"pyefun.{name}"].tree.body:
+        for node in ast.walk(sources[f"pyefun.{name}"].tree):
             if isinstance(node, ast.ImportFrom) and node.level == 2 and node.module:
                 if node.module.split(".")[0] in CORE:
                     owners[f"pyefun.{node.module}"] = name

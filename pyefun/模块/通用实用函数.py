@@ -897,8 +897,14 @@ def 数组_弹出(iterable: Iterable) -> Any:
 
 
 def cmd禁止快速编辑() -> None:
-    """在 Windows 控制台禁用快速编辑模式。"""
+    """在 Windows 控制台关闭快速编辑，保留回显和整行输入等设置。标准输入已重定向时不修改。"""
     import ctypes
+    from ctypes.wintypes import DWORD, HANDLE
 
-    kernel32 = ctypes.windll.kernel32
-    kernel32.SetConsoleMode(kernel32.GetStdHandle(-10), 128)
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.GetStdHandle.restype = HANDLE
+    输入 = HANDLE(kernel32.GetStdHandle(-10))
+    模式 = DWORD()
+    if kernel32.GetConsoleMode(输入, ctypes.byref(模式)):
+        # 修改 QUICK_EDIT_MODE (0x40) 必须同时启用 EXTENDED_FLAGS (0x80)。
+        kernel32.SetConsoleMode(输入, (模式.value | 0x80) & ~0x40)

@@ -99,11 +99,35 @@ def test_通用命令与下载(monkeypatch, tmp_path):
     monkeypatch.setattr(库, "symlink", 链接)
     assert 工具.创建连接("来源", 目标) == 目标
     链接.assert_called_once_with("来源", 目标, False, 0)
-    依赖 = Mock()
-    monkeypatch.setattr(ctypes, "windll", 依赖, raising=False)
-    工具.cmd禁止快速编辑()
-    调用 = 依赖.kernel32
-    调用.SetConsoleMode.assert_called_once_with(调用.GetStdHandle.return_value, 128)
+
+
+@pytest.mark.parametrize(
+    "原值,目标", [(0xC0, 0x80), (0xF7, 0xB7), (7, 0x87), (0x87, 0x87), (None, None)]
+)
+def test_关闭快速编辑保留控制台输入设置(monkeypatch, 原值, 目标):
+    pytest.importorskip("ubelt")
+    from ctypes.wintypes import DWORD
+
+    from pyefun.模块.通用实用函数 import cmd禁止快速编辑
+
+    def 读取(句柄, 地址):
+        if 原值 is None:  # 输入已重定向
+            return False
+        ctypes.cast(地址, ctypes.POINTER(DWORD))[0] = 原值
+        return True
+
+    系统 = Mock()
+    系统.GetStdHandle.return_value = 15
+    系统.GetConsoleMode.side_effect = 读取
+    monkeypatch.setattr(ctypes, "WinDLL", lambda 名称: 系统, raising=False)
+    assert cmd禁止快速编辑() is None
+    系统.GetStdHandle.assert_called_once_with(-10)
+    if 目标 is None:
+        系统.SetConsoleMode.assert_not_called()
+    else:
+        系统.SetConsoleMode.assert_called_once()
+        句柄, 修改值 = 系统.SetConsoleMode.call_args.args
+        assert 句柄.value == 15 and 修改值 == 目标
 
 
 def test_缓存与导入(tmp_path):

@@ -3,7 +3,10 @@
 import json
 import os
 import stat
+import subprocess
 import sys
+from contextlib import contextmanager
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -201,6 +204,58 @@ def test_目录枚举和大小(tmp_path, monkeypatch):
     assert 磁盘.目录_取文件夹大小(tmp_path) == "3.0-GB"
     with pytest.raises(FileNotFoundError):
         磁盘.文件_枚举("缺失")
+
+
+def test_遇到子目录先关闭当前扫描再按原顺序展开(tmp_path, monkeypatch):
+    顺序 = ["a", "b/1", "b/2/i", "c", "d/1", "e"]
+    for 名 in 顺序:
+        文件 = tmp_path / 名
+        文件.parent.mkdir(parents=True, exist_ok=True)
+        文件.touch()
+    扫描 = os.scandir
+    正在读取 = False
+
+    @contextmanager
+    def 按名称扫描(路径):
+        nonlocal 正在读取
+        assert not 正在读取
+        正在读取 = True
+        with 扫描(路径) as 项目:
+            yield sorted(项目, key=lambda 项: 项.name)
+        正在读取 = False
+
+    monkeypatch.setattr(os, "scandir", 按名称扫描)
+    assert 磁盘.文件_递归获取所有文件(tmp_path) == [str(tmp_path / 名) for 名 in 顺序]
+    assert 磁盘.目录_枚举(tmp_path) == [str(tmp_path / 名) for 名 in ("b", "b/2", "d")]
+    assert not 正在读取
+
+
+def test_目录层数可以超过调用栈上限(tmp_path):
+    # 用子进程的短调用栈重现深层归档，避免长路径受 Windows 的路径长度限制。
+    目录 = tmp_path.joinpath(*(["d"] * 55))
+    目录.mkdir(parents=True)
+    (目录 / "a.jpg").write_bytes(bytes(1024 * 1024))
+    脚本 = """
+import os
+import sys
+sys.path.insert(0, sys.argv[1])
+from pyefun.核心支持库 import 磁盘操作 as 磁盘
+
+sys.setrecursionlimit(42)
+目录 = 磁盘.目录_枚举(".")
+assert len(目录) == 55
+文件 = [os.path.join(目录[-1], "a.jpg")]
+assert 磁盘.文件_枚举(".") == 磁盘.文件_递归获取所有文件() == 文件
+assert [层[0] for 层 in 磁盘.文件_遍历子目录()] == [".", *目录]
+assert 磁盘.目录_取文件夹大小(".") == "1.0-MB"
+assert sys.getrecursionlimit() == 42
+"""
+    subprocess.run(
+        [sys.executable, "-I", "-c", 脚本, str(Path(__file__).resolve().parents[2])],
+        cwd=tmp_path,
+        check=True,
+        timeout=20,
+    )
 
 
 def test_不递归进入目录符号链接(tmp_path):

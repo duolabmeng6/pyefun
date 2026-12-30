@@ -107,6 +107,24 @@ def 文件_目录文件列表(路径: _路径 = ".") -> list[str]:
     return os.listdir(路径)
 
 
+def _遍历目录(路径: _路径) -> Iterator[tuple[str, list[str], list[str]]]:
+    """沿用 os.walk 的顺序和错误处理。3.11 的递归实现每次只取第一层。"""
+    if sys.version_info >= (3, 12):
+        yield from os.walk(路径)
+        return
+    起点 = os.fspath(路径)
+    待查 = [起点]
+    while 待查:
+        当前 = 待查.pop()
+        if 当前 != 起点 and os.path.islink(当前):
+            continue
+        本层 = next(os.walk(当前), None)
+        if 本层 is not None:
+            yield 本层
+            for 名 in reversed(本层[1]):
+                待查.append(os.path.join(当前, 名))
+
+
 def 文件_遍历子目录(路径: _路径 = ".") -> list[tuple[str, list[str], list[str]]]:
     """按 os.walk 返回目录路径、子目录名列表和文件名列表，跳过不可读目录。
 
@@ -116,7 +134,7 @@ def 文件_遍历子目录(路径: _路径 = ".") -> list[tuple[str, list[str], 
     Returns:
         每项是 `(目录路径, 子目录名列表, 文件名列表)`，其中名称不带上级路径。
     """
-    return list(os.walk(路径))
+    return list(_遍历目录(路径))
 
 
 def 文件_递归获取所有文件(路径: _路径 = ".") -> list[str]:
@@ -454,28 +472,39 @@ def 文件_修改权限(路径: _路径, 权限: int = stat.S_IRWXU) -> None:
     os.chmod(路径, 权限)
 
 
-def _枚举路径(路径: _路径, 递归: bool, *, 只取目录: bool, 名称: str = "") -> Iterator[str]:
-    """利用目录项已有的类型和名称，保留原来的深度优先顺序。"""
-    # 只缓存命中的路径和待展开的目录项，进入下一层前关闭当前目录句柄。
-    待处理: list[str | os.DirEntry[str]] = []
-    with os.scandir(路径) as 扫描:
-        for 项 in 扫描:
-            try:
-                if 项.is_dir():
-                    if 只取目录:
-                        待处理.append(项.path)
-                    if 递归 and not 项.is_symlink():
-                        待处理.append(项)
-                elif not 只取目录 and 项.is_file() and 名称 in 项.name:
-                    待处理.append(项.path)
-            except OSError:
-                # 沿用 os.path.isdir/isfile 的行为，跳过无法查询的条目。
-                continue
-    for 内容 in 待处理:
-        if isinstance(内容, os.DirEntry):
-            yield from _枚举路径(内容.path, True, 只取目录=只取目录, 名称=名称)
+def _枚举路径(路径: _路径, 递归: bool, *, 只取目录: bool, 名称: str = "") -> list[str]:
+    """先关闭当前目录，再按扫描顺序深度优先处理子目录和匹配的路径。"""
+    结果: list[str] = []
+    待查: list[str | list[str]] = []
+    while True:
+        本层: list[str | list[str]] = []
+        收集 = 结果
+        with os.scandir(路径) as 扫描:
+            for 项 in 扫描:
+                try:
+                    if 项.is_dir():
+                        if 只取目录:
+                            收集.append(项.path)
+                        if 递归 and not 项.is_symlink():
+                            # 子目录之后的命中项要等该目录遍历完再加入结果。
+                            收集 = []
+                            本层.extend((项.path, 收集))
+                    elif not 只取目录 and 项.is_file() and 名称 in 项.name:
+                        收集.append(项.path)
+                except OSError:
+                    # 沿用 os.path.isdir/isfile 的行为，跳过无法查询的条目。
+                    continue
+        if 本层:
+            待查.extend(reversed(本层))
+        while 待查:
+            内容 = 待查.pop()
+            if isinstance(内容, list):
+                结果.extend(内容)
+            else:
+                路径 = 内容
+                break
         else:
-            yield 内容
+            return 结果
 
 
 def 文件_枚举(欲寻找的目录: _路径 = ".", name: str = ".jpg", 递归子目录: bool = True) -> list[str]:
@@ -486,7 +515,7 @@ def 文件_枚举(欲寻找的目录: _路径 = ".", name: str = ".jpg", 递归�
         name: 区分大小写的子串，空字符串匹配所有文件。
         递归子目录: 是否进入子目录，不跟随目录符号链接。
     """
-    return list(_枚举路径(欲寻找的目录, 递归子目录, 只取目录=False, 名称=name))
+    return _枚举路径(欲寻找的目录, 递归子目录, 只取目录=False, 名称=name)
 
 
 def 目录_枚举(欲寻找的目录: _路径 = ".", 递归子目录: bool = True) -> list[str]:
@@ -499,7 +528,7 @@ def 目录_枚举(欲寻找的目录: _路径 = ".", 递归子目录: bool = Tru
     Raises:
         OSError: 无法打开起点或遍历中的某个目录。
     """
-    return list(_枚举路径(欲寻找的目录, 递归子目录, 只取目录=True))
+    return _枚举路径(欲寻找的目录, 递归子目录, 只取目录=True)
 
 
 def 文件_删除(欲删除的文件名: _路径) -> bool:
@@ -659,7 +688,7 @@ def 目录_取文件夹大小(path: _路径) -> str:
     """
     字节数 = sum(
         os.path.getsize(os.path.join(目录, 文件名))
-        for 目录, _, 文件列表 in os.walk(path)
+        for 目录, _, 文件列表 in _遍历目录(path)
         for 文件名 in 文件列表
     )
     大小 = round(字节数 / 1024 / 1024, 2)

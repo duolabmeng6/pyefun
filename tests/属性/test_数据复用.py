@@ -82,3 +82,37 @@ def test_自定义工作表只需提供原有的逐格接口():
     )
     assert 对象.取某行的所有内容(2) == [(2, 1), (2, 2), (2, 3)]
     assert 对象.取某列的所有内容(3) == [(1, 3), (2, 3)]
+
+
+def test_只读打开流式导出的订单表(tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    from pyefun.excel.excel_openpyxl2 import 表格
+
+    路径 = tmp_path / "导出 12 月订单.xlsx"
+    簿 = openpyxl.Workbook(write_only=True)
+    订单 = 簿.create_sheet("明细")
+    for 行 in (["商品", "数量"], ["梨", 3], [], ["橙", 9, "赠品"], []):
+        订单.append(行)
+    簿.create_sheet("空白")
+    簿.create_sheet("小计").append(["合计", "=3+9"])
+    簿.save(路径)
+
+    表 = 表格()
+    表.读取_工作簿对象(路径, 只读=True)
+    try:
+        with patch.object(ZipFile, "open", autospec=True, side_effect=ZipFile.open) as 打开:
+            assert (表.取行数(), 表.取列数()) == (4, 3)
+            assert 打开.call_count == 1
+        assert 表.取某列的所有内容(2) == ["数量", 3, None, 9]
+        assert 表.获取_关键字_行内容("梨", 1) == ["梨", 3, None]
+        assert 表.获取_关键字_列内容("数量", 1, 只取id=True) == 2
+        表.选择表("空白")
+        assert 表.取某行的所有内容(1) == 表.取某列的所有内容(1) == [None]
+        assert (表.取行数(), 表.取列数()) == (1, 1)
+        表.选择表("小计")
+        assert 表.取某行的所有内容(1) == ["合计", "=3+9"]
+        assert (表.取行数(), 表.取列数()) == (1, 2)
+        表.选择表("明细")
+        assert 表.取某行的所有内容(3) == [None] * 3
+    finally:
+        表.退出()

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from os import PathLike
 from typing import Any
+from weakref import ref
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from openpyxl import Workbook, load_workbook
@@ -19,7 +20,7 @@ from pyefun.核心支持库._安全写入 import _安全覆盖
 def _取行列值(对象: Excel, 序号: int, *, 按行: bool) -> list[Any]:
     """沿工作表的一行或一列读取，只读工作表也只扫描一次。"""
     表 = 对象.st
-    长度 = 表.max_column if 按行 else 表.max_row
+    长度 = 对象.取列数() if 按行 else 对象.取行数()
     工作簿 = getattr(对象, "wb", None)
     # 普通模式逐格读取更快。自定义表和非法位置也交给原来的 cell 处理。
     if not (
@@ -196,13 +197,29 @@ class Excel:
         """
         return self.st.cell(row=行, column=列).value
 
+    _已测表 = None
+
+    def _测量范围(self) -> tuple[int, int]:
+        """流式导出的只读表可能未标注范围。只记录尺寸，不缓存数据或保留旧工作簿。"""
+        if self._已测表 is None or self._已测表() is not self.st:
+            行数 = 列数 = 1
+            for 序号, 行 in enumerate(self.st.iter_rows(values_only=True), 1):
+                if 行:
+                    行数 = 序号
+                    列数 = max(列数, len(行))
+            self._范围 = 行数, 列数
+            self._已测表 = ref(self.st)
+        return self._范围
+
     def 取行数(self) -> int:
         """返回已使用的最大行号。"""
-        return self.st.max_row
+        行数 = self.st.max_row
+        return self._测量范围()[0] if 行数 is None else 行数
 
     def 取列数(self) -> int:
         """返回已使用的最大列号。"""
-        return self.st.max_column
+        列数 = self.st.max_column
+        return self._测量范围()[1] if 列数 is None else 列数
 
     def 置列宽(self, 列: str, 宽度: float) -> None:
         """按列字母设置宽度，例如 A。

@@ -289,3 +289,63 @@ def test_圆饼图默认数据(monkeypatch, tmp_path):
     assert 图像.startswith(b"\x89PNG")
     assert 绘制.call_args.args == ([111, 222, 333],)
     assert 绘制.call_args.kwargs["labels"] == ["张三", "李四", "王五"]
+
+
+def test_门店图表中文可读且导出PNG只绘制一次(tmp_path, monkeypatch):
+    monkeypatch.setenv("MPLBACKEND", "Agg")
+    pytest.importorskip("matplotlib")
+    import warnings
+
+    from matplotlib.figure import Figure
+    from matplotlib.font_manager import fontManager
+
+    from pyefun.模块 import 图表
+
+    次数 = []
+    保存 = Figure.savefig
+
+    def 记录保存(画布, *参数, **选项):
+        次数.append(画布)
+        return 保存(画布, *参数, **选项)
+
+    monkeypatch.setattr(Figure, "savefig", 记录保存)
+    路径 = tmp_path / "门店 12 月.PNG"
+    柱图 = 图表.柱状图(标题="销量", 标签列表=["春茶", "青梅"], 数值列表=[8, 5])
+    with (
+        图表.plt.rc_context({"font.family": ["DejaVu Sans"]}),
+        warnings.catch_warnings(record=True) as 记录,
+    ):
+        warnings.simplefilter("always")
+        结果 = 柱图.生成(保存地址=str(路径), 显示=False)
+        assert 图表.plt.rcParams["font.family"] == ["DejaVu Sans"]
+        if any(字体.name == "Noto Sans CJK SC" for 字体 in fontManager.ttflist):
+            assert not [项 for 项 in 记录 if "Glyph" in str(项.message)]
+    assert 路径.read_bytes() == 结果
+    assert len(次数) == 1
+    assert 次数[0].axes[0].title.get_fontfamily()[0] == "DejaVu Sans"
+
+    图片 = tmp_path / "门店.jpg"
+    assert 柱图.生成(保存地址=图片, 显示=False).startswith(b"\x89PNG")
+    assert 图片.read_bytes().startswith(b"\xff\xd8")
+
+
+def test_重叠柱同高时仍能区分两组标注(monkeypatch):
+    monkeypatch.setenv("MPLBACKEND", "Agg")
+    pytest.importorskip("matplotlib")
+    from pyefun.模块 import 图表
+
+    实例 = 图表.重叠柱状图(标签列表=["A"], 数值列表=[45], 名称列表=["W1", "W2"])
+    实例.加入新数值列表([45])
+    画布 = []
+    保存 = 图表._输出
+
+    def 记录(图, 当前, *参数):
+        画布.append(当前)
+        return 保存(图, 当前, *参数)
+
+    monkeypatch.setattr(图表, "_输出", 记录)
+    assert 实例.生成(显示=False)
+    轴 = 画布[0].axes[0]
+    assert 轴.patches[0].get_x() == 轴.patches[1].get_x()
+    assert [项.get_text() for 项 in 轴.texts] == ["45", "45"]
+    assert 轴.texts[0].get_position()[0] < 轴.texts[1].get_position()[0]

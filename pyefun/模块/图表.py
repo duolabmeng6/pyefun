@@ -5,10 +5,14 @@ from __future__ import annotations
 import io
 import random
 from collections.abc import Sequence
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.font_manager import fontManager
+from matplotlib.text import Text
 
+from pyefun.核心支持库._安全写入 import _安全覆盖
 from pyefun.核心支持库.公用函数 import 异常处理返回类型逻辑型
 
 图表颜色 = """
@@ -26,6 +30,29 @@ from pyefun.核心支持库.公用函数 import 异常处理返回类型逻辑�
 """.split()
 
 
+def _补充中文字体(画布: plt.Figure) -> None:
+    """给当前图上的文字追加已安装的备用字体，保留用户首选字体和全局设置。"""
+    候选 = (
+        "Microsoft YaHei",
+        "PingFang SC",
+        "Noto Sans CJK SC",
+        "Source Han Sans SC",
+        "Noto Sans SC",
+        "SimHei",
+        "SimSun",
+        "WenQuanYi Zen Hei",
+        "Noto Sans CJK JP",
+    )
+    已安装 = {字体.name for 字体 in fontManager.ttflist}
+    for 家族 in 候选:
+        if 家族 in 已安装:
+            for 标签 in 画布.findobj(Text):
+                原字体 = 标签.get_fontfamily()
+                if 家族 not in 原字体:
+                    标签.set_fontfamily([*原字体, 家族])
+            break
+
+
 def _输出(
     图: 圆饼图 | 柱状图 | 横向柱状图 | 重叠柱状图 | 折线图,
     画布: plt.Figure,
@@ -33,13 +60,22 @@ def _输出(
     显示: bool,
 ) -> bytes:
     """先按文件扩展名保存，再按需显示。返回值始终由原画布编码为 PNG。"""
-    if 保存地址:
+    _补充中文字体(画布)
+    # 无交互时，保存的 PNG 和返回值可以共用同一次绘制。
+    同步保存 = (
+        not 显示 and isinstance(保存地址, (str, Path)) and Path(保存地址).suffix.lower() == ".png"
+    )
+    if 保存地址 and not 同步保存:
         图.plt.savefig(保存地址)
     if 显示:
         图.plt.show()
     with io.BytesIO() as 缓冲:
         画布.savefig(缓冲, format="png")
-        return 缓冲.getvalue()
+        数据 = 缓冲.getvalue()
+    if 同步保存:
+        with _安全覆盖(保存地址) as 暂存:
+            暂存.write_bytes(数据)
+    return 数据
 
 
 def _标注坐标(图: 柱状图 | 横向柱状图 | 重叠柱状图 | 折线图, 显示图例: bool = False) -> None:
@@ -70,6 +106,7 @@ def _生成柱状图(图: 柱状图 | 重叠柱状图, 保存地址: str, 显示
     try:
         颜色 = _准备序列(图, 示例末值=9 if 重叠 else 3)
         位置 = 图.np.arange(len(图.标签列表))
+        组数 = len(图.数值列表)
         for i, 数值 in enumerate(图.数值列表):
             参数 = {"tick_label": 图.标签列表} if i == 0 else {}
             if 图.显示项目名称:
@@ -78,12 +115,16 @@ def _生成柱状图(图: 柱状图 | 重叠柱状图, 保存地址: str, 显示
                 if 图.柱宽:
                     参数["width"] = 图.柱宽
                 图.plt.bar(图.标签列表, 数值, color=颜色[i], **参数)
-                坐标 = 位置
+                # 柱子仍重叠，数值按数据组放到柱宽内各自的中心，避免同高时相互遮挡。
+                坐标 = 位置 + ((i + 0.5) / 组数 - 0.5) * (图.柱宽 or 0.8)
             else:
                 坐标 = 位置 + i * 图.柱宽
                 图.plt.bar(坐标, 数值, width=图.柱宽, color=颜色[i], **参数)
+            背景 = {"color": "white", "alpha": 0.9, "pad": 1} if 重叠 and 组数 > 1 else None
             for x, y in zip(坐标, 数值):
-                图.plt.text(x, y + 0.1, y, ha="center", va="bottom")
+                图.plt.text(x, y + 0.1, y, ha="center", va="bottom", bbox=背景)
+        if 图.显示项目名称:
+            图.plt.margins(y=0.2)
         if 重叠:
             图.plt.xticks(位置, 图.标签列表, rotation=0, fontsize=10)
         else:

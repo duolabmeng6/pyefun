@@ -1,13 +1,11 @@
 """历史 wxefun 示例，演示测试wx模块ui_易语言组件属性测试。运行条件见示例目录的 README。"""
 
 
-def main() -> None:
-    """仅在显式运行时加载单独维护的 wxefun 和启动桌面程序。"""
+def 创建窗口():
+    """在现有 wx 应用中创建组件演示窗口。"""
     from pathlib import Path
 
     import wxefun as wx
-
-    from pyefun import 启动线程, 延时
 
     目录 = Path(__file__).resolve().parent
 
@@ -32,10 +30,10 @@ def main() -> None:
             )
             self.编辑框1.边框 = wx.边框.无边框
 
-            图片框1_图片 = wx.Image(str(目录 / "1.jpg")).Scale(200, 200).ConvertToBitmap()
+            self.下一张图片 = wx.Image(str(目录 / "1.jpg")).Scale(200, 200).ConvertToBitmap()
             self.图片框1 = wx.图片框(
                 self.启动窗口,
-                bitmap=图片框1_图片,
+                bitmap=self.下一张图片,
                 size=(200, 200),
                 pos=(19, 87),
                 name="staticBitmap",
@@ -47,13 +45,12 @@ def main() -> None:
             self.进度条1 = wx.进度条(
                 self.启动窗口, range=100, size=(259, 37), pos=(243, 88), name="gauge", style=4
             )
-            self.进度条1.SetValue(10)
             self.进度条1.位置 = 1
 
             self.列表框1 = wx.列表框(
                 self.启动窗口, size=(257, 162), pos=(243, 133), name="listBox", choices=[], style=32
             )
-            self.列表框1.Bind(wx.EVT_CHECKLISTBOX, self.列表框1_表项被单击)
+            self.列表框1.Bind(wx.EVT_LISTBOX, self.列表框1_表项被单击)
             self.按钮_测试进度条 = wx.Button(
                 self.启动窗口,
                 size=(100, 48),
@@ -89,10 +86,11 @@ def main() -> None:
                 style=wx.标签样式.省略号在开头,
             )
 
-            self.Connect(-1, -1, wxEVT_INVOKE, self.onInvoke)
-
-        def onInvoke(self, evt):
-            evt.invoke()
+            # 窗口自己的时钟在主线程更新控件，重复点击时重新计时。
+            self.进度时钟 = wx.时钟(self)
+            self.清空时钟 = wx.时钟(self)
+            self.Bind(wx.EVT_TIMER, self.更新进度, self.进度时钟)
+            self.Bind(wx.EVT_TIMER, lambda _: self.列表框1.Clear(), self.清空时钟)
 
         def 启动窗口_鼠标移动(self, event):
             print("启动窗口,鼠标移动")
@@ -106,57 +104,35 @@ def main() -> None:
 
         def 按钮_测试进度条_按钮被单击(self, event):
             print("按钮_测试进度条,按钮被单击")
+            self.进度条1.位置 = 0
+            self.进度时钟.启动(100)
 
-            def 调整进度条():
-                for i in range(100):
-                    self.invokeLater(setattr, self.进度条1, "位置", i)
-                    延时(0.1)
-
-            启动线程(调整进度条)
+        def 更新进度(self, event):
+            self.进度条1.位置 += 1
+            if self.进度条1.位置 >= self.进度条1.最大位置:
+                self.进度时钟.停止()
 
         def 按钮_测试列表框_按钮被单击(self, event):
             print("按钮_测试列表框,按钮被单击")
-
-            项目索引 = []
-            for i in range(100):
-                y = self.列表框1.加入项目(str(i))
-                项目索引.append(y)
-
-            def test():
-                延时(2)
-                print(项目索引)
-                for i in 项目索引:
-                    self.invokeLater(self.列表框1.删除指定项目, 0)
-
-            启动线程(test)
+            self.列表框1.列表项目 = [str(i) for i in range(100)]
+            self.清空时钟.启动(2000, oneShot=True)
 
         def 按钮_测试图片加载_按钮被单击(self, event):
             print("按钮_测试图片加载,按钮被单击")
+            当前图片 = self.图片框1.GetBitmap()
+            self.图片框1.图片 = self.下一张图片
+            self.下一张图片 = 当前图片
 
-        def invokeLater(self, func, *args, **kwargs):
-            self.GetEventHandler().AddPendingEvent(InvokeEvent(func, args, kwargs))
+    return Frame()
 
-    wxEVT_INVOKE = wx.NewEventType()
 
-    class InvokeEvent(wx.PyEvent):
-        def __init__(self, func, args, kwargs):
-            wx.PyEvent.__init__(self)
-            self.SetEventType(wxEVT_INVOKE)
-            self.__func = func
-            self.__args = args
-            self.__kwargs = kwargs
+def main() -> None:
+    import wxefun as wx
 
-        def invoke(self):
-            self.__func(*self.__args, **self.__kwargs)
-
-    class myApp(wx.App):
-        def OnInit(self):
-            self.frame = Frame()
-            self.frame.Show(True)
-            return True
-
-    app = myApp()
-    app.MainLoop()
+    应用 = wx.App()
+    窗口 = 创建窗口()
+    窗口.Show()
+    应用.MainLoop()
 
 
 if __name__ == "__main__":

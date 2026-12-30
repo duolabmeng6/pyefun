@@ -19,6 +19,10 @@ class 配置项(ConfigParser):
     修改只在内存中生效。要写回已加载的文件，请调用 `保存()`。
     """
 
+    # ConfigParser 保存的原始项，不含从默认节继承的值。
+    _sections: dict[str, dict[str, str]]
+    _defaults: dict[str, str]
+
     def __init__(self, 内容: str = "") -> None:
         """创建一份配置。省略内容时，从空配置开始。
 
@@ -56,12 +60,26 @@ class 配置项(ConfigParser):
             assert 设置.读配置项("窗口", "宽度") == "1024"
             assert 设置.读配置项("窗口", "高度") == "600"
         """
-        # ConfigParser 边读边修改。先单独检查完整输入，再按原规则合并，保留节引用和延迟插值。
-        校验 = ConfigParser(default_section=self.default_section)
-        校验.optionxform = self.optionxform
-        校验.SECTCRE = self.SECTCRE
-        校验.read_string(内容)
-        self.read_string(内容)
+        if not self._sections and not self._defaults:
+            try:
+                self.read_string(内容)
+            except BaseException:
+                self.clear()
+                self._defaults.clear()
+                raise
+            return self
+
+        # 先解析再合并。read_dict 会把继承项写进每个节，并提前校验百分号。
+        新配置 = 配置项()
+        新配置.default_section = self.default_section
+        新配置.optionxform = self.optionxform
+        新配置.SECTCRE = self.SECTCRE
+        新配置.read_string(内容)
+        self._defaults.update(新配置._defaults)
+        for 节, 选项 in 新配置._sections.items():
+            if not self.has_section(节):
+                self.add_section(节)
+            self._sections[节].update(选项)
         return self
 
     def 加载从文件(self, 文件路径: str | PathLike[str]) -> 配置项:

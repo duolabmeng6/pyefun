@@ -103,3 +103,34 @@ def test_配置保存编码失败不清空旧文件(tmp_path):
         设置.保存()
     assert 文件.read_bytes() == 原件
     assert list(tmp_path.iterdir()) == [文件]
+
+
+def test_加载只解析一次并保持节引用和原始插值():
+    配置 = 配置项("[DEFAULT]\n根目录=旧\n[窗口]\n宽度=800")
+    窗口, 默认 = 配置["窗口"], 配置.defaults()
+    读过 = []
+
+    def 原名(键):
+        读过.append(键)
+        return 键
+
+    配置.optionxform = 原名
+    配置.加载("[DEFAULT]\n根目录=新\n[窗口]\nTitle=%(根目录)s\ntitle=100%\n[仓库]\n编号=2")
+    assert 读过 == ["根目录", "Title", "title", "编号"]
+    assert 配置["窗口"] is 窗口 and 默认 is 配置.defaults()
+    assert (窗口["宽度"], 窗口["Title"], 配置["仓库"]["根目录"]) == ("800", "新", "新")
+    assert 配置.get("窗口", "title", raw=True) == "100%"
+    with pytest.raises(configparser.InterpolationSyntaxError):
+        _ = 窗口["title"]
+    配置.加载("[DEFAULT]\n根目录=更新")
+    assert 窗口["Title"] == 配置["仓库"]["根目录"] == "更新"
+
+
+def test_首次载入失败可原样重试():
+    配置 = 配置项()
+    默认 = 配置.defaults()
+    with pytest.raises(configparser.DuplicateOptionError):
+        配置.加载("[DEFAULT]\n门店=东\n[第一批]\n数量=2\n数量=3")
+    assert 默认 is 配置.defaults() and not 默认 and not 配置.sections()
+    配置.加载("[第一批]\n数量=3")
+    assert 配置.取所有结果() == {"第一批": {"数量": "3"}}

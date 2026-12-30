@@ -3,7 +3,8 @@
 import html
 import os
 from collections.abc import Iterable
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
+from math import isfinite, ulp
 from pathlib import Path
 from typing import NamedTuple
 
@@ -23,19 +24,28 @@ class 字幕片段(NamedTuple):
 
 
 def _毫秒(秒: float) -> int:
+    if type(秒) is int and 秒 >= 0:
+        return 秒 * 1000
+    if type(秒) is float and 秒 >= 0 and isfinite(放大 := 秒 * 1000):
+        结果 = int(放大 + 0.5)
+        # 给秒数的二进制表示和乘法各留一个浮点间距。可能跨过半毫秒时走精确计算。
+        if abs(放大 - 结果) < 0.5 - 2 * ulp(放大):
+            return 结果
     if isinstance(秒, bool) or not isinstance(秒, (int, float)):
         raise ValueError("字幕时间应为秒数")
     值 = Decimal(str(秒))
     if not 值.is_finite() or 值 < 0:
         raise ValueError("字幕时间须为非负有限数")
-    return int((值 * 1000).to_integral_value(rounding=ROUND_HALF_UP))
+    # 用精确分数四舍五入，避免 Decimal 乘法受外部金额精度和舍入陷阱影响。
+    分子, 分母 = 值.as_integer_ratio()
+    return (分子 * 1000 + 分母 // 2) // 分母
 
 
 def _时间码(毫秒: int, 分隔符: str) -> str:
     总秒, 余数 = divmod(毫秒, 1000)
     总分, 秒 = divmod(总秒, 60)
     时, 分 = divmod(总分, 60)
-    return f"{时:02d}:{分:02d}:{秒:02d}{分隔符}{余数:03d}"
+    return "%02d:%02d:%02d%s%03d" % (时, 分, 秒, 分隔符, 余数)
 
 
 def 生成字幕(
@@ -88,9 +98,11 @@ def _排版(片段: Iterable[tuple[float, float, str]], 类型: str) -> str:
         起, 止 = _毫秒(开始), _毫秒(结束)
         if 起 < 上次开始 or 止 <= 起:
             raise ValueError(f"第 {编号} 段起止时间无效或顺序错误")
-        if not isinstance(文字, str) or not 文字.strip():
+        if not isinstance(文字, str) or not (内容 := 文字.strip()):
             raise ValueError(f"第 {编号} 段文本为空")
-        内容 = "\n".join(行.strip() for 行 in 文字.splitlines() if 行.strip())
+        行 = 内容.splitlines()
+        if len(行) > 1:
+            内容 = "\n".join(filter(None, map(str.strip, 行)))
         if 类型 == "srt":
             各段.append(f"{编号}\n")
         else:

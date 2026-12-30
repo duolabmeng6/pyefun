@@ -3,6 +3,7 @@
 import math
 import shutil
 import subprocess
+from decimal import Inexact, Rounded, localcontext
 
 import pytest
 
@@ -34,6 +35,29 @@ def test_webvtt文本与空结果():
     )
     assert ai.生成字幕([]) == ""
     assert ai.生成字幕([], 格式="vtt") == "WEBVTT\n\n"
+
+
+def test_字幕毫秒不受调用方的金额精度和舍入陷阱影响():
+    with localcontext() as 环境:
+        环境.prec = 3
+        环境.clear_flags()
+        环境.traps[Inexact] = 环境.traps[Rounded] = True
+        片段 = [(1234.56789, 1239.5999, "请出示取货码"), (360001, 360002, "结算结束")]
+        字幕 = ai.生成字幕(片段, 格式="vtt")
+        assert "00:20:34.568 --> 00:20:39.600" in 字幕
+        assert "100:00:01.000 --> 100:00:02.000" in 字幕
+        assert 环境.prec == 3 and not any(环境.flags.values())
+
+
+def test_半毫秒两侧按输入的十进制秒数四舍五入():
+    临界 = 1.0005
+    片段 = [
+        (math.nextafter(临界, 0), 临界, " 甲\u2028 乙 "),
+        (math.nextafter(临界, math.inf), 1.0015, "丙"),
+    ]
+    assert ai.生成字幕(片段) == (
+        "1\n00:00:01,000 --> 00:00:01,001\n甲\n乙\n\n2\n00:00:01,001 --> 00:00:01,002\n丙\n\n"
+    )
 
 
 @pytest.mark.parametrize(

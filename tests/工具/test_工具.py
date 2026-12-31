@@ -4,9 +4,9 @@ import asyncio
 import logging
 import queue
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
-from threading import Event
+from threading import Barrier, Event
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
@@ -120,6 +120,33 @@ def test_协程池等待不能在登记途中关闭循环():
         关闭.result(timeout=5)
         assert 提交.result().result(timeout=5) == "已入库"
     assert 池.running == 0 and 池.task_progress(1) == 100
+
+
+def test_协程池日结与退出同时等待都能收到最后一笔():
+    池 = 协程池()
+    到齐, 放行 = Barrier(3, timeout=5), Event()
+    账本 = []
+
+    def 结算():
+        到齐.wait()
+        池.等待()
+        return 账本.copy()
+
+    def 最后一笔():
+        assert 放行.wait(5)
+        return 42
+
+    with ThreadPoolExecutor(2) as 线程:
+        try:
+            池.设置任务结束回调函数(池.投递任务2(最后一笔), 账本.append)
+            请求 = [线程.submit(结算) for _ in range(2)]
+            到齐.wait()
+            已结束, _ = wait(请求, timeout=0.05, return_when=FIRST_COMPLETED)
+            assert not 已结束
+        finally:
+            放行.set()
+            池.等待()
+        assert [任务.result(timeout=5) for 任务 in 请求] == [[42], [42]]
 
 
 def test_数据类型():

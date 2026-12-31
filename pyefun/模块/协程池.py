@@ -5,7 +5,7 @@ import queue
 from collections import deque
 from collections.abc import Awaitable, Callable
 from concurrent.futures import Future, ThreadPoolExecutor
-from threading import BoundedSemaphore, Condition, Thread, current_thread
+from threading import BoundedSemaphore, Condition, Lock, Thread, current_thread
 from typing import Any
 
 
@@ -39,6 +39,7 @@ class 协程池:
         self._待办: deque[Any] = deque()
         self._已结束 = 0
         self._状态 = Condition()
+        self._关闭锁 = Lock()
         self._owned = loop is None
         self._closed = False
         self.semaphore = asyncio.Semaphore(协程数量)
@@ -106,16 +107,18 @@ class 协程池:
         """
         if current_thread() is self._loop_thread:
             raise RuntimeError("请从协程池外等待")
-        with self._状态:
-            if self._closed:
-                return
-            self._closed = True
-            self._状态.wait_for(lambda: not self._待办)
-        self._loop.call_soon_threadsafe(self._loop.stop)
-        self._loop_thread.join()
-        self._thread_pool.shutdown()
-        if self._owned:
-            self._loop.close()
+        # _closed 只表示停止接单。其他等待者也要等首个调用方收完结果、释放资源。
+        with self._关闭锁:
+            with self._状态:
+                if self._closed:
+                    return
+                self._closed = True
+                self._状态.wait_for(lambda: not self._待办)
+            self._loop.call_soon_threadsafe(self._loop.stop)
+            self._loop_thread.join()
+            self._thread_pool.shutdown()
+            if self._owned:
+                self._loop.close()
 
     @property
     def running(self) -> int:

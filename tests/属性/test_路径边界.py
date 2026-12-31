@@ -107,6 +107,11 @@ def test_权限判断遵循当前平台且变更命令原样传入参数(名, �
 @example("目录/...末尾.")
 @example(".../...")
 @example("目录.txt/")
+@example("目录.txt/.配置")
+@example("目录.txt/..配置")
+@example(".环境/生产/.env")
+@example("文件夹/.旧版.备份/")
+@example("归档/清单..")
 @example(r"\\服务器\共享\记录.tar.gz")
 @example(r"C:.配置")
 def test_文件名和最后一段扩展名按照系统路径拆分(路径):
@@ -114,6 +119,9 @@ def test_文件名和最后一段扩展名按照系统路径拆分(路径):
     assert 磁盘.路径_取目录名(路径) == 末段
     assert 磁盘.文件_取文件名(路径) == 末段
     assert 磁盘.文件_取文件名(路径, False) == os.path.splitext(末段)[0]
+    后缀 = os.path.splitext(路径)[1]
+    assert 磁盘.文件_路径取扩展名(路径) == 后缀
+    assert 磁盘.文件_取扩展名(路径) == 后缀.removeprefix(".")
 
 
 def test_路径对象只解析一次且保留字节串结果():
@@ -128,6 +136,9 @@ def test_路径对象只解析一次且保留字节串结果():
     assert 磁盘.文件_取文件名(路径, 是否需要拓展名=False) == "..订单.tar"
     assert 路径.次数 == 1
     assert 磁盘.文件_取文件名(b"file.tar.gz", False) == b"file.tar"
+    assert 磁盘.文件_路径取扩展名(路径) == ".gz"
+    assert 路径.次数 == 2
+    assert 磁盘.文件_路径取扩展名(b"file.tar.gz") == b".gz"
 
 
 def test_文件名保留字符串子类的切片语义():
@@ -140,3 +151,4 @@ def test_文件名保留字符串子类的切片语义():
     路径 = 自定义("记录")
     末段 = os.path.basename(路径)
     assert 磁盘.文件_取文件名(路径, False) == os.path.splitext(末段)[0]
+    assert 磁盘.文件_路径取扩展名(路径) == os.path.splitext(路径)[1]

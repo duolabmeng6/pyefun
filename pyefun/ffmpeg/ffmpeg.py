@@ -11,10 +11,12 @@ import os
 import shlex
 import shutil
 import subprocess
+from contextlib import ExitStack
 from fractions import Fraction
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from ..核心支持库._安全写入 import _安全新建, _文件路径
+from ..核心支持库._安全写入 import _另存新文件, _安全新建, _文件路径
 
 _首路音视频 = ("-map", "0:V:0", "-map", "0:a:0?")
 
@@ -207,16 +209,35 @@ def 视频_压缩(path: str, 音频比特率: int, 视频比特率: int, 保存�
 
 
 def 视频_切片_ts(path: str, 保存m3u8地址: str) -> None:
-    """将视频编码为 H.264，复制音频并写入 HLS 列表和切片。
+    """将视频编码为 H.264，复制音频并写入包含全部分片的 HLS 点播列表。
 
     Args:
         path: 本地视频文件路径，音频编码需与目标容器兼容。
-        保存m3u8地址: 播放列表文件路径，例如 output/index.m3u8。建议使用独立空目录，避免与既有切片重名。
+        保存m3u8地址: 新列表路径，例如 output/index.m3u8。先创建目录，分片会保存在同一目录，依次命名为 index0.ts、index1.ts 等。
 
     Raises:
+        FileExistsError: 播放列表或任一同名分片已存在。
         CalledProcessError: FFmpeg 无法转码或写入播放列表、切片。
     """
-    _转码("-i", path, "-c:v", "libx264", "-c:a", "copy", "-f", "hls", 保存m3u8地址)
+    目标 = _文件路径(os.fspath(保存m3u8地址)).absolute()
+    if os.path.lexists(目标):
+        raise FileExistsError(f"目标已存在 {目标}")
+    # FFmpeg 的 -n 无法保护 HLS 分片。先独立生成，分片全部就绪后再放出列表。
+    with TemporaryDirectory(dir=目标.parent) as 目录, ExitStack() as 回退:
+        # 分片名直接写在列表中，避免被播放器解析为注释、查询参数或多行。
+        列表 = Path(目录) / 目标.name.translate(str.maketrans("#?\r\n", "____"))
+        _转码(
+            "-i", path, "-c:v", "libx264", "-c:a", "copy", "-f", "hls", "-hls_list_size", "0", 列表
+        )
+        # 两次导出同名列表时都从同一片开始，避免各占一部分。
+        for 分片 in sorted(列表.parent.iterdir()):
+            if 分片 == 列表:
+                continue
+            新文件 = 目标.parent / 分片.name
+            _另存新文件(分片, 新文件)
+            回退.callback(新文件.unlink, missing_ok=True)
+        _另存新文件(列表, 目标)
+        回退.pop_all()
 
 
 def 视频_截取(path: str, 截取时间: str, 结束时间: str, 保存地址: str) -> None:

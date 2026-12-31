@@ -2,6 +2,7 @@
 
 import shutil
 import subprocess
+from pathlib import Path
 from threading import Event
 from unittest.mock import Mock
 
@@ -47,8 +48,6 @@ def test_命令参数(monkeypatch):
     assert run.call_args.args[0][-5:] == ["-b:a", "64k", "-b:v", "300k", "b.mp4"]
     f.视频_截取("a.mp4", "00:02", "00:07", "b.mp4")
     assert run.call_args.args[0][-2] == "00:05"
-    f.视频_切片_ts("a.mp4", "b.m3u8")
-    assert "hls" in run.call_args.args[0]
     f.视频_提取音频("a.mp4", "b.m4a")
     assert "-vn" in run.call_args.args[0]
     f.视频_合成("list.txt", "b.mp4")
@@ -59,6 +58,44 @@ def test_命令参数(monkeypatch):
     assert run.call_args.args[0][-2] == "00:05"
     f.视频_音频_混合("a.mp3", "b.mp4", "c.mp4")
     assert "1:v:0" in run.call_args.args[0]
+
+
+@pytest.mark.parametrize("冲突", ["已有列表", "分片", "新建列表", "中断", ""])
+def test_点播列表包含全部片段且写入失败不覆盖旧文件(tmp_path, monkeypatch, 冲突):
+    目标 = tmp_path / "#课程 回放.m3u8"
+    分片 = [tmp_path / f"_课程 回放{i}.ts" for i in range(8)]
+    旧文件 = 分片[4] if 冲突 == "分片" else 目标
+    if 冲突 in ("已有列表", "分片"):
+        旧文件.write_bytes(b"old")
+
+    def 切片(*参数):
+        assert 冲突 != "已有列表"
+        列表 = Path(参数[-1])
+        assert 列表.name == "_课程 回放.m3u8"
+        for 片段 in 分片:
+            (列表.parent / 片段.name).write_bytes(b"ts")
+        if 冲突 == "中断":
+            raise subprocess.CalledProcessError(1, 参数)
+        if 冲突 == "新建列表":
+            旧文件.write_bytes(b"old")
+        assert 参数[参数.index("-f") + 1] == "hls"
+        assert 参数[参数.index("-hls_list_size") + 1] == "0"
+        列表.write_text("\n".join(p.name for p in 分片), encoding="utf-8")
+
+    monkeypatch.setattr(f, "_转码", 切片)
+    if not 冲突:
+        assert f.视频_切片_ts("a.mp4", 目标) is None
+        assert 目标.read_text(encoding="utf-8").splitlines() == [p.name for p in 分片]
+        assert all(p.read_bytes() == b"ts" for p in 分片)
+    elif 冲突 == "中断":
+        with pytest.raises(subprocess.CalledProcessError):
+            f.视频_切片_ts("a.mp4", 目标)
+        assert not list(tmp_path.iterdir())
+    else:
+        with pytest.raises(FileExistsError):
+            f.视频_切片_ts("a.mp4", 目标)
+        assert list(tmp_path.iterdir()) == [旧文件]
+        assert 旧文件.read_bytes() == b"old"
 
 
 @pytest.mark.parametrize("损坏", [True, False])

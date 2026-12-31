@@ -51,6 +51,7 @@ def _兼容库() -> ModuleType | None:
 
 def _选装时间戳(库: ModuleType, 秒: int) -> DateTime:
     """只在原版 Pendulum 上直接换算，定制方法、整数子类和越界错误仍交给原库。"""
+    global _最近的上海时区
     if (
         type(秒) is int
         and getattr(库, "__name__", None) == "pendulum"
@@ -65,6 +66,9 @@ def _选装时间戳(库: ModuleType, 秒: int) -> DateTime:
         except OverflowError:
             pass  # 保留原库的越界异常信息。
         else:
+            # Pendulum 的时区子类只用弱引用缓存。逐行导出时保留一个引用，避免每行重读时区文件。
+            # 每次仍调用库.timezone，清理时区缓存后以库返回的新对象为准。
+            _最近的上海时区 = 当地.tzinfo
             # 夏令时回拨会出现两个相同的钟面时间，fold 区分它们。
             return 库.DateTime(
                 当地.year,

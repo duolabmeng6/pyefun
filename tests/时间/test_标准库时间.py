@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from unittest.mock import patch
+from weakref import ref
 
 import pytest
 from hypothesis import example, given
@@ -90,6 +91,20 @@ def test_选装时间库保留上海时区及回拨前后的两个时刻():
         with pytest.raises(OverflowError) as 错误:
             日期.创建日期时间(越界秒)
         assert 错误.value.args == 原错误.value.args
+
+
+def test_逐单换算复用上海时区并尊重选装库清理缓存():
+    库 = pytest.importorskip("pendulum")
+    时区类 = type(库.timezone("Asia/Shanghai"))
+    时区类.clear_cache(only_keys=["Asia/Shanghai"])
+    # 逐行导出文本后不保留前一笔订单的日期对象。
+    首次 = ref(日期.日期时间(0).datetime().tzinfo)
+    当前 = 日期.日期时间(1).datetime().tzinfo
+    assert 首次() is 当前
+    时区类.clear_cache(only_keys=["Asia/Shanghai"])
+    更新 = 日期.日期时间(2).datetime().tzinfo
+    assert 更新 is not 当前
+    assert 更新 is 库.timezone("Asia/Shanghai")
 
 
 def test_选装时间库保留自定义加秒行为(monkeypatch):

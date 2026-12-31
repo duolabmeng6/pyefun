@@ -197,11 +197,14 @@ def test_只下载所选国内模型并连接对应引擎(准备, 名称, 入口
     assert 参数["provider"] == "cpu" and 参数["num_threads"] == 3
     目录 = 准备.目录 / 配置.目录名
     assert list(准备.目录.iterdir()) == [目录]
-    for 键 in ("tokens", "model", "encoder", "decoder", "joiner"):
-        if 键 in 参数:
-            文件 = Path(参数[键])
-            assert 文件.parent == 目录 and 文件.name.startswith(键)
-            assert 文件.read_bytes() == b"test"
+    文件参数 = {
+        "fireredasr2": ("tokens", "encoder", "decoder"),
+        "x-asr": ("tokens", "encoder", "decoder", "joiner"),
+    }.get(名称, ("tokens", "model"))
+    for 键, 文件名 in zip(文件参数, 配置.文件, strict=True):
+        assert 参数[键] == str(目录 / 文件名)
+        assert 文件名.startswith(键)
+        assert Path(参数[键]).read_bytes() == b"test"
     ai.离线语音识别(模型=名称, 自动下载=False)
     准备.请求.assert_called_once()
 
@@ -264,7 +267,7 @@ def test_完整解压分词器并逐段指定语言(准备, tmp_path, 名称, �
         assert 参数[键] == str(目录 / 文件名)
     assert 参数["tokenizer"] == str(目录 / 目录名)
     assert (目录 / 目录名 / "vocab.json").read_bytes() == b"test"
-    assert 参数["max_new_tokens"] >= 256
+    assert 参数["max_new_tokens"] == (256 if 名称 == "qwen3-asr" else 512)
     (目录 / 目录名 / "merges.txt").unlink()
     with pytest.raises(FileNotFoundError, match="merges.txt"):
         ai.离线语音识别(模型=名称)

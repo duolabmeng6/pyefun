@@ -361,38 +361,32 @@ def _流选项(模型: str, 引擎: str, 语言: str, 热词: Sequence[str] | No
     return 选项
 
 
+# 参数名按模型包中的文件顺序排列。SenseVoice 和单文件 CTC 共用默认的 tokens、model。
+_文件参数 = {
+    "paraformer": ("tokens", "paraformer"),
+    "whisper": ("tokens", "encoder", "decoder"),
+    "fire_red_asr": ("tokens", "encoder", "decoder"),
+    "transducer": ("tokens", "encoder", "decoder", "joiner"),
+    "qwen3_asr": ("conv_frontend", "encoder", "decoder"),
+    "funasr_nano": ("encoder_adaptor", "llm", "embedding"),
+}
+_生成上限 = {"qwen3_asr": 256, "funasr_nano": 512}
+
+
 def _模型参数(配置: _模型包, 目录: Path, 语言: str) -> dict[str, Any]:
-    文件 = [str(目录 / 名称) for 名称 in 配置.文件]
-    if 配置.引擎 in {"qwen3_asr", "funasr_nano"}:
-        # 前三个文件是推理权重，分词器加载剩余文件所在的目录。
-        分词器 = str(Path(文件[3]).parent)
-        if 配置.引擎 == "qwen3_asr":
-            return dict(
-                conv_frontend=文件[0],
-                encoder=文件[1],
-                decoder=文件[2],
-                tokenizer=分词器,
-                max_new_tokens=256,
-            )
-        return dict(
-            encoder_adaptor=文件[0],
-            llm=文件[1],
-            embedding=文件[2],
-            tokenizer=分词器,
-            max_new_tokens=512,
-        )
-    if 配置.引擎 == "paraformer":
-        return {"tokens": 文件[0], "paraformer": 文件[1]}
-    if 配置.引擎 in {"whisper", "fire_red_asr", "transducer"}:
-        参数: dict[str, Any] = {"tokens": 文件[0], "encoder": 文件[1], "decoder": 文件[2]}
-        if 配置.引擎 == "whisper":
-            参数.update(enable_segment_timestamps=True, language="" if 语言 == "auto" else 语言)
-        if 配置.引擎 == "transducer":
-            参数["joiner"] = 文件[3]
-        return 参数
-    # SenseVoice 和各类单文件 CTC 共用同一组路径参数。
-    参数 = {"tokens": 文件[0], "model": 文件[1]}
-    if 配置.引擎 == "sense_voice":
+    引擎 = 配置.引擎
+    字段 = _文件参数.get(引擎, ("tokens", "model"))
+    上限 = _生成上限.get(引擎)
+    # 生成式模型只逐项传入三个权重，分词器的其余文件通过目录加载。
+    文件 = 配置.文件[:3] if 上限 else 配置.文件
+    参数: dict[str, Any] = {
+        键: os.path.join(目录, 名称) for 键, 名称 in zip(字段, 文件, strict=True)
+    }
+    if 上限:
+        参数.update(tokenizer=str((目录 / 配置.文件[3]).parent), max_new_tokens=上限)
+    elif 引擎 == "whisper":
+        参数.update(enable_segment_timestamps=True, language="" if 语言 == "auto" else 语言)
+    elif 引擎 == "sense_voice":
         参数.update(language=语言, use_itn=True)
     return 参数
 

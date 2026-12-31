@@ -84,6 +84,46 @@ def test_自定义工作表只需提供原有的逐格接口():
     assert 对象.取某列的所有内容(3) == [(1, 3), (2, 3)]
 
 
+def test_流式订单只查序号不预读整表(tmp_path, monkeypatch):
+    openpyxl = pytest.importorskip("openpyxl")
+    from pyefun.excel.excel_openpyxl2 import 表格
+
+    路径 = tmp_path / "收货清单.xlsx"
+    簿 = openpyxl.Workbook(write_only=True)
+    清单 = 簿.create_sheet()
+    for 行 in ([], ["货号", None, "数量", "数量"], [], ["甲", None, 0], ["甲", 3], [None, "乙"]):
+        清单.append(行)
+    簿.save(路径)
+    表 = 表格()
+    表.读取_工作簿对象(路径, 只读=True)
+    迭代 = 表.st.iter_rows
+    扫描 = []
+
+    def 记录扫描(**参数):
+        数量 = 0
+        try:
+            for 行 in 迭代(**参数):
+                数量 += 1
+                yield 行
+        finally:
+            扫描.append(数量)
+
+    monkeypatch.setattr(表.st, "iter_rows", 记录扫描)
+    try:
+        assert 表.获取_关键字_行内容("甲", 1, 只取id=True) == 4
+        assert 表.获取_关键字_列内容("数量", 2, 只取id=True) == 3
+        assert 扫描 == [4, 1]
+        assert 表.获取_关键字_行内容(0, 3, True) == 4
+        assert 表.获取_关键字_列内容("乙", 6, True) == 2
+        assert 表.获取_关键字_行内容("甲", 8, True) == "没有查询数据"
+        assert 表.获取_关键字_列内容("甲", 8, True) == "没有查询数据"
+        assert 表.获取_关键字_列内容(None, 5, True) == 3
+        assert 表.获取_关键字_行内容("甲", 1) == ["甲", None, 0, None]
+        assert (表.取行数(), 表.取列数()) == (6, 4)
+    finally:
+        表.退出()
+
+
 def test_只读打开流式导出的订单表(tmp_path):
     openpyxl = pytest.importorskip("openpyxl")
     from pyefun.excel.excel_openpyxl2 import 表格

@@ -1,6 +1,7 @@
 """兼容旧版表格接口，行列从 1 开始，工作表位置从 0 开始。"""
 
 from contextlib import closing
+from itertools import chain
 from os import PathLike
 from typing import Any
 
@@ -82,6 +83,24 @@ class 表格(Excel):
         """
         self.置当前sheet(表名)
 
+    def _直接查序号(self, 值: Any, 序号: int, *, 横向: bool) -> int | str | None:
+        """普通值无需补齐末尾空位。查询空值或自定义对象仍按整表尺寸比较。"""
+        if (
+            type(self) is not 表格
+            or type(值) not in (str, int, float, bool)
+            or not _可流式读取(self, 序号)
+        ):
+            return None
+        if 横向:
+            区域 = self.st.iter_rows(min_row=序号, max_row=序号, values_only=True)
+        else:
+            区域 = self.st.iter_rows(min_col=序号, max_col=序号, values_only=True)
+        with closing(区域):
+            for 位置, 内容 in enumerate(chain.from_iterable(区域), 1):
+                if 内容 == 值:
+                    return 位置
+        return "没有查询数据"
+
     def 获取_关键字_行内容(
         self, 关键字: Any, 关键列: int, 只取id: bool = False
     ) -> int | list[Any] | str:
@@ -95,6 +114,8 @@ class 表格(Excel):
         Returns:
             首个匹配行的值列表，或从 1 开始的行号。未找到时返回字符串“没有查询数据”。
         """
+        if 只取id is True and (位置 := self._直接查序号(关键字, 关键列, 横向=False)) is not None:
+            return 位置
         if type(self) is 表格 and _可流式读取(self, 关键列) and 关键列 <= self.取列数():
             # 只查行号时无需组装整行。命中后立即关闭读取流，避免再次解压定位。
             首列, 末列 = (关键列, 关键列) if 只取id is True else (1, self.取列数())
@@ -125,6 +146,8 @@ class 表格(Excel):
         Returns:
             首个匹配列的值列表，或从 1 开始的列号。未找到时返回字符串“没有查询数据”。
         """
+        if 只取id is True and (位置 := self._直接查序号(关键字, 关键列, 横向=True)) is not None:
+            return 位置
         for i, value in enumerate(self.取某行的所有内容(关键列), 1):
             if value == 关键字:
                 return i if 只取id else self.获取_某列的所有值(i)

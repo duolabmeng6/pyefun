@@ -104,13 +104,17 @@ _端点定位 = _从首点定位(_端点格式, r":[0-9]{1,5}+\.?")
 # 先定位号段，便于正则引擎跳到 1。回看中的两位为已匹配的号段，仍排除前一个 Unicode 数字。
 _手机格式 = re.compile(r"1[3-9](?<!\d..)[0-9]{9}(?!\d)")
 _电话格式 = re.compile(r"(?<!\d)[0-9]{3,4}[\s-]?[0-9]{7,8}(?!\d)")
-_QQ格式 = re.compile(r"(?<!\d)[1-9][0-9]{4,10}(?!\d)")
+_QQ格式 = re.compile(r"[1-9](?<!\d.)[0-9]{4,10}+(?!\d)")
 _邮编格式 = re.compile(r"[0-9](?<!\d.)[0-9]{5}(?!\d)")
 _身份证格式 = re.compile(r"(?<!\d)[1-9][0-9]{13,16}[0-9Xx](?![0-9Xx])")
 # 数字替换成 0，其余字节标成空格。邮编从数字串末尾定位，排除七位及以上的编号。
 _数字归零 = bytes(48 if 48 <= 字节 <= 57 else 32 for 字节 in range(256))
 _邮编起点 = re.compile(b"000000 (?<!0{7} )")
 _QQ起点 = re.compile(b"0" * 5 + b"+")
+# 补零清单中将 1 到 9 标成 1，保留 0。QQ 号只从分隔符后的非零数字开始。
+_QQ分类 = bytes(49 if 49 <= 字节 <= 57 else _数字归零[字节] for 字节 in range(256))
+_QQ非零起点 = re.compile(b" 1[01]{4,10}+(?![01])")
+_补零编号 = re.compile(r"0(?<![0-9].)[0-9]{4}")
 _身份证起点 = re.compile(b"0" * 14 + b"+")
 # 从本地号码必有的七位数字定位。连续十位以上从头检查，否则回看分隔符并捕获区号。
 _电话起点 = re.compile(b"0000000(?:000+|(?<=(0000)[^0]0{7})|(?<=(000)[^0]0{7}))")
@@ -473,9 +477,12 @@ def _查找号码(原文: str, 格式: re.Pattern[str], 起点: re.Pattern[bytes
     """用连续的 ASCII 数字筛选候选起点，再按原文检查边界和分隔符。"""
     if type(原文) is not str or len(原文) <= 256:
         return 格式.findall(原文) or None
-    # 先按最短的五位号码粗筛。长文再按目标格式确认密度，避免把长订单号当成多个短号码。
-    样本 = 原文[:256].encode("ascii", "replace").translate(_数字归零)
-    if 样本.count(b"00000") >= 8 and (len(原文) <= 1024 or len(起点.findall(样本)) >= 8):
+    # 样本只用于选择扫描方式。候选太密时直接在原文查找。
+    标记表, 首位 = _数字归零, b"0"
+    if 起点 is _QQ起点 and _补零编号.search(原文, 0, 256):
+        起点, 标记表, 首位 = _QQ非零起点, _QQ分类, b"1"
+    样本 = 原文[:256].encode("ascii", "replace").translate(标记表)
+    if len(起点.findall(样本)) >= 8:
         return 格式.findall(原文) or None
 
     结果 = []
@@ -483,10 +490,13 @@ def _查找号码(原文: str, 格式: re.Pattern[str], 起点: re.Pattern[bytes
     for 开始 in range(0, len(原文), 块长):
         结束 = 开始 + 块长
         # 每个码点只占一个字节，原文下标不变。多看 17 位以覆盖最长 18 位号码。
-        片段 = 原文[开始 : 结束 + 17].encode("ascii", "replace").translate(_数字归零)
-        if b"0" not in 片段:
+        片段 = 原文[开始 : 结束 + 17].encode("ascii", "replace").translate(标记表)
+        if 首位 not in 片段:
             continue
-        if 起点 is _邮编起点:
+        if 起点 is _QQ非零起点:
+            # 用前导空格匹配块首。起点包含前一位分隔符，抵消补入的一位。
+            片段 = b" " + 片段
+        elif 起点 is _邮编起点:
             if len(片段) > 6 and b" " not in 片段:
                 continue
             # 最后一个邮编可能恰好在文末。Unicode 数字边界仍在原文检查。
@@ -495,8 +505,6 @@ def _查找号码(原文: str, 格式: re.Pattern[str], 起点: re.Pattern[bytes
             位置 = 开始 + 候选.start(候选.lastindex or 0)  # 带分隔符的电话从区号开始
             if 位置 >= 结束:
                 break
-            if 起点 is _QQ起点 and 原文[位置] == "0":
-                continue
             if 匹配 := 格式.match(原文, 位置):
                 结果.append(匹配[0])
     return 结果 or None

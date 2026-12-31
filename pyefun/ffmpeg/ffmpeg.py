@@ -9,10 +9,11 @@ import errno
 import json
 import math
 import os
+import re
 import shlex
 import shutil
 import subprocess
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from fractions import Fraction
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -392,17 +393,71 @@ def 视频_音频_混合(音频地址: str, 视频地址: str, 保存地址: str
     _转码("-i", 音频地址, "-i", 视频地址, "-map", "1:V:0", "-map", "0:a:0", 保存地址)
 
 
+def _清单素材(清单: Path) -> list[Path]:
+    """仅为本地简单清单生成别名，其他格式仍交给 FFmpeg 按原规则解析。"""
+    素材 = []
+    需要别名 = False
+    try:
+        if not 清单.is_file():
+            return []
+        with 清单.open(encoding="utf-8") as 文件:
+            for 序号, 行 in enumerate(文件):
+                if not 序号 and 行.startswith("\ufeff"):
+                    需要别名 = True
+                    行 = 行[1:]
+                行 = 行.strip()
+                if not 行 or 行.startswith("#") or 行 == "ffconcat version 1.0":
+                    continue
+                指令, 名称 = shlex.split(行)
+                路径 = Path(名称)
+                if (
+                    指令 != "file"
+                    or 路径.anchor
+                    or ":" in 名称
+                    or any(p.startswith(".") for p in 路径.parts)
+                ):
+                    return []
+                if not re.fullmatch(r"[\w./-]+", 名称, re.ASCII):
+                    需要别名 = True
+                素材.append(路径)
+        if 需要别名:
+            根 = 清单.parent.resolve()
+            来源 = [(根 / 路径).resolve(strict=True) for 路径 in 素材]
+            if all(p.is_relative_to(根) and p.is_file() for p in 来源):
+                return 来源
+    except (OSError, ValueError, RuntimeError):
+        pass
+    return []
+
+
 def 视频_合成(filelist: str, 保存文件名: str) -> None:
     """按 FFmpeg concat 清单中的顺序复制流，要求编码参数一致。
 
     Args:
-        filelist: concat 格式的清单文件路径。每行按 `file 'clip.mp4'` 的形式引用相对清单所在目录的片段。
+        filelist: concat 格式的清单文件路径。每行按 `file 'clip.mp4'` 的形式引用相对清单所在目录的片段。只有 file 指令的 UTF-8 清单可使用中文和空格。
         保存文件名: 新文件的保存路径，扩展名决定输出容器。请选择尚不存在的文件名。
 
     Raises:
         CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。
     """
-    _转码("-f", "concat", "-i", filelist, "-c", "copy", 保存文件名)
+    with ExitStack() as 栈:
+        素材 = [] if os.path.lexists(保存文件名) else _清单素材(Path(filelist))
+        if 素材:
+            # 只把数字别名写进临时清单，不关闭 concat 的安全检查。
+            目录 = Path(
+                栈.enter_context(TemporaryDirectory(dir=Path(保存文件名).absolute().parent))
+            )
+            别名 = {片段: str(i) for i, 片段 in enumerate(dict.fromkeys(素材))}
+            for 片段, 编号 in 别名.items():
+                文件 = 目录 / 编号
+                with suppress(OSError):
+                    文件.symlink_to(片段)
+                if not 文件.is_file():
+                    _另存新文件(片段, 文件)
+            临时 = 目录 / "list.txt"
+            临时.write_text("".join(f"file {别名[p]}\n" for p in 素材), encoding="ascii")
+            filelist = str(临时)
+        _转码("-f", "concat", "-i", filelist, "-c", "copy", 保存文件名)
 
 
 def _探测数据(path: Path, *, 仅本地: bool = False) -> dict:

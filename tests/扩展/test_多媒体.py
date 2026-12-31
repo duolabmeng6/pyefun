@@ -61,6 +61,81 @@ def test_命令参数(monkeypatch):
     assert "1:V:0" in run.call_args.args[0]
 
 
+@pytest.mark.parametrize("情况", ["正常", "链接未生成", "中断"])
+def test_中文清单按原顺序复制流且不改原件(tmp_path, monkeypatch, 情况):
+    素材 = tmp_path / "培训课"
+    素材.mkdir()
+    (素材 / "上 半节.mp4").write_bytes(b"a")
+    (素材 / "下半节.mp4").write_bytes(b"b")
+    清单 = tmp_path / "播放顺序.txt"
+    内容 = "# 回放\r\nfile '培训课/下半节.mp4'\r\nfile '培训课/上 半节.mp4'\r\nfile '培训课/下半节.mp4'"
+    清单.write_bytes(内容.encode("utf-8-sig"))
+    临时 = []
+
+    def 转码(*参数):
+        assert 参数[:3] == ("-f", "concat", "-i") and 参数[4:6] == ("-c", "copy")
+        列表 = Path(参数[3])
+        临时.append(列表)
+        文件 = [
+            列表.parent / 行.removeprefix("file ") for 行 in 列表.read_text("ascii").splitlines()
+        ]
+        assert 文件[0] == 文件[2]
+        assert [片段.read_bytes() for 片段 in 文件] == [b"b", b"a", b"b"]
+        if 情况 == "中断":
+            raise subprocess.CalledProcessError(1, 参数)
+
+    monkeypatch.setattr(f, "_转码", 转码)
+    if 情况 == "中断":
+        monkeypatch.setattr(Path, "symlink_to", Mock(side_effect=PermissionError))
+        monkeypatch.setattr(Path, "hardlink_to", Mock(side_effect=OSError))
+        with pytest.raises(subprocess.CalledProcessError):
+            f.视频_合成(清单, tmp_path / "回放.mp4")
+    else:
+        if 情况 == "链接未生成":
+            monkeypatch.setattr(Path, "symlink_to", Mock())
+        f.视频_合成(清单, tmp_path / "回放.mp4")
+    assert not 临时[0].parent.exists()
+    assert 清单.read_bytes() == 内容.encode("utf-8-sig")
+    assert sorted(p.read_bytes() for p in 素材.iterdir()) == [b"a", b"b"]
+
+
+@pytest.mark.parametrize(
+    "内容",
+    [
+        "file 'a.mp4'",
+        "file '../开头.mp4'",
+        "file '片段.mp4'\nduration 1",
+        "file '片段.mp4",
+        "file '缺失.mp4'",
+    ],
+)
+def test_原生清单仍由转码程序处理(tmp_path, monkeypatch, 内容):
+    (tmp_path / "开头.mp4").touch()
+    目录 = tmp_path / "素材"
+    目录.mkdir()
+    for 名称 in ("a.mp4", "片段.mp4"):
+        (目录 / 名称).touch()
+    清单 = 目录 / "节目单.txt"
+    清单.write_text(内容, encoding="utf-8")
+    转码 = Mock()
+    monkeypatch.setattr(f, "_转码", 转码)
+    f.视频_合成(清单, "成片.mp4")
+    转码.assert_called_once_with("-f", "concat", "-i", 清单, "-c", "copy", "成片.mp4")
+
+
+def test_目标已有成片时不再准备临时片段(tmp_path, monkeypatch):
+    清单 = tmp_path / "节目单.txt"
+    清单.write_text("file '素材.mp4'", encoding="utf-8")
+    (tmp_path / "素材.mp4").touch()
+    目标 = tmp_path / "回放.mp4"
+    目标.write_bytes(b"old")
+    monkeypatch.setattr(f, "_查找ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(f, "TemporaryDirectory", Mock(side_effect=AssertionError))
+    with pytest.raises(subprocess.CalledProcessError):
+        f.视频_合成(清单, 目标)
+    assert 目标.read_bytes() == b"old"
+
+
 def test_旧接口不依赖转码程序的重名返回码(tmp_path, monkeypatch):
     目标 = tmp_path / "交付 1.mp4"
     目标.write_bytes(b"old")

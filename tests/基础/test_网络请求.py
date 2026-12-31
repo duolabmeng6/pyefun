@@ -133,6 +133,31 @@ def test_重定向(地址):
         assert 客户端.get(地址 + "/redirect").url == 地址 + "/target"
 
 
+@pytest.mark.parametrize("次数", [0, 2])
+def test_两个协议的重试次数及会话隔离(次数):
+    with eRequests(访问失败重试次数=次数) as 客户端, eRequests() as 另一客户端:
+        for 协议 in ("https://", "http://"):
+            适配器 = 客户端.req.adapters[协议]
+            assert 适配器.max_retries.total == 次数
+            assert 另一客户端.req.adapters[协议].max_retries.total == 0
+            assert 适配器 is not 另一客户端.req.adapters[协议]
+
+
+def test_切换到坏文件时保留原会话再清空(tmp_path):
+    路径 = tmp_path / "原文件"
+    坏文件 = tmp_path / "坏文件"
+    坏文件.write_text("invalid LWP file", encoding="utf-8")
+    with eRequests(路径) as 客户端:
+        客户端.req.cookies.set("lang", "zh")
+        with pytest.raises(LoadError):
+            客户端.设置自动管理cookies(坏文件)
+        assert 客户端.cookies文件路径 == 路径
+        assert 客户端.req.cookies.get("lang") == "zh"
+        客户端.设置自动管理cookies("")
+        assert not 客户端.req.cookies
+    assert not 路径.exists()
+
+
 def test_按路径持久化cookie(地址, tmp_path):
     路径 = tmp_path / "临时" / "本机.cookie"
     with eRequests(cookies文件路径=路径) as 客户端:

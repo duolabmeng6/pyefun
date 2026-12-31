@@ -183,13 +183,15 @@ class eRequests:
     ) -> None:
         """创建独立会话。已有 Cookie 文件格式不正确时引发 LoadError。"""
         import requests
-        from requests.adapters import HTTPAdapter
+        from requests.adapters import DEFAULT_RETRIES, HTTPAdapter
 
         self.req = requests.Session()
         self._已关闭 = False
         self.调试信息 = True  # 保留历史布尔含义，True 表示关闭打印。
-        for 协议 in ("http://", "https://"):
-            self.req.mount(协议, HTTPAdapter(max_retries=访问失败重试次数))
+        # Session 已经为 HTTP 和 HTTPS 各建了一个独立的默认适配器。
+        if 访问失败重试次数 != DEFAULT_RETRIES:
+            for 协议 in ("http://", "https://"):
+                self.req.mount(协议, HTTPAdapter(max_retries=访问失败重试次数))
         self.设置自动管理cookies(cookies文件路径)
         self.设置全局头信息(全局头信息)
         self.设置全局HTTP代理("")
@@ -231,11 +233,14 @@ class eRequests:
             LoadError: 已存在的非空文件不符合 LWP 格式。
             OSError: 无法读取指定文件。
         """
-        jar = _网络类型.LWPCookieJar(str(文件路径))
-        if 文件路径 and Path(文件路径).exists() and Path(文件路径).stat().st_size:
+        jar = None
+        if 文件路径 and (路径 := Path(文件路径)).exists() and 路径.stat().st_size:
+            jar = _网络类型.LWPCookieJar(str(文件路径))
             jar.load()
+        # 读取失败时保留原会话。空路径也要清除已有 Cookie。
         self.req.cookies.clear()
-        self.req.cookies.update(jar)
+        if jar is not None:
+            self.req.cookies.update(jar)
         self.cookies文件路径 = 文件路径
 
     def cookies保存到文件(self) -> None:

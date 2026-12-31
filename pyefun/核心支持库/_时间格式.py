@@ -34,42 +34,44 @@ _标记 = re.compile(
 
 
 _两位数 = tuple(f"{数:02}" for 数 in range(60))
-_数字字段 = {
-    "Y": "{0}",
-    "YYYY": "{0}",
-    "M": "{1}",
-    "MM": "{1:02}",
-    "D": "{2}",
-    "DD": "{2:02}",
-    "H": "{3}",
-    "HH": "{3:02}",
-    "m": "{4}",
-    "mm": "{4:02}",
-    "s": "{5}",
-    "ss": "{5:02}",
-    "h": "{6}",
-    "hh": "{6:02}",
-}
+_不补零 = tuple(map(str, range(60)))
+# 位置 0 是年份，1 到 6 是月、日、时、分、秒和十二小时制的时，7 是六位微秒文本。
+_数字字段 = {"Y": "{0}", "YYYY": "{0}"}
+for _位置, _标记名 in enumerate("MDHmsh", 1):
+    _数字字段[_标记名] = "{%d}" % _位置
+    _数字字段[_标记名 * 2] = "{%d:0>2}" % _位置
+for _位数 in range(1, 7):
+    _数字字段["S" * _位数] = "{7:.%d}" % _位数
 
 
 @lru_cache(maxsize=128)
-def _数字模板(模板: str, 仅通用: bool) -> tuple[str, bool] | None:
+def _数字模板(模板: str, 仅通用: bool) -> tuple[str, tuple[str, ...], bool] | None:
     """只复用数字字段的排版规则，日期、语言和时区不进入缓存。"""
     # Pendulum 还会解释 a、k、W 等标记。只共享两边规则相同的字符，
     # 再按完整标记检查，以免将 MMM 或 DDD 拆成数字字段。
-    if 仅通用 and not re.fullmatch(r"[-YMDHhms年月日时分秒 /:._]+", 模板):
+    if 仅通用 and not re.fullmatch(r"[-YMDHhmsSTZ0-9\u4e00-\u9fff /:._\[\]\\]+", 模板):
         return None
     # 花括号在原模板中是普通文字，不能让 format 将它们解释成占位符。
     if "{" in 模板 or "}" in 模板:
         return None
+
+    def 字段(匹配: re.Match[str]) -> str:
+        标记 = 匹配[0]
+        if 标记[0] == "[":
+            return 标记[1:-1]
+        if 标记[0] == "\\":
+            return 标记[1:]
+        return _数字字段[标记]
+
     try:
-        排版 = _标记.sub(lambda 匹配: _数字字段[匹配[0]], 模板)
+        排版 = _标记.sub(字段, 模板)
     except KeyError:
-        return None  # 转义、星期、时区等交给完整规则。
-    # 第 0 项是年份。其余字段都要求补零时，直接填入已有的两位文本。
-    if ":02}" in 排版 and not re.search(r"\{[1-6]\}", 排版):
-        return 排版.replace(":02}", "}"), True
-    return 排版, False
+        return None
+    # 小数秒按标记长度截取。月日时分秒都要求补零时直接使用两位数表。
+    有小数秒 = "{7:" in 排版
+    if ":0>2}" in 排版 and not re.search(r"\{[1-6]\}", 排版):
+        return 排版.replace(":0>2}", "}"), _两位数, 有小数秒
+    return 排版, _不补零, 有小数秒
 
 
 def _数字排版(时间: datetime, 模板: str, 仅通用: bool = False) -> str | None:
@@ -77,20 +79,17 @@ def _数字排版(时间: datetime, 模板: str, 仅通用: bool = False) -> str
     if type(模板) is str and len(模板) <= 256:
         规则 = _数字模板(模板, 仅通用)
         if 规则 is not None:
-            排版, 补零 = 规则
+            排版, 数表, 有小数秒 = 规则
             时 = 时间.hour
-            if 补零:
-                return 排版.format(
-                    时间.year,
-                    _两位数[时间.month],
-                    _两位数[时间.day],
-                    _两位数[时],
-                    _两位数[时间.minute],
-                    _两位数[时间.second],
-                    _两位数[时 % 12 or 12],
-                )
             return 排版.format(
-                时间.year, 时间.month, 时间.day, 时, 时间.minute, 时间.second, 时 % 12 or 12
+                时间.year,
+                数表[时间.month],
+                数表[时间.day],
+                数表[时],
+                数表[时间.minute],
+                数表[时间.second],
+                数表[时 % 12 or 12],
+                f"{时间.microsecond:06}" if 有小数秒 else "",
             )
     return None
 

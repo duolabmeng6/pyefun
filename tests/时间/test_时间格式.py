@@ -109,6 +109,12 @@ def test_数字模板不计算星期且连续调用不复用时刻():
     assert _格式化(闰日, 模板, "en") == "2024年02月29日 13:2:3 01:02:03"
     assert _格式化(闰日, "LL", "zh") == "2024年2月29日"
     assert _格式化(首日, "L", "en") == "01/01/1"
+    日志 = "[出库] YYYY-MM-DD[T]HH:mm:ss.SSS[Z]"
+    assert _格式化(首日, 日志, "en") == "出库 1-01-01T00:00:00.000Z"
+    assert _格式化(闰日.replace(microsecond=999999), 日志, "zh") == "出库 2024-02-29T13:02:03.999Z"
+    assert _格式化(闰日.replace(microsecond=78), r"\M M/DD h:mm:ss.SSSSSS", "zh") == (
+        "M 2/29 1:02:03.000078"
+    )
 
 
 def test_补零模板覆盖全部分秒且不改变年份和十二小时制():
@@ -137,7 +143,12 @@ def test_选装时间库的数字模板与本地化标记(语言):
     原语言 = 旧库.get_locale()
     try:
         旧库.set_locale(语言)
-        for 文本 in ["0001-01-01", "2024-02-29T13:02:03+05:45", "9999-12-31T23:59:59Z"]:
+        for 文本 in [
+            "0001-01-01",
+            "2024-02-29T13:02:03+05:45",
+            "2024-02-29T13:02:03.004578+05:45",
+            "9999-12-31T23:59:59Z",
+        ]:
             时间 = 日期时间(文本)
             原值 = 时间.datetime()
             assert type(原值) is 旧库.DateTime
@@ -146,6 +157,9 @@ def test_选装时间库的数字模板与本地化标记(语言):
                 "YYYY年MM月DD日 HH时mm分ss秒",
                 "Y/M/D h:mm:ss hh H:m:s",
                 "YYYYMMDDHHmmss",
+                "YYYY-MM-DD[T]HH:mm:ss.SSS[Z]",
+                "S SS SSS SSSS SSSSS SSSSSS SSSSSSS",
+                r"[出库] Y/M/D \H hh:mm:ss.SSSSSS",
                 "YY MMM MMMM DDD DDDD",
                 "LLLL dddd a A k kk ZZ",
                 r"Y [MM] \D {HH}",

@@ -1,42 +1,32 @@
-"""历史 wxefun 示例，演示图片框组件封装测试。运行条件见示例目录的 README。"""
+"""从示例目录载入图片，改变窗口大小后图片保持居中。"""
+
+from pathlib import Path
+
+
+def 创建窗口():
+    import wxefun as wx
+
+    窗口 = wx.窗口(None, title="本地图片", size=(400, 280))
+    面板 = 窗口.容器 = wx.容器(窗口)
+    窗口.图片框1 = wx.图片框(面板, size=(320, 195))
+    窗口.图片框1.图片 = str(Path(__file__).with_name("resources") / "bg.png")
+    布局 = wx.BoxSizer(wx.VERTICAL)
+    布局.AddStretchSpacer()
+    布局.Add(窗口.图片框1, 0, wx.ALIGN_CENTER | wx.ALL, 12)
+    布局.AddStretchSpacer()
+    面板.SetSizer(布局)
+    窗口.SetMinClientSize(布局.GetMinSize())
+    窗口.Centre()
+    return 窗口
 
 
 def main() -> None:
-    """仅在显式运行时加载单独维护的 wxefun 和启动桌面程序。"""
-    from pathlib import Path
-
     import wxefun as wx
 
-    目录 = Path(__file__).resolve().parent
-
-    class 窗口1(wx.窗口):
-        def __init__(self):
-            self.初始化界面()
-
-        def 初始化界面(self):
-            wx.窗口.__init__(
-                self,
-                None,
-                title="易函数视窗编程系统",
-                size=(380, 250),
-                name="frame",
-                style=wx.窗口边框.普通可调边框 & ~(wx.MAXIMIZE_BOX),
-            )
-            self.容器 = wx.容器(self)
-            self.Centre()
-            self.窗口1 = self
-
-            self.图片框1 = wx.图片框(self.容器, size=(204, 121), pos=(48, 37), style=0)
-            self.图片框1.图片 = str(目录 / "resources" / "bg.png")
-
-    class 应用(wx.App):
-        def OnInit(self):
-            self.窗口1 = 窗口1()
-            self.窗口1.Show(True)
-            return True
-
-    app = 应用()
-    app.MainLoop()
+    应用 = wx.App()
+    窗口 = 创建窗口()
+    窗口.Show()
+    应用.MainLoop()
 
 
 if __name__ == "__main__":

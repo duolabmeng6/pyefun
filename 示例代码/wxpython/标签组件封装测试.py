@@ -1,53 +1,41 @@
-"""历史 wxefun 示例，演示标签组件封装测试。运行条件见示例目录的 README。"""
+"""缩小窗口时保留长标题末尾，点击按钮后读取新标题。"""
+
+
+def 创建窗口():
+    import wxefun as wx
+
+    窗口 = wx.窗口(None, title="读取和修改标题", size=(360, 180))
+    面板 = 窗口.容器 = wx.容器(窗口)
+    标签 = 窗口.标签1 = wx.标签(
+        面板,
+        label="青梅书店 / 配送记录 / 十二月 / 当日出库 / 第 0001 号订单",
+        style=wx.ALIGN_RIGHT | wx.ST_NO_AUTORESIZE | wx.ST_ELLIPSIZE_START,
+    )
+    标签.SetMinSize((200, -1))
+    窗口.按钮1 = wx.按钮(面板, label="修改标题")
+
+    def 按钮1_被单击(event):
+        print("按钮1_被单击")
+        标签.标题 = "测试标题属性的设置"
+        print("测试获取标题属性", 标签.标题)
+
+    窗口.按钮1.绑定事件(wx.事件.按钮被单击, 按钮1_被单击)
+    布局 = wx.BoxSizer(wx.VERTICAL)
+    布局.Add(标签, 0, wx.ALL | wx.EXPAND, 20)
+    布局.Add(窗口.按钮1, 0, wx.ALL | wx.ALIGN_RIGHT, 20)
+    面板.SetSizer(布局)
+    窗口.SetMinClientSize(布局.GetMinSize())
+    窗口.Centre()
+    return 窗口
 
 
 def main() -> None:
-    """仅在显式运行时加载单独维护的 wxefun 和启动桌面程序。"""
     import wxefun as wx
 
-    class 窗口1(wx.窗口):
-        def __init__(self):
-            self.初始化界面()
-
-        def 初始化界面(self):
-
-            wx.窗口.__init__(
-                self,
-                None,
-                title="易函数视窗编程系统",
-                size=(380, 250),
-                name="frame",
-                style=wx.窗口边框.普通可调边框 & ~(wx.MAXIMIZE_BOX),
-            )
-            self.容器 = wx.容器(self)
-            self.Centre()
-            self.窗口1 = self
-
-            self.窗口1.播放次数 = wx.播放次数.循环播放
-            self.窗口1.位置 = wx.窗口位置.通常
-            self.标签1 = wx.标签(
-                self.容器,
-                size=(200, 111),
-                pos=(42, 24),
-                label="标签1111111111111111111111111111111111111111111111111111111111",
-                style=wx.ALIGN_RIGHT | wx.ST_NO_AUTORESIZE | wx.ST_ELLIPSIZE_START,
-            )
-            self.按钮1 = wx.按钮(self.容器, size=(82, 30), pos=(26, 155), label="按钮")
-            self.按钮1.绑定事件(wx.事件.被单击, self.按钮1_被单击)
-
-        def 按钮1_被单击(self, event):
-            print("按钮1_被单击")
-            self.标签1.标题 = "测试标题属性的设置"
-            print("测试获取标题属性", self.标签1.标题)
-
-    class 应用(wx.App):
-        def OnInit(self):
-            self.窗口1 = 窗口1()
-            self.窗口1.Show(True)
-            return True
-
-    app = 应用()
-    app.MainLoop()
+    应用 = wx.App()
+    窗口 = 创建窗口()
+    窗口.Show()
+    应用.MainLoop()
 
 
 if __name__ == "__main__":

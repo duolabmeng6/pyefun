@@ -1,70 +1,58 @@
-"""历史 wxefun 示例，演示图形按钮组件封装测试。运行条件见示例目录的 README。"""
+"""试用图形按钮的正常、聚焦、按下和禁用图片。"""
+
+from pathlib import Path
+
+
+def 创建窗口():
+    import wxefun as wx
+
+    窗口 = wx.窗口(None, title="图形按钮和链接", size=(420, 290))
+    面板 = 窗口.容器 = wx.容器(窗口)
+    输入 = 窗口.编辑框1 = wx.编辑框(面板, value="")
+    输入.SetHint("在这里输入，或点击下方图形按钮")
+    图标 = 窗口.图形按钮1 = wx.图形按钮(面板, size=(220, 62), bitmap=None, label="填入示例文字")
+    目录 = Path(__file__).with_name("resources")
+    图标.显示方式 = "缩放图片"
+    图标.图片缩放大小 = (32, 32)
+    图标.正常图片 = str(目录 / "hh1.png")
+    图标.焦点图片 = str(目录 / "hh2.png")
+    图标.按下图片 = str(目录 / "hh3.png")
+    图标.禁止图片 = str(目录 / "hh4.png")
+    按钮 = 窗口.按钮1 = wx.按钮(面板, label="禁用图形按钮")
+    链接 = 窗口.超级链接框1 = wx.超级链接框(面板, label="清空文字", url="about:blank")
+
+    def 图形按钮1_被单击(event):
+        print("图形按钮1_被单击")
+        输入.内容 = "青梅书店"
+
+    def 按钮1_被单击(event):
+        print("按钮1_被单击")
+        图标.Enable(not 图标.IsEnabled())
+        按钮.标题 = "禁用图形按钮" if 图标.IsEnabled() else "启用图形按钮"
+
+    def 清空文字(event):
+        输入.Clear()
+        输入.SetFocus()
+
+    图标.绑定事件(wx.事件.按钮被单击, 图形按钮1_被单击)
+    按钮.绑定事件(wx.事件.按钮被单击, 按钮1_被单击)
+    链接.绑定事件(wx.事件.链接被单击, 清空文字)
+    布局 = wx.BoxSizer(wx.VERTICAL)
+    for 控件 in (输入, 图标, 按钮, 链接):
+        布局.Add(控件, 0, wx.EXPAND | wx.ALL, 10)
+    面板.SetSizer(布局)
+    窗口.SetMinClientSize(布局.GetMinSize())
+    窗口.Centre()
+    return 窗口
 
 
 def main() -> None:
-    """仅在显式运行时加载单独维护的 wxefun 和启动桌面程序。"""
-    from pathlib import Path
-
     import wxefun as wx
 
-    目录 = Path(__file__).resolve().parent
-
-    class 窗口1(wx.窗口):
-        def __init__(self):
-            self.初始化界面()
-
-        def 初始化界面(self):
-            wx.窗口.__init__(
-                self,
-                None,
-                title="易函数视窗编程系统",
-                size=(600, 369),
-                name="frame",
-                style=wx.窗口边框.普通可调边框 & ~(wx.MAXIMIZE_BOX),
-            )
-            self.容器 = wx.容器(self)
-            self.Centre()
-            self.窗口1 = self
-
-            self.图形按钮1 = wx.图形按钮(
-                self.容器, size=(330, 97), pos=(237, 93), bitmap=None, label="图形按钮"
-            )
-            self.图形按钮1.正常图片 = str(目录 / "resources" / "hh1.png")
-            self.图形按钮1.焦点图片 = str(目录 / "resources" / "hh2.png")
-            self.图形按钮1.按下图片 = str(目录 / "resources" / "hh3.png")
-            self.图形按钮1.禁止图片 = str(目录 / "resources" / "hh4.png")
-            self.图形按钮1.显示方式 = r"缩放图片"
-            self.图形按钮1.图片缩放大小 = (32, 32)
-            self.图形按钮1.绑定事件(wx.事件.被单击, self.图形按钮1_被单击)
-            self.按钮1 = wx.按钮(self.容器, size=(161, 44), pos=(35, 197), label="按钮")
-            self.按钮1.绑定事件(wx.事件.被单击, self.按钮1_被单击)
-            self.编辑框1 = wx.编辑框(
-                self.容器, size=(149, 43), pos=(26, 21), value="", style=wx.TE_LEFT
-            )
-            self.超级链接框1 = wx.超级链接框(
-                self.容器,
-                size=(138, 37),
-                pos=(225, 21),
-                label="超级链接框321",
-                url="",
-                style=wx.adv.HL_DEFAULT_STYLE,
-            )
-            self.超级链接框1.链接地址 = r"about:blank"
-
-        def 图形按钮1_被单击(self, event):
-            print("图形按钮1_被单击")
-
-        def 按钮1_被单击(self, event):
-            print("按钮1_被单击")
-
-    class 应用(wx.App):
-        def OnInit(self):
-            self.窗口1 = 窗口1()
-            self.窗口1.Show(True)
-            return True
-
-    app = 应用()
-    app.MainLoop()
+    应用 = wx.App()
+    窗口 = 创建窗口()
+    窗口.Show()
+    应用.MainLoop()
 
 
 if __name__ == "__main__":

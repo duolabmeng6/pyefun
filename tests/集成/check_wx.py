@@ -11,10 +11,21 @@ from unittest.mock import patch
 
 @contextmanager
 def _组件(目录, 名称):
-    路径 = 目录 / "wxpython" / f"{名称}组件封装测试.py"
+    路径 = 目录 / "wxpython" / f"{名称}.py"
     窗口 = runpy.run_path(str(路径))["创建窗口"]()
     try:
         yield 窗口
+        for 增量 in (180, 0):
+            宽, 高 = 窗口.GetMinSize()
+            窗口.SetSize(宽 + 增量, 高 + 增量)
+            窗口.Layout()
+            窗口.容器.Layout()
+            范围 = 窗口.容器.GetClientRect()
+            控件 = list(窗口.容器.GetChildren())
+            for 序号, 项 in enumerate(控件):
+                矩形 = 项.GetRect()
+                assert 矩形.width > 0 and 矩形.height > 0 and 范围.Contains(矩形), 名称
+                assert not any(矩形.Intersects(其他.GetRect()) for 其他 in 控件[序号 + 1 :]), 名称
     finally:
         窗口.Destroy()
 
@@ -22,7 +33,7 @@ def _组件(目录, 名称):
 def _检查选择(目录, 点击):
     import wx
 
-    with _组件(目录, "组合框") as 示例, redirect_stdout(StringIO()) as 输出:
+    with _组件(目录, "组合框组件封装测试") as 示例, redirect_stdout(StringIO()) as 输出:
         框 = 示例.组合框1
         框.内容 = "自填内容"
         for _ in range(2):
@@ -37,21 +48,56 @@ def _检查选择(目录, 点击):
         assert f"99 {框.取项目文本(99)}" in 输出.getvalue()
         点击(示例.按钮1)
         assert 框.内容
-    with _组件(目录, "列表框") as 示例:
+    with _组件(目录, "列表框组件封装测试") as 示例:
         for _ in range(2):
             点击(示例.按钮1)
             assert len(示例.列表框1.GetSelections()) == 2 and 示例.按钮1.GetToolTipText()
-    with _组件(目录, "单选框和复选框") as 示例:
+    with _组件(目录, "单选框和复选框组件封装测试") as 示例:
         示例.单选框2.选中 = True
         点击(示例.按钮1)
         assert 示例.单选框1.选中 and not 示例.单选框2.选中 and 示例.选择框1.选中
 
 
+def _检查显示(目录, 点击):
+    import wx
+    import wxefun
+
+    def 点击链接(链接):
+        事件 = wx.adv.HyperlinkEvent(链接, 链接.GetId(), 链接.GetURL())
+        assert 链接.ProcessWindowEvent(事件)
+
+    with (
+        _组件(目录, "易函数视窗编程系统第一个程序") as 示例,
+        patch.object(wxefun, "信息框") as 消息,
+    ):
+        点击(示例.按钮1)
+        assert 示例.编辑框1.内容 == "祖国，您好！"
+        消息.assert_called_once()
+    with _组件(目录, "标签组件封装测试") as 示例:
+        点击(示例.按钮1)
+        assert 示例.标签1.标题 == "测试标题属性的设置"
+    with _组件(目录, "图片框组件封装测试") as 示例:
+        assert 示例.图片框1.图片.IsOk()
+    with _组件(目录, "图形按钮组件封装测试") as 示例:
+        点击(示例.图形按钮1)
+        assert 示例.编辑框1.内容
+        for 可用 in (False, True):
+            点击(示例.按钮1)
+            assert 示例.图形按钮1.IsEnabled() == 可用
+        点击链接(示例.超级链接框1)
+        assert not 示例.编辑框1.内容
+    with _组件(目录, "超级链接框组件封装测试") as 示例:
+        点击链接(示例.超级链接框1)
+        assert "已点击" in 示例.标签1.标题
+    with _组件(目录, "浏览器组件封装测试") as 示例:
+        点击(示例.按钮1)
+        assert (示例.浏览器.左边, 示例.浏览器.顶边) == (100, 100)
+
+
 def _检查库存(目录, 点击):
     from pyefun import 线程池
 
-    示例 = runpy.run_path(str(目录 / "wxpython/超级列表框用例2.py"))["创建窗口"]()
-    try:
+    with _组件(目录, "超级列表框用例2") as 示例:
         with TemporaryDirectory() as 临时:
             路径 = Path(临时) / "产品.txt"
             路径.write_bytes("0012\r\n\r\n书店 002\r\n".encode("utf-8-sig"))
@@ -85,8 +131,6 @@ def _检查库存(目录, 点击):
             示例.刷新进度()
             assert 表.取标题(0, 3) == "查询失败" and 表.取标题(1, 2) == "23"
             assert 示例.按钮1.IsEnabled() and "100.00%" in 示例.标签1.标题
-    finally:
-        示例.Destroy()
 
 
 def 检查() -> None:
@@ -120,28 +164,12 @@ def 检查() -> None:
         点击(窗口.按钮_测试图片加载)
         assert 窗口.图片框1.图片.ConvertToImage().GetData() == 原图
 
-        综合 = runpy.run_path(str(目录 / "wxpython/12.py"))["创建窗口"]()
-        try:
+        with _组件(目录, "12") as 综合:
             内容 = "青梅书店 & 订单 001 " * 30
             综合.编辑框1.内容 = 内容
             点击(综合.按钮2)
             assert 综合.标签2.GetLabelText() == 内容
-            for 增量 in (180, 0):
-                宽, 高 = 综合.GetMinSize()
-                综合.SetSize(宽 + 增量, 高 + 增量)
-                综合.Layout()
-                综合.容器.Layout()
-                范围 = 综合.容器.GetClientRect()
-                控件 = list(综合.容器.GetChildren())
-                for 序号, 项 in enumerate(控件):
-                    矩形 = 项.GetRect()
-                    assert 矩形.width > 0 and 矩形.height > 0 and 范围.Contains(矩形)
-                    assert not any(矩形.Intersects(其他.GetRect()) for 其他 in 控件[序号 + 1 :])
-        finally:
-            综合.Destroy()
-
-        示例 = runpy.run_path(str(目录 / "wxpython/超级列表框封装测试.py"))["创建窗口"]()
-        try:
+        with _组件(目录, "超级列表框封装测试") as 示例:
             输出 = StringIO()
             with redirect_stdout(输出):
                 点击(示例.按钮1)
@@ -181,10 +209,9 @@ def 检查() -> None:
                     assert 表.取表项数() == 0
                     点击(示例.按钮1)
                     assert 表.取表项数() == 1 and 表.取标题(0, 0)
-        finally:
-            示例.Destroy()
         _检查库存(目录, 点击)
         _检查选择(目录, 点击)
+        _检查显示(目录, 点击)
     finally:
         窗口.Destroy()
         应用.Destroy()

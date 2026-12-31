@@ -18,6 +18,7 @@ from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.alert import Alert
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys as _键
 from selenium.webdriver.remote.webdriver import WebDriver
 from selenium.webdriver.remote.webelement import WebElement
 from selenium.webdriver.support import expected_conditions as EC
@@ -71,41 +72,20 @@ __all__ = [
     "浏览器初始化本地环境",
 ]
 
-键盘_F1 = "\ue031"
-键盘_F2 = "\ue032"
-键盘_F3 = "\ue033"
-键盘_F4 = "\ue034"
-键盘_F5 = "\ue035"
-键盘_F6 = "\ue036"
-键盘_F7 = "\ue037"
-键盘_F8 = "\ue038"
-键盘_F9 = "\ue039"
-键盘_F10 = "\ue03a"
-键盘_F11 = "\ue03b"
-键盘_F12 = "\ue03c"
-键盘_META = "\ue03d"
-键盘_COMMAND = "\ue03d"
-键盘_ESCAPE = "\ue00c"
-键盘_SPACE = "\ue00d"
-键盘_PAUSE = "\ue00b"
-键盘_向左 = "\ue012"
-键盘_向上 = "\ue013"
-键盘_向右 = "\ue014"
-键盘_向下 = "\ue015"
-键盘_INSERT = "\ue016"
-键盘_DELETE = "\ue017"
-键盘_PAGE_UP = "\ue00e"
-键盘_PAGE_DOWN = "\ue00f"
-键盘_END = "\ue010"
-键盘_HOME = "\ue011"
-键盘_ALT = "\ue00a"
-键盘_CTRL = "\ue009"
-键盘_退格 = "\ue003"
-键盘_空格 = "\ue00d"
-键盘_TAB = "\ue004"
-键盘_ESC = "\ue00c"
-键盘_回车 = "\ue007"
-键盘_SHIFT = "\ue008"
+键盘_F1, 键盘_F2, 键盘_F3, 键盘_F4 = _键.F1, _键.F2, _键.F3, _键.F4
+键盘_F5, 键盘_F6, 键盘_F7, 键盘_F8 = _键.F5, _键.F6, _键.F7, _键.F8
+键盘_F9, 键盘_F10, 键盘_F11, 键盘_F12 = _键.F9, _键.F10, _键.F11, _键.F12
+键盘_META = 键盘_COMMAND = _键.META
+键盘_ESCAPE, 键盘_SPACE, 键盘_PAUSE = _键.ESCAPE, _键.SPACE, _键.PAUSE
+键盘_向左, 键盘_向上, 键盘_向右, 键盘_向下 = _键.LEFT, _键.UP, _键.RIGHT, _键.DOWN
+键盘_INSERT, 键盘_DELETE = _键.INSERT, _键.DELETE
+键盘_PAGE_UP, 键盘_PAGE_DOWN = _键.PAGE_UP, _键.PAGE_DOWN
+键盘_END, 键盘_HOME = _键.END, _键.HOME
+键盘_ALT, 键盘_CTRL = _键.ALT, _键.CONTROL
+键盘_退格, 键盘_空格, 键盘_TAB = _键.BACKSPACE, 键盘_SPACE, _键.TAB
+键盘_ESC = 键盘_ESCAPE
+键盘_回车 = _键.ENTER  # Selenium 将 ENTER 与 RETURN 编为两个不同的键。
+键盘_SHIFT = _键.SHIFT
 
 _定位方式 = (
     By.CSS_SELECTOR,

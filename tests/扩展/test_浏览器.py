@@ -16,6 +16,21 @@ def test_缺少浏览器依赖时提示安装扩展(monkeypatch):
     assert 错误.value.name == "selenium"
 
 
+def test_键盘常量保留功能键顺序和中英文别名():
+    pytest.importorskip("selenium")
+    from selenium.webdriver.common.keys import Keys
+
+    from pyefun import seleniumUtil as 按键
+
+    for i in range(1, 13):
+        assert getattr(按键, f"键盘_F{i}") == getattr(Keys, f"F{i}")
+    assert 按键.键盘_回车 == Keys.ENTER != Keys.RETURN
+    assert 按键.键盘_退格 == Keys.BACKSPACE
+    assert 按键.键盘_META == 按键.键盘_COMMAND == Keys.META
+    assert 按键.键盘_ESC == 按键.键盘_ESCAPE == Keys.ESCAPE
+    assert 按键.键盘_空格 == 按键.键盘_SPACE == Keys.SPACE
+
+
 def test_查找等待与切换():
     pytest.importorskip("selenium")
     from selenium.webdriver.common.by import By

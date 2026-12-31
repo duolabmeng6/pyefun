@@ -136,6 +136,66 @@ def test_目标已有成片时不再准备临时片段(tmp_path, monkeypatch):
     assert 目标.read_bytes() == b"old"
 
 
+@pytest.mark.parametrize(
+    ("操作", "参数", "文件名"),
+    [
+        (f.视频_提取音频, ("原片.mp4",), "原声.m4a"),
+        (f.音频_MP3转WAV, ("原声.mp3",), "声音.WAV"),
+        (f.音频_截取, ("原声.mp3", "00:01", "00:02"), "预告.mp3"),
+    ],
+)
+@pytest.mark.parametrize("情况", ["中断", "同时保存", "成功"])
+def test_旧音频接口只交付本次成功的文件(tmp_path, monkeypatch, 操作, 参数, 文件名, 情况):
+    源 = tmp_path / 参数[0]
+    源.write_bytes(b"input")
+    目录 = tmp_path / "原声"
+    目录.mkdir()
+    目标 = 目录 / 文件名
+
+    def 运行(命令, *, check):
+        assert check and "-n" in 命令
+        Path(命令[-1]).write_bytes(b"audio")
+        if 情况 == "中断":
+            raise subprocess.CalledProcessError(8, 命令)
+        if 情况 == "同时保存":
+            目标.write_bytes(b"other")
+
+    monkeypatch.setattr(f, "_查找ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(subprocess, "run", 运行)
+    if 情况 == "成功":
+        assert 操作(源, *参数[1:], 目标) is None
+        assert 目标.read_bytes() == b"audio"
+    else:
+        with pytest.raises(subprocess.CalledProcessError) as 错误:
+            操作(源, *参数[1:], 目标)
+        assert 错误.value.cmd[-1] == str(目标)
+        if 情况 == "中断":
+            assert 错误.value.returncode == 8
+            assert not 目标.exists()
+        else:
+            assert 错误.value.returncode == errno.EEXIST
+            assert 目标.read_bytes() == b"other"
+    assert list(目录.iterdir()) == ([] if 情况 == "中断" else [目标])
+    assert 源.read_bytes() == b"input"
+
+
+def test_流式音频和无效目录保留原始参数(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("原声.wav").write_bytes(b"input")
+    运行 = Mock()
+    monkeypatch.setattr(f, "_查找ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(subprocess, "run", 运行)
+    for 源, 输出 in [
+        ("-", "预告.wav"),
+        ("原声.wav", "pipe:1"),
+        ("原声.wav", "file:预告.wav"),
+        ("原声.wav", "切片.m3u8"),
+        ("原声.wav", "缺少目录/预告.wav"),
+    ]:
+        f.音频_MP3转WAV(源, 输出)
+        运行.assert_called_with(["ffmpeg", "-nostdin", "-n", "-i", 源, 输出], check=True)
+
+
 def test_旧接口不依赖转码程序的重名返回码(tmp_path, monkeypatch):
     目标 = tmp_path / "交付 1.mp4"
     目标.write_bytes(b"old")

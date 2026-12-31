@@ -37,7 +37,10 @@ def _查找ffmpeg() -> str:
     return executable
 
 
-def _转码(*参数: str | Path) -> None:
+_单文件音频 = frozenset(".aac .ac3 .aiff .flac .m4a .mka .mp3 .ogg .opus .wav .wma".split())
+
+
+def _转码(*参数: str | Path, 暂存: bool = False) -> None:
     """在非交互模式下执行，避免等待用户确认覆盖。"""
     命令 = [_查找ffmpeg(), "-nostdin", "-n", *map(str, 参数)]
     目标 = 命令[-1]
@@ -48,7 +51,30 @@ def _转码(*参数: str | Path) -> None:
         错误 = subprocess.CalledProcessError(errno.EEXIST, 命令)
         错误.add_note(f"目标已存在，未启动 FFmpeg：{目标}")
         raise 错误
+    if 暂存:
+        try:
+            with _安全新建(_文件路径(目标).absolute()) as 临时:
+                subprocess.run([*命令[:-1], str(临时)], check=True)
+        except subprocess.CalledProcessError as 错误:
+            错误.cmd = 命令
+            raise
+        except FileExistsError as 冲突:
+            raise subprocess.CalledProcessError(errno.EEXIST, 命令) from 冲突
+        return
     subprocess.run(命令, check=True)
+
+
+def _处理音频(源: str | Path, 目标: str | Path, *选项: str) -> None:
+    """本地文件写完再交付。流式输入、协议地址和播放列表仍由 FFmpeg 直接处理。"""
+    目录, 文件名 = os.path.split(目标)
+    暂存 = (
+        os.path.splitext(文件名)[1].lower() in _单文件音频
+        and ":" not in os.path.splitdrive(目标)[1]
+        and os.fspath(源) != "-"
+        and os.path.isfile(源)
+        and os.path.isdir(目录 or ".")
+    )
+    _转码("-i", 源, *选项, 目标, 暂存=暂存)
 
 
 def _导出(输入文件: str | Path, 保存地址: str | Path, *选项: str, 起点: str | None = None) -> Path:
@@ -291,7 +317,7 @@ def 视频_提取音频(path: str, 保存地址: str) -> None:
     Raises:
         CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。
     """
-    _转码("-i", path, "-vn", "-codec", "copy", 保存地址)
+    _处理音频(path, 保存地址, "-vn", "-codec", "copy")
 
 
 def 视频_删除音频(path: str | None = None, 保存地址: str | None = None) -> None:
@@ -361,7 +387,7 @@ def 音频_MP3转WAV(path: str, 保存地址: str) -> None:
     Raises:
         CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。
     """
-    _转码("-i", path, 保存地址)
+    _处理音频(path, 保存地址)
 
 
 def 音频_截取(path: str, 开始时间: str, 截取时长: str, 保存地址: str) -> None:
@@ -376,7 +402,7 @@ def 音频_截取(path: str, 开始时间: str, 截取时长: str, 保存地址:
     Raises:
         CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。
     """
-    _转码("-i", path, "-ss", 开始时间, "-t", 截取时长, 保存地址)
+    _处理音频(path, 保存地址, "-ss", 开始时间, "-t", 截取时长)
 
 
 def 视频_音频_混合(音频地址: str, 视频地址: str, 保存地址: str) -> None:

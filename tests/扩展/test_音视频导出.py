@@ -69,6 +69,15 @@ def test_转格式保留画面与可选音轨(短片, tmp_path):
     assert not 实现._探测(无声)[-1]
 
 
+def test_复制音轨失败可直接在原位置转码重试(短片, tmp_path):
+    目标 = tmp_path / "原声.mp3"
+    with pytest.raises(subprocess.CalledProcessError):
+        媒体.视频_提取音频(短片, 目标)
+    assert not 目标.exists()
+    assert 媒体.音频_转换格式(短片, 目标) == 目标
+    assert 媒体.媒体_取信息(目标)["音频编码"] == "mp3"
+
+
 def test_从视频转出可读的音频(短片, tmp_path):
     音轨 = 媒体.音频_转换格式(短片, tmp_path / "一段声音.wav")
     with wave.open(str(音轨), "rb") as 文件:

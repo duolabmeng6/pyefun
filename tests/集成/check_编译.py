@@ -12,10 +12,12 @@ from pyefun.编译器 import 编译_nuitka, 编译_pyinstaller
 
 程序 = """\
 import sys
+from typing import get_type_hints
 import pyefun as ef
 from pyefun import *
 
 导入数 = sum(globals()[名称] is getattr(ef, 名称) for 名称 in ef.__all__)
+assert get_type_hints(ehttp响应类.cookies.fget)["return"].__name__ == "CookieJar"
 月末 = 日期时间("2024-01-31").增减日期时间(months=1).取日期()
 print(ef.__version__, 月末, 到整数(sys.argv[1]), sys.argv[2])
 print(导入数, 取文本左边("甲乙", 1), 文本_取左边("甲乙", "乙"))

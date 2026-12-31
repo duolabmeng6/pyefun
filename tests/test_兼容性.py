@@ -88,6 +88,18 @@ from pyefun import *
 assert 取文本左边 is ef.取文本左边
 assert 线程池 is ef.并发.线程池 and eRequests is ef.网络.eRequests
 assert not {"requests", "pendulum"} & sys.modules.keys()
+assert 网址_取域名("https://example.org/a") == "example.org"
+assert "http.cookiejar" not in sys.modules
+
+from typing import get_type_hints
+from pyefun.核心易函数支持库 import 网络请求
+assert {"CookieJar", "LWPCookieJar"} <= set(dir(网络请求))
+assert "http.cookiejar" not in sys.modules
+返回类型 = get_type_hints(ehttp响应类.cookies.fget)["return"]
+from http import cookiejar
+assert 返回类型 is 网络请求.CookieJar is cookiejar.CookieJar
+assert 网络请求.LWPCookieJar is cookiejar.LWPCookieJar
+assert "requests" not in sys.modules
 """
     subprocess.run(
         [sys.executable, "-I", "-S", "-B", "-X", "utf8", "-c", 脚本, str(_项目)],
@@ -95,6 +107,14 @@ assert not {"requests", "pendulum"} & sys.modules.keys()
         check=True,
         timeout=20,
     )
+
+
+def test_独立执行旧网络模块可直接查找标准库类():
+    from http.cookiejar import CookieJar, LWPCookieJar
+
+    路径 = _项目 / "pyefun/核心易函数支持库/网络请求.py"
+    入口 = runpy.run_path(str(路径))
+    assert 入口["CookieJar"] is CookieJar and 入口["LWPCookieJar"] is LWPCookieJar
 
 
 def test_隔离解释器仅用标准库执行旧式脚本(tmp_path):

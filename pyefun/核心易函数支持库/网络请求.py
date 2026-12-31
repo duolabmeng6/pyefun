@@ -5,11 +5,11 @@
 
 from __future__ import annotations
 
+import sys as _sys
 import time
 import warnings
 from collections.abc import Mapping
 from contextlib import suppress
-from http.cookiejar import CookieJar, LWPCookieJar
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
@@ -18,6 +18,29 @@ if TYPE_CHECKING:
     from requests import Response
 else:
     Response = Any
+
+_本模块 = _sys.modules.get(__name__)
+if TYPE_CHECKING or __spec__ is None or _本模块 is None or vars(_本模块) is not globals():
+    # runpy 返回独立的字典，不能依靠模块属性提供旧名称。
+    from http import cookiejar as _网络类型
+    from http.cookiejar import CookieJar, LWPCookieJar
+else:
+    # 函数体内直接读全局变量不会触发 __getattr__。通过模块取属性后，
+    # 读类型提示和实际使用 Cookie 时都能按需取得标准库的类。
+    _网络类型 = _本模块
+
+
+def __getattr__(name: str) -> Any:
+    if name in ("CookieJar", "LWPCookieJar"):
+        from http import cookiejar
+
+        return getattr(cookiejar, name)
+    raise AttributeError(f"模块 {__name__!r} 没有属性 {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(globals().keys() | {"CookieJar", "LWPCookieJar"})
+
 
 _头信息 = str | Mapping[str, str]
 _请求数据 = str | bytes | Mapping[str, Any]
@@ -74,7 +97,7 @@ class ehttp响应类:
         return self.Response.url
 
     @property
-    def cookies(self) -> CookieJar:
+    def cookies(self) -> _网络类型.CookieJar:
         """返回本次响应设置的 Cookie 集合。"""
         return self.Response.cookies
 
@@ -193,7 +216,7 @@ class eRequests:
             LoadError: 已存在的非空文件不符合 LWP 格式。
             OSError: 无法读取指定文件。
         """
-        jar = LWPCookieJar(str(文件路径))
+        jar = _网络类型.LWPCookieJar(str(文件路径))
         if 文件路径 and Path(文件路径).exists() and Path(文件路径).stat().st_size:
             jar.load()
         self.req.cookies.clear()
@@ -204,7 +227,7 @@ class eRequests:
         """按需创建父目录并保存未过期的持久 Cookie。文件为明文，请妥善保管。"""
         if self.cookies文件路径:
             Path(self.cookies文件路径).parent.mkdir(parents=True, exist_ok=True)
-            jar = LWPCookieJar(str(self.cookies文件路径))
+            jar = _网络类型.LWPCookieJar(str(self.cookies文件路径))
             for cookie in self.req.cookies:
                 jar.set_cookie(cookie)
             jar.save()
@@ -424,3 +447,24 @@ class eRequests:
         if not self.调试信息:
             print(f"{方法} 状态码 {响应.status_code} 耗时 {time.monotonic() - 开始:.3f}s")
         return ehttp响应类(响应)
+
+
+# 旧脚本也会从这个模块直接按星号导入，保留原来的名称和顺序。
+__all__ = [
+    "annotations",
+    "time",
+    "warnings",
+    "Mapping",
+    "suppress",
+    "CookieJar",
+    "LWPCookieJar",
+    "Path",
+    "TYPE_CHECKING",
+    "Any",
+    "urlparse",
+    "Response",
+    "ehttp响应类",
+    "网址_取域名",
+    "屏蔽Requests中的警告信息",
+    "eRequests",
+]

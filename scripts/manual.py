@@ -249,6 +249,7 @@ TYPE_LABELS = {
     "pyefun.核心支持库.公用函数": {"_参数": "参数列表", "_返回": "原返回类型"},
     "pyefun.翻译.朗读模块": {"_P": "参数列表"},
     "pyefun.翻译.翻译工厂类": {"_翻译接口": "翻译对象"},
+    "pyefun.核心易函数支持库.网络请求": {"_网络类型": "http.cookiejar"},
     "pyefun.核心支持库.日期时间操作": {
         "_datetime": "datetime.datetime",
         "DateTime": "datetime.datetime",

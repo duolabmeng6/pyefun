@@ -131,6 +131,8 @@ class _坐标图:
                 项.set_fontsize(min(项.get_fontsize(), 8))
         if 小图 or 最长 > 6:
             画布.tight_layout()
+            # 排版已完成。部分版本会留下占位布局引擎，保存时因此多绘制一遍。
+            画布.set_layout_engine(None)
 
     def _标注坐标(self, 轴: _Axes, 显示图例: bool = False) -> None:
         if 显示图例:

@@ -370,6 +370,28 @@ def 图表画布(monkeypatch):
     return 图表, 画布
 
 
+def test_小图自动排版后只绘制一次(图表画布, monkeypatch):
+    from matplotlib.figure import Figure
+
+    图表, 画布 = 图表画布
+    绘制 = Figure.draw
+    记录 = []
+
+    def 记录绘制(当前, *参数, **选项):
+        记录.append(当前)
+        return 绘制(当前, *参数, **选项)
+
+    monkeypatch.setattr(Figure, "draw", 记录绘制)
+    with 图表.plt.rc_context(
+        {"figure.autolayout": False, "figure.constrained_layout.use": False, "savefig.bbox": None}
+    ):
+        柱图 = 图表.柱状图(宽高=(4, 3), 标签列表=["A", "B"], 数值列表=[8, 5], 显示项目名称=False)
+        assert 柱图.生成(显示=False)
+    assert len(画布) == 1
+    assert 记录 == 画布
+    assert 画布[0].get_layout_engine() is None
+
+
 @pytest.mark.parametrize("类型", ["横向柱状图", "柱状图", "重叠柱状图"])
 @pytest.mark.parametrize(
     "数值", [[-0.01, 0, 0.02], [0, 0, 0], [0, -0.23, 0], [-750245.2, -835255.3, -9259.6]]

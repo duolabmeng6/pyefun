@@ -2,11 +2,49 @@
 
 import runpy
 from concurrent.futures import Future
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+
+
+@contextmanager
+def _组件(目录, 名称):
+    路径 = 目录 / "wxpython" / f"{名称}组件封装测试.py"
+    窗口 = runpy.run_path(str(路径))["创建窗口"]()
+    try:
+        yield 窗口
+    finally:
+        窗口.Destroy()
+
+
+def _检查选择(目录, 点击):
+    import wx
+
+    with _组件(目录, "组合框") as 示例, redirect_stdout(StringIO()) as 输出:
+        框 = 示例.组合框1
+        框.内容 = "自填内容"
+        for _ in range(2):
+            事件 = wx.CommandEvent(wx.EVT_COMBOBOX_CLOSEUP.typeId, 框.GetId())
+            assert 框.ProcessWindowEvent(事件)
+            点击(示例.按钮2)
+            assert not 框.GetStrings() and not 框.内容
+        assert "发生异常" not in 输出.getvalue()
+        点击(示例.按钮3)
+        assert sorted(框.GetStrings()) == sorted(map(str, range(100)))
+        点击(示例.按钮4)
+        assert f"99 {框.取项目文本(99)}" in 输出.getvalue()
+        点击(示例.按钮1)
+        assert 框.内容
+    with _组件(目录, "列表框") as 示例:
+        for _ in range(2):
+            点击(示例.按钮1)
+            assert len(示例.列表框1.GetSelections()) == 2 and 示例.按钮1.GetToolTipText()
+    with _组件(目录, "单选框和复选框") as 示例:
+        示例.单选框2.选中 = True
+        点击(示例.按钮1)
+        assert 示例.单选框1.选中 and not 示例.单选框2.选中 and 示例.选择框1.选中
 
 
 def _检查库存(目录, 点击):
@@ -146,6 +184,7 @@ def 检查() -> None:
         finally:
             示例.Destroy()
         _检查库存(目录, 点击)
+        _检查选择(目录, 点击)
     finally:
         窗口.Destroy()
         应用.Destroy()

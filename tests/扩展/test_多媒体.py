@@ -1,5 +1,6 @@
 """检查 FFmpeg 命令及真实本地短片合成。"""
 
+import errno
 import shutil
 import subprocess
 from pathlib import Path
@@ -58,6 +59,20 @@ def test_命令参数(monkeypatch):
     assert run.call_args.args[0][-2] == "00:05"
     f.视频_音频_混合("a.mp3", "b.mp4", "c.mp4")
     assert "1:v:0" in run.call_args.args[0]
+
+
+def test_旧接口不依赖转码程序的重名返回码(tmp_path, monkeypatch):
+    目标 = tmp_path / "交付 1.mp4"
+    目标.write_bytes(b"old")
+    运行 = Mock(return_value=subprocess.CompletedProcess([], 0))
+    monkeypatch.setattr(f, "_查找ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(subprocess, "run", 运行)
+    with pytest.raises(subprocess.CalledProcessError) as 错误:
+        f.视频_删除音频("输入.mp4", 目标)
+    assert 错误.value.returncode == errno.EEXIST
+    assert 错误.value.cmd[-1] == str(目标)
+    运行.assert_not_called()
+    assert 目标.read_bytes() == b"old"
 
 
 @pytest.mark.parametrize("冲突", ["已有列表", "分片", "新建列表", "中断", ""])

@@ -5,6 +5,7 @@
 `媒体_取信息`、`媒体_取时长`、`获取_视频_信息`、`视频_合成单个` 和 `视频_合成多个` 会调用系统 ffprobe。
 """
 
+import errno
 import json
 import math
 import os
@@ -37,8 +38,14 @@ def _查找ffmpeg() -> str:
 
 def _转码(*参数: str | Path) -> None:
     """在非交互模式下执行，避免等待用户确认覆盖。"""
-    executable = _查找ffmpeg()
-    subprocess.run([executable, "-nostdin", "-n", *map(str, 参数)], check=True)
+    命令 = [_查找ffmpeg(), "-nostdin", "-n", *map(str, 参数)]
+    目标 = 命令[-1]
+    # 部分 FFmpeg 版本在 -n 拒绝写入时仍返回 0。旧接口约定抛出 CalledProcessError。
+    if 目标 != "-" and os.path.lexists(目标):
+        错误 = subprocess.CalledProcessError(errno.EEXIST, 命令)
+        错误.add_note(f"目标已存在，未启动 FFmpeg：{目标}")
+        raise 错误
+    subprocess.run(命令, check=True)
 
 
 def _导出(输入文件: str | Path, 保存地址: str | Path, *选项: str, 起点: str | None = None) -> Path:
@@ -203,7 +210,7 @@ def 视频_压缩(path: str, 音频比特率: int, 视频比特率: int, 保存�
         保存地址: 新文件的保存路径，扩展名决定输出容器。请选择尚不存在的文件名。
 
     Raises:
-        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+        CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。
     """
     _转码("-i", path, "-b:a", f"{音频比特率}k", "-b:v", f"{视频比特率}k", 保存地址)
 
@@ -251,7 +258,7 @@ def 视频_截取(path: str, 截取时间: str, 结束时间: str, 保存地址:
 
     Raises:
         ValueError: 时间格式无效、除最左一段外有数值超过 59，或结束时间早于开始时间。
-        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+        CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。
     """
     _转码("-i", path, "-ss", 截取时间, "-t", minNums(截取时间, 结束时间), 保存地址)
 
@@ -266,7 +273,7 @@ def 视频_截取_快速(path: str, 截取时间: str, 截取时长: str, 保存
         保存地址: 新文件的保存路径，扩展名决定输出容器。请选择尚不存在的文件名。
 
     Raises:
-        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+        CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。
     """
     _转码("-ss", 截取时间, "-i", path, "-t", 截取时长, "-c", "copy", 保存地址)
 
@@ -279,7 +286,7 @@ def 视频_提取音频(path: str, 保存地址: str) -> None:
         保存地址: 新音频文件路径。例如将 AAC 音轨写入 .m4a 文件。
 
     Raises:
-        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+        CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。
     """
     _转码("-i", path, "-vn", "-codec", "copy", 保存地址)
 
@@ -293,7 +300,7 @@ def 视频_删除音频(path: str | None = None, 保存地址: str | None = None
 
     Raises:
         ValueError: 仅提供一个路径或传入空字符串。
-        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+        CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。
     """
     if path is None and 保存地址 is None:
         return
@@ -349,7 +356,7 @@ def 音频_MP3转WAV(path: str, 保存地址: str) -> None:
         保存地址: 新音频文件路径。转为 WAV 时使用 .wav 扩展名。
 
     Raises:
-        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+        CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。
     """
     _转码("-i", path, 保存地址)
 
@@ -364,7 +371,7 @@ def 音频_截取(path: str, 开始时间: str, 截取时长: str, 保存地址:
         保存地址: 新文件的保存路径，扩展名决定输出容器。请选择尚不存在的文件名。
 
     Raises:
-        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+        CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。
     """
     _转码("-i", path, "-ss", 开始时间, "-t", 截取时长, 保存地址)
 
@@ -378,7 +385,7 @@ def 视频_音频_混合(音频地址: str, 视频地址: str, 保存地址: str
         保存地址: 新文件的保存路径，扩展名决定输出容器。请选择尚不存在的文件名。
 
     Raises:
-        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+        CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。
     """
     _转码("-i", 音频地址, "-i", 视频地址, "-map", "1:v:0", "-map", "0:a:0", 保存地址)
 
@@ -391,7 +398,7 @@ def 视频_合成(filelist: str, 保存文件名: str) -> None:
         保存文件名: 新文件的保存路径，扩展名决定输出容器。请选择尚不存在的文件名。
 
     Raises:
-        CalledProcessError: FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。
+        CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。
     """
     _转码("-f", "concat", "-i", filelist, "-c", "copy", 保存文件名)
 
@@ -562,7 +569,7 @@ def 视频_合成多个(合成文件夹: str, 保存地址: str) -> None:
     Raises:
         ValueError: 目录中没有可合成的 MP4，或某个文件没有视频流。
         FileNotFoundError: 系统找不到 ffprobe，请确认可执行文件在 PATH 中。
-        CalledProcessError: FFmpeg 或 ffprobe 返回非零状态，例如输入文件损坏或目标文件已存在。
+        CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg、ffprobe 执行失败。
     """
     paths = sorted(
         (
@@ -592,7 +599,7 @@ def 视频_合成单个(视频1: str, 视频2: str, 保存地址: str) -> None:
     Raises:
         ValueError: 输入文件中找不到视频流。
         FileNotFoundError: 系统找不到 ffprobe，请确认可执行文件在 PATH 中。
-        CalledProcessError: FFmpeg 或 ffprobe 返回非零状态，例如输入文件损坏或目标文件已存在。
+        CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg、ffprobe 执行失败。
     """
     _拼接([Path(视频2), Path(视频1)], 保存地址, 双片=True)
 

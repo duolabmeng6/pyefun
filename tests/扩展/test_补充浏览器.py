@@ -2,6 +2,7 @@
 
 import json
 import os
+import subprocess
 import sys
 from types import SimpleNamespace
 from unittest.mock import Mock, call
@@ -130,7 +131,7 @@ def test_输出与平台分支(浏览器, monkeypatch, capsys):
 @pytest.fixture
 def 命令(monkeypatch):
     """替换整个 subprocess 引用，任何测试路径都不会启动进程。"""
-    工具 = Mock()
+    工具 = Mock(CalledProcessError=subprocess.CalledProcessError)
     monkeypatch.setattr(媒体, "subprocess", 工具)
     monkeypatch.setattr(媒体, "shutil", SimpleNamespace(which=lambda _: "ffmpeg"))
     return 工具
@@ -198,8 +199,13 @@ def test_多片筛选排序及无视频异常(命令, tmp_path):
     命令.check_output.return_value = json.dumps(
         {"streams": [{"codec_type": "video", "width": 16, "height": 16, "duration": "1"}]}
     )
+    with pytest.raises(subprocess.CalledProcessError) as 错误:
+        媒体.视频_合成多个(tmp_path, 目标)
+    命令.run.assert_not_called()
+    目标.unlink()
     媒体.视频_合成多个(tmp_path, 目标)
     参数 = 命令.run.call_args.args[0]
+    assert 参数 == 错误.value.cmd
     assert 参数[4:9:2] == [str(文件) for 文件 in 素材]
     assert "concat=n=3:v=1:a=0" in 参数[参数.index("-filter_complex") + 1]
     assert 参数[-3:] == ["-map", "[video]", str(目标)]

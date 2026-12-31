@@ -140,7 +140,7 @@
 
 | 异常 | 触发条件 |
 | --- | --- |
-| `CalledProcessError` | FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。 |
+| `CalledProcessError` | 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。 |
 
 ### 视频_切片_ts
 
@@ -174,7 +174,7 @@
 | 异常 | 触发条件 |
 | --- | --- |
 | `ValueError` | 时间格式无效、除最左一段外有数值超过 59，或结束时间早于开始时间。 |
-| `CalledProcessError` | FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。 |
+| `CalledProcessError` | 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。 |
 
 ### 视频_截取_快速
 
@@ -191,7 +191,7 @@
 
 | 异常 | 触发条件 |
 | --- | --- |
-| `CalledProcessError` | FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。 |
+| `CalledProcessError` | 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。 |
 
 ### 视频_提取音频
 
@@ -206,7 +206,7 @@
 
 | 异常 | 触发条件 |
 | --- | --- |
-| `CalledProcessError` | FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。 |
+| `CalledProcessError` | 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。 |
 
 ### 视频_删除音频
 
@@ -222,7 +222,7 @@
 | 异常 | 触发条件 |
 | --- | --- |
 | `ValueError` | 仅提供一个路径或传入空字符串。 |
-| `CalledProcessError` | FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。 |
+| `CalledProcessError` | 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。 |
 
 ### minNums
 
@@ -261,7 +261,7 @@ assert minNums("00:00", "01:05:30") == "65:30"
 
 | 异常 | 触发条件 |
 | --- | --- |
-| `CalledProcessError` | FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。 |
+| `CalledProcessError` | 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。 |
 
 ### 音频_截取
 
@@ -278,7 +278,7 @@ assert minNums("00:00", "01:05:30") == "65:30"
 
 | 异常 | 触发条件 |
 | --- | --- |
-| `CalledProcessError` | FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。 |
+| `CalledProcessError` | 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。 |
 
 ### 视频_音频_混合
 
@@ -294,7 +294,7 @@ assert minNums("00:00", "01:05:30") == "65:30"
 
 | 异常 | 触发条件 |
 | --- | --- |
-| `CalledProcessError` | FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。 |
+| `CalledProcessError` | 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。 |
 
 ### 视频_合成
 
@@ -309,7 +309,7 @@ assert minNums("00:00", "01:05:30") == "65:30"
 
 | 异常 | 触发条件 |
 | --- | --- |
-| `CalledProcessError` | FFmpeg 返回非零状态，例如目标文件已经存在或编码失败。 |
+| `CalledProcessError` | 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。 |
 
 ### 媒体_取信息
 
@@ -362,7 +362,7 @@ assert minNums("00:00", "01:05:30") == "65:30"
 | --- | --- |
 | `ValueError` | 目录中没有可合成的 MP4，或某个文件没有视频流。 |
 | `FileNotFoundError` | 系统找不到 ffprobe，请确认可执行文件在 PATH 中。 |
-| `CalledProcessError` | FFmpeg 或 ffprobe 返回非零状态，例如输入文件损坏或目标文件已存在。 |
+| `CalledProcessError` | 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg、ffprobe 执行失败。 |
 
 ### 视频_合成单个
 
@@ -382,7 +382,7 @@ assert minNums("00:00", "01:05:30") == "65:30"
 | --- | --- |
 | `ValueError` | 输入文件中找不到视频流。 |
 | `FileNotFoundError` | 系统找不到 ffprobe，请确认可执行文件在 PATH 中。 |
-| `CalledProcessError` | FFmpeg 或 ffprobe 返回非零状态，例如输入文件损坏或目标文件已存在。 |
+| `CalledProcessError` | 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg、ffprobe 执行失败。 |
 
 ### 运行2
 

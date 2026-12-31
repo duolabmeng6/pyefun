@@ -101,10 +101,17 @@ __all__ = [
 
 
 def _来源():
-    from ..核心支持库 import 公用函数, 系统处理
+    from ..核心支持库 import 公用函数
+
+    yield 公用函数
+
+    from ..核心支持库 import 系统处理
+
+    yield 系统处理
+
     from ..核心易函数支持库 import 实用函数
 
-    return (公用函数, 系统处理, 实用函数)
+    yield 实用函数
 
 
 __getattr__, __dir__ = _按需导出(globals(), _来源)

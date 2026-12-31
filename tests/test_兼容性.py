@@ -55,6 +55,23 @@ from pyefun import 取文本左边
 assert 取文本左边("春夏", 1) == "春"
 assert 取文本左边 is ef.文本.取文本左边 is vars(ef)["取文本左边"]
 assert not {"http.cookiejar", "multiprocessing.pool", "importlib.metadata"} & sys.modules.keys()
+assert "pyefun.核心支持库.编码转换" not in sys.modules
+assert "pyefun.核心易函数支持库.文本操作实用函数" not in sys.modules
+
+assert ef.数组 is ef.基础.数组
+assert ef.取环境变量 is ef.数据处理.取环境变量
+assert "pyefun.核心易函数支持库.配置项" not in sys.modules
+assert "pyefun.核心支持库.日期时间操作" not in sys.modules
+assert ef.json加载('{"数量": 3}') == {"数量": 3}
+assert "pyefun.核心易函数支持库.配置项" not in sys.modules
+assert ef.日期时间("2024-02-29").到文本("YYYY-MM-DD") == "2024-02-29"
+assert "pyefun.核心支持库.时钟" not in sys.modules
+assert "pyefun.核心易函数支持库.时间统计" not in sys.modules
+with ef.线程池(1) as 池:
+    assert 池.投递任务(sum, [2, 3]).result() == 5
+assert "pyefun.核心易函数支持库.进程池" not in sys.modules
+assert ef.异常显示信息 == ef.系统.异常显示信息
+assert "pyefun.核心易函数支持库.实用函数" not in sys.modules
 
 from pyefun import __version__
 assert __version__ == ef.__version__ == vars(ef)["__version__"]

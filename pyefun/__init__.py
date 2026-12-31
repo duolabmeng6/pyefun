@@ -1,13 +1,14 @@
 """易函数。可用 import pyefun as ef，也可按用途从子包导入中文函数。"""
 
 from collections.abc import Callable as _Callable
+from collections.abc import Iterable as _Iterable
 from types import ModuleType as _ModuleType
 from typing import TYPE_CHECKING as _检查类型
 from typing import Any as _Any
 
 
-def _按需导出(空间: dict[str, _Any], 来源: _Callable[[], tuple[_ModuleType, ...]]):
-    """领域入口首次读取名称时导入实现。只保留清单中的对象，读异常级别时取实时值。"""
+def _按需导出(空间: dict[str, _Any], 来源: _Callable[[], _Iterable[_ModuleType]]):
+    """依次查找，命中后不再导入后续模块。读异常级别时取实时值。"""
     公开名 = frozenset(空间["__all__"])
 
     def 读取(name: str) -> _Any:

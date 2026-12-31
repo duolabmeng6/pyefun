@@ -37,9 +37,17 @@ __all__ = [
 
 
 def _来源():
-    from ..核心易函数支持库 import json函数, 环境变量, 配置项
+    from ..核心易函数支持库 import 环境变量
 
-    return (json函数, 环境变量, 配置项)
+    yield 环境变量
+
+    from ..核心易函数支持库 import json函数
+
+    yield json函数
+
+    from ..核心易函数支持库 import 配置项
+
+    yield 配置项
 
 
 __getattr__, __dir__ = _按需导出(globals(), _来源)

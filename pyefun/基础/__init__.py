@@ -115,9 +115,13 @@ __all__ = [
 
 
 def _来源():
-    from ..核心支持库 import 数组操作, 算数运算, 类型转换
+    from ..核心支持库 import 数组操作
 
-    return (数组操作, 算数运算, 类型转换)
+    yield 数组操作
+
+    from ..核心支持库 import 算数运算, 类型转换
+
+    yield from (算数运算, 类型转换)
 
 
 __getattr__, __dir__ = _按需导出(globals(), _来源)

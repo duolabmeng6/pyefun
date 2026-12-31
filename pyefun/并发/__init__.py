@@ -47,9 +47,13 @@ __all__ = [
 
 
 def _来源():
-    from ..核心易函数支持库 import 线程操作, 进程池
+    from ..核心易函数支持库 import 线程操作
 
-    return (线程操作, 进程池)
+    yield 线程操作
+
+    from ..核心易函数支持库 import 进程池
+
+    yield 进程池
 
 
 __getattr__, __dir__ = _按需导出(globals(), _来源)

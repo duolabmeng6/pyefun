@@ -45,10 +45,17 @@ __all__ = [
 
 
 def _来源():
-    from ..核心支持库 import 日期时间操作, 时钟
+    from ..核心支持库 import 日期时间操作
+
+    yield 日期时间操作
+
+    from ..核心支持库 import 时钟
+
+    yield 时钟
+
     from ..核心易函数支持库 import 时间统计
 
-    return (日期时间操作, 时钟, 时间统计)
+    yield 时间统计
 
 
 __getattr__, __dir__ = _按需导出(globals(), _来源)

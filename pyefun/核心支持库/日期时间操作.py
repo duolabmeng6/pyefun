@@ -179,7 +179,7 @@ class 日期时间:
             and getattr(排版, "__module__", None) == "pendulum.mixins.default"
             and type(getattr(时间, "_formatter", None)).__module__
             == "pendulum.formatting.formatter"
-            and (结果 := _数字排版(时间, format, 仅通用=True)) is not None
+            and (结果 := _数字排版(时间, format)) is not None
         ):
             return 结果
         return 排版(format)

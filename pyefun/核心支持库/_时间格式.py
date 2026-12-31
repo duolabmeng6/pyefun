@@ -35,7 +35,7 @@ _标记 = re.compile(
 
 _两位数 = tuple(f"{数:02}" for 数 in range(60))
 _不补零 = tuple(map(str, range(60)))
-# 位置 0 是年份，1 到 6 是月、日、时、分、秒和十二小时制的时，7 是六位微秒文本。
+# 位置 0 是年份，1 到 6 是月、日、时、分、秒和十二小时制的时，7 是微秒，8 提供本地化标记。
 _数字字段 = {"Y": "{0}", "YYYY": "{0}"}
 for _位置, _标记名 in enumerate("MDHmsh", 1):
     _数字字段[_标记名] = "{%d}" % _位置
@@ -44,53 +44,61 @@ for _位数 in range(1, 7):
     _数字字段["S" * _位数] = "{7:.%d}" % _位数
 
 
-@lru_cache(maxsize=128)
-def _数字模板(模板: str, 仅通用: bool) -> tuple[str, tuple[str, ...], bool] | None:
-    """只复用数字字段的排版规则，日期、语言和时区不进入缓存。"""
-    # Pendulum 还会解释 a、k、W 等标记。只共享两边规则相同的字符，
-    # 再按完整标记检查，以免将 MMM 或 DDD 拆成数字字段。
-    if 仅通用 and not re.fullmatch(r"[-YMDHhmsSTZ0-9\u4e00-\u9fff /:._\[\]\\]+", 模板):
-        return None
-    # 花括号在原模板中是普通文字，不能让 format 将它们解释成占位符。
-    if "{" in 模板 or "}" in 模板:
-        return None
+_通用字符 = re.compile(r"[-YMDHhmsSTZ0-9\u4e00-\u9fff /:._\[\]\\]+")
+_不补零字段 = re.compile(r"\{[1-6]\}")
 
-    def 字段(匹配: re.Match[str]) -> str:
-        标记 = 匹配[0]
-        if 标记[0] == "[":
-            return 标记[1:-1]
-        if 标记[0] == "\\":
-            return 标记[1:]
+
+def _字段(匹配: re.Match[str]) -> str:
+    标记 = 匹配[0]
+    if 标记[0] == "[":
+        return 标记[1:-1]
+    if 标记[0] == "\\":
+        return 标记[1:]
+    if 标记 in _数字字段:
         return _数字字段[标记]
-
-    try:
-        排版 = _标记.sub(字段, 模板)
-    except KeyError:
-        return None
-    # 小数秒按标记长度截取。月日时分秒都要求补零时直接使用两位数表。
-    有小数秒 = "{7:" in 排版
-    if ":0>2}" in 排版 and not re.search(r"\{[1-6]\}", 排版):
-        return 排版.replace(":0>2}", "}"), _两位数, 有小数秒
-    return 排版, _不补零, 有小数秒
+    # 例如 {8:dddd} 会在输出时调用 _日历字段.__format__("dddd")。
+    return "{8:" + 标记 + "}"
 
 
-def _数字排版(时间: datetime, 模板: str, 仅通用: bool = False) -> str | None:
-    """无法用数字字段表达时，交回原有格式化方法。"""
-    if type(模板) is str and len(模板) <= 256:
-        规则 = _数字模板(模板, 仅通用)
-        if 规则 is not None:
-            排版, 数表, 有小数秒 = 规则
-            时 = 时间.hour
-            return 排版.format(
-                时间.year,
-                数表[时间.month],
-                数表[时间.day],
-                数表[时],
-                数表[时间.minute],
-                数表[时间.second],
-                数表[时 % 12 or 12],
-                f"{时间.microsecond:06}" if 有小数秒 else "",
-            )
+class _模板:
+    """复用排版规则，时刻、语言和时区都在输出时读取。"""
+
+    def __init__(self, 模板: str):
+        # 用户的花括号原样输出，只有正则识别的日期标记可以生成占位符。
+        转义 = str.replace(模板, "{", "{{").replace("}", "}}")
+        排版 = _标记.sub(_字段, 转义)
+        self.数表 = _不补零
+        # 只有整份模板都补零时才可直接查表，带花括号的原文不能参与替换。
+        if "}" not in 转义 and ":0>2}" in 排版 and not _不补零字段.search(排版):
+            排版, self.数表 = 排版.replace(":0>2}", "}"), _两位数
+        self.排版 = 排版
+        self.小数秒 = "{7:" in 排版
+        self.有日历字段 = "{8:" in 排版
+        # Pendulum 还解释 a、k、W 等标记，只共享双方规则完全相同的数字模板。
+        self.通用 = not self.有日历字段 and _通用字符.fullmatch(模板) is not None
+
+    def 输出(self, 时间: datetime, 语言: str = "zh") -> str:
+        时, 数表 = 时间.hour, self.数表
+        return self.排版.format(
+            时间.year,
+            数表[时间.month],
+            数表[时间.day],
+            数表[时],
+            数表[时间.minute],
+            数表[时间.second],
+            数表[时 % 12 or 12],
+            f"{时间.microsecond:06}" if self.小数秒 else "",
+            _日历字段(时间, 语言) if self.有日历字段 else None,
+        )
+
+
+_短模板 = lru_cache(maxsize=128)(_模板)
+
+
+def _数字排版(时间: datetime, 模板: str) -> str | None:
+    """仅供选装的 Pendulum 使用，遇到本地化或不兼容的标记返回 None。"""
+    if type(模板) is str and len(模板) <= 256 and (规则 := _短模板(模板)).通用:
+        return 规则.输出(时间)
     return None
 
 
@@ -127,6 +135,61 @@ def _时区标记(时间: datetime, 标记: str) -> str:
     return f"{符号}{时:02}{分隔}{分:02}"
 
 
+class _日历字段:
+    """按模板要求计算星期、年内日、本地化标记或时区，无需逐次构建完整字段表。"""
+
+    __slots__ = ("时间", "语言")
+
+    def __init__(self, 时间: datetime, 语言: str):
+        self.时间, self.语言 = 时间, 语言
+
+    def __format__(self, 标记: str) -> str:
+        时间, 语言 = self.时间, self.语言
+        中文 = 语言 == "zh"
+        if 标记[0] in "xXzZ":
+            return _时区标记(时间, 标记)
+        if 标记[0] == "L":
+            return _格式化(时间, _本地格式[语言][标记], 语言)
+        if 标记 == "YY":
+            return str(时间.year)[2:]  # 旧版截去前两位，三位数年份也不补零。
+        if 标记 == "A":
+            return (("上午", "下午") if 中文 else ("AM", "PM"))[时间.hour // 12]
+        if 标记 in ("MMM", "MMMM"):
+            月 = 时间.month
+            if 中文:
+                return f"{月}月" if 标记 == "MMM" else _中文月[月 - 1] + "月"
+            return _月份[月 - 1][:3] if 标记 == "MMM" else _月份[月 - 1]
+        if 标记 in ("dd", "ddd", "dddd"):
+            周几 = 时间.weekday()
+            if 中文:
+                return ("星期" if 标记 == "dddd" else "周") + "一二三四五六日"[周几]
+            return _星期[周几] if 标记 == "dddd" else _星期[周几][: len(标记)]
+        match 标记:
+            case "Q" | "Qo":
+                数 = (时间.month - 1) // 3 + 1
+            case "Mo":
+                数 = 时间.month
+            case "Do":
+                数 = 时间.day
+            case "DDD" | "DDDD" | "DDDo":
+                数 = 时间.toordinal() - datetime(时间.year, 1, 1).toordinal() + 1
+                if 标记 == "DDDD":
+                    return f"{数:03}"
+            case "d" | "do":
+                数 = (时间.weekday() + 1) % 7
+            case "e" | "eo":
+                周几 = 时间.weekday()
+                # e 从 0 开始，eo 是从 1 开始的序数。
+                数 = (周几 if 中文 else (周几 + 1) % 7) + (标记 == "eo")
+            case "E":
+                数 = 时间.weekday() + 1
+            case "wo":
+                数 = 时间.isocalendar().week
+            case _:
+                return 标记
+        return _序数(数, 中文) if 标记.endswith("o") else str(数)
+
+
 def _格式化(时间: datetime, 模板: str, 语言: str) -> str:
     """按 Pendulum 3 的常用日期标记返回文本，保留未知标记。
 
@@ -147,59 +210,6 @@ def _格式化(时间: datetime, 模板: str, 语言: str) -> str:
     if 模板 in ("X", "x"):
         return _时区标记(时间, 模板)
 
-    中文 = 语言 == "zh"
-    本地 = _本地格式[语言]
-    模板 = 本地.get(模板, 模板)
-    if (结果 := _数字排版(时间, 模板)) is not None:
-        return 结果
-    年, 月, 日 = 时间.year, 时间.month, 时间.day
-    时, 分, 秒 = 时间.hour, 时间.minute, 时间.second
-    周几 = 时间.weekday()
-    周日为零 = (周几 + 1) % 7
-    当地星期 = 周几 if 中文 else 周日为零
-    星期名 = "一二三四五六日"[周几] if 中文 else _星期[周几]
-    年内日 = 时间.toordinal() - datetime(年, 1, 1).toordinal() + 1
-    季度 = (月 - 1) // 3 + 1
-    数字 = {"M": 月, "D": 日, "H": 时, "h": 时 % 12 or 12, "m": 分, "s": 秒}
-    序数 = {"Q": 季度, "M": 月, "D": 日, "DDD": 年内日, "d": 周日为零, "e": 当地星期 + 1}
-    文字 = {
-        "Y": str(年),
-        "YYYY": str(年),
-        "YY": str(年)[2:],  # 沿用旧版截去前两位的规则，三位数年份也不补零。
-        "Q": str(季度),
-        "MMM": f"{月}月" if 中文 else _月份[月 - 1][:3],
-        "MMMM": _中文月[月 - 1] + "月" if 中文 else _月份[月 - 1],
-        "DDD": str(年内日),
-        "DDDD": f"{年内日:03}",
-        "d": str(周日为零),
-        "dd": "周" + 星期名 if 中文 else 星期名[:2],
-        "ddd": "周" + 星期名 if 中文 else 星期名[:3],
-        "dddd": "星期" + 星期名 if 中文 else 星期名,
-        "e": str(当地星期),
-        "E": str(周几 + 1),
-        "A": (("上午", "下午") if 中文 else ("AM", "PM"))[时 // 12],
-    }
-
-    def 替换(匹配: re.Match[str]) -> str:
-        标记 = 匹配[0]
-        首字 = 标记[0]
-        if 首字 == "[":
-            return 标记[1:-1]
-        if 首字 == "\\":
-            return 标记[1:]
-        if 标记 in 文字:
-            return 文字[标记]
-        if 标记.endswith("o"):
-            数 = 时间.isocalendar().week if 标记 == "wo" else 序数[标记[:-1]]
-            return _序数(数, 中文)
-        if 首字 in 数字:
-            return str(数字[首字]).zfill(len(标记))
-        if 首字 == "S" and len(标记) <= 6:
-            return f"{时间.microsecond:06}"[: len(标记)]
-        if 首字 in "xXzZ":
-            return _时区标记(时间, 标记)
-        if 首字 == "L":
-            return _格式化(时间, 本地[标记], 语言)
-        return 标记
-
-    return _标记.sub(替换, 模板)
+    模板 = _本地格式[语言].get(模板, 模板)
+    规则 = _短模板(模板) if type(模板) is str and len(模板) <= 256 else _模板(模板)
+    return 规则.输出(时间, 语言)

@@ -47,6 +47,13 @@ def test_转义仅处理一次并保留不支持的标记():
     assert _格式化(时间, "YYYYMMDD[T]HHmmss[Z]", "zh") == "20240101T000000Z"
 
 
+def test_夏令时结束时同一模板区分两次一点半():
+    订单 = datetime(2024, 11, 3, 1, 30, tzinfo=ZoneInfo("America/New_York"))
+    模板 = "HH:mm Z X"
+    assert _格式化(订单, 模板, "zh") == "01:30 -04:00 1730611800"
+    assert _格式化(订单.replace(fold=1), 模板, "zh") == "01:30 -05:00 1730615400"
+
+
 def test_无时区按UTC计算负时间戳():
     时间 = datetime(1969, 12, 31, 23, 59, 59, 123456)
     assert _格式化(时间, "X", "en") == "-1"
@@ -117,6 +124,21 @@ def test_数字模板不计算星期且连续调用不复用时刻():
     )
 
 
+def test_时差和订单编号无需计算星期和年内日():
+    class 订单时间(datetime):
+        def weekday(self):
+            pytest.fail("订单字段没有星期")
+
+        def toordinal(self):
+            pytest.fail("订单字段没有年内日")
+
+    模板 = "[{1:0>2}] YY-MM-DD[T]HH:mm:ss.SSSZ ZZ"
+    东区 = 订单时间(2024, 2, 29, 1, 2, 3, 4005, timezone(timedelta(hours=5, minutes=45)))
+    西区 = 东区.replace(year=424, tzinfo=timezone(timedelta(hours=-3, minutes=-30)))
+    assert _格式化(东区, 模板, "zh") == "{1:0>2} 24-02-29T01:02:03.004+05:45 +0545"
+    assert _格式化(西区, 模板, "en") == "{1:0>2} 4-02-29T01:02:03.004-03:30 -0330"
+
+
 def test_补零模板覆盖全部分秒且不改变年份和十二小时制():
     for 分 in range(60):
         时, 秒 = 分 % 24, 59 - 分
@@ -133,6 +155,7 @@ def test_补零模板覆盖全部分秒且不改变年份和十二小时制():
 def test_模板中的大括号和方括号按原规则处理():
     时间 = datetime(2024, 2, 29)
     assert _格式化(时间, "{0} {YYYY} % [M] {{D}}", "zh") == "{0} {2024} % M {{29}}"
+    assert _格式化(时间, "[备注:0>2}] MM:DD", "zh") == "备注:0>2} 02:29"
     assert _格式化(时间, r"\Y[YY] {0:02} Y/M/D", "en") == "YYY {0:02} 2024/2/29"
     assert _格式化(时间, "YYYY" * 300, "en") == "2024" * 300
 

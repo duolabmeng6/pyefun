@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from pyefun.核心支持库._时间格式 import _格式化
+from pyefun.核心支持库._时间格式 import _数字排版, _格式化
 from pyefun.核心支持库.日期时间操作 import 日期时间
 
 
@@ -181,6 +181,7 @@ def test_选装时间库的数字模板与本地化标记(语言):
                 "Y/M/D h:mm:ss hh H:m:s",
                 "YYYYMMDDHHmmss",
                 "YYYY-MM-DD[T]HH:mm:ss.SSS[Z]",
+                "[BK-001] YY-MM-DD[T]HH:mm:ss.SSSZ ZZ",
                 "S SS SSS SSSS SSSSS SSSSSS SSSSSSS",
                 r"[出库] Y/M/D \H hh:mm:ss.SSSSSS",
                 "YY MMM MMMM DDD DDDD",
@@ -192,6 +193,16 @@ def test_选装时间库的数字模板与本地化标记(语言):
             assert 时间.datetime() is 原值
     finally:
         旧库.set_locale(原语言)
+
+
+def test_选装时间库的订单模板只复用规则相同的标记():
+    时间 = datetime(2024, 2, 29, tzinfo=timezone(timedelta(hours=-3, minutes=-30)))
+    模板 = "[BK-001] YY-MM-DD[T]HH:mm:ss.SSSZ ZZ"
+    assert _数字排版(时间, 模板) == "BK-001 24-02-29T00:00:00.000-03:30 -0330"
+    # Pendulum 对无时区日期输出空偏移，本地格式则按 UTC 处理。
+    assert _数字排版(时间.replace(tzinfo=None), 模板) is None
+    for 标记 in ("a", "k", "W", "GGGG", "MMM", "DDD", "SSSSSSS", "LLLL"):
+        assert _数字排版(时间, 模板 + " " + 标记) is None
 
 
 def test_选装时间库的自定义排版仍然生效(monkeypatch):

@@ -27,9 +27,10 @@ _本地格式 = {
         "LLLL": "dddd, MMMM D, YYYY h:mm A",
     },
 }
+# 最后一个分组捕获固定文字、转义和日期标记之外的英文字母。
 _标记 = re.compile(
     r"\[[^\[]*\]|\\.|YYYY|YY?|Qo?|Mo|M{1,4}|DDDo|Do|D{1,4}|do|d{1,4}|eo?|E{1,4}|wo|ww?"
-    r"|A|hh?|HH?|mm?|ss?|S{1,9}|[xX]|zz?|ZZ?|LTS?|L{1,4}"
+    r"|A|hh?|HH?|mm?|ss?|S{1,9}|[xX]|zz?|ZZ?|LTS?|L{1,4}|(?P<字母>[A-Za-z])"
 )
 
 
@@ -44,20 +45,7 @@ for _位数 in range(1, 7):
     _数字字段["S" * _位数] = "{7:.%d}" % _位数
 
 
-_通用字符 = re.compile(r"[-YMDHhmsSTZ0-9\u4e00-\u9fff /:._\[\]\\]+")
 _不补零字段 = re.compile(r"\{[1-6]\}")
-
-
-def _字段(匹配: re.Match[str]) -> str:
-    标记 = 匹配[0]
-    if 标记[0] == "[":
-        return 标记[1:-1]
-    if 标记[0] == "\\":
-        return 标记[1:]
-    if 标记 in _数字字段:
-        return _数字字段[标记]
-    # 例如 {8:dddd} 会在输出时调用 _日历字段.__format__("dddd")。
-    return "{8:" + 标记 + "}"
 
 
 class _模板:
@@ -66,7 +54,8 @@ class _模板:
     def __init__(self, 模板: str):
         # 用户的花括号原样输出，只有正则识别的日期标记可以生成占位符。
         转义 = str.replace(模板, "{", "{{").replace("}", "}}")
-        排版 = _标记.sub(_字段, 转义)
+        self.通用 = True
+        排版 = _标记.sub(self._字段, 转义)
         self.数表 = _不补零
         # 只有整份模板都补零时才可直接查表，带花括号的原文不能参与替换。
         if "}" not in 转义 and ":0>2}" in 排版 and not _不补零字段.search(排版):
@@ -74,8 +63,22 @@ class _模板:
         self.排版 = 排版
         self.小数秒 = "{7:" in 排版
         self.有日历字段 = "{8:" in 排版
-        # Pendulum 还解释 a、k、W 等标记，只共享双方规则完全相同的数字模板。
-        self.通用 = not self.有日历字段 and _通用字符.fullmatch(模板) is not None
+
+    def _字段(self, 匹配: re.Match[str]) -> str:
+        标记 = 匹配[0]
+        if 标记[0] == "[":
+            return 标记[1:-1]
+        if 标记[0] == "\\":
+            return 标记[1:]
+        if 标记 in _数字字段:
+            return _数字字段[标记]
+        # T 是 ISO 日期分隔符，其他字母可能是 Pendulum 专有标记，如 a、k、W。
+        if 标记 not in ("YY", "Z", "ZZ", "T"):
+            self.通用 = False
+        if 匹配.lastgroup == "字母":
+            return 标记
+        # 例如 {8:dddd} 会在输出时调用 _日历字段.__format__("dddd")。
+        return "{8:" + 标记 + "}"
 
     def 输出(self, 时间: datetime, 语言: str = "zh") -> str:
         时, 数表 = 时间.hour, self.数表
@@ -96,8 +99,13 @@ _短模板 = lru_cache(maxsize=128)(_模板)
 
 
 def _数字排版(时间: datetime, 模板: str) -> str | None:
-    """仅供选装的 Pendulum 使用，遇到本地化或不兼容的标记返回 None。"""
-    if type(模板) is str and len(模板) <= 256 and (规则 := _短模板(模板)).通用:
+    """仅复用与 Pendulum 一致的数字和时差规则，无时区时交给原库输出空偏移。"""
+    if (
+        type(模板) is str
+        and len(模板) <= 256
+        and 时间.tzinfo is not None
+        and (规则 := _短模板(模板)).通用
+    ):
         return 规则.输出(时间)
     return None
 

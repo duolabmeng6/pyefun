@@ -1,9 +1,54 @@
 """在有 wxefun 和图形桌面的环境单独运行，事件只发给本进程控件。"""
 
 import runpy
+from concurrent.futures import Future
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+
+def _检查库存(目录, 点击):
+    from pyefun import 线程池
+
+    示例 = runpy.run_path(str(目录 / "wxpython/超级列表框用例2.py"))["创建窗口"]()
+    try:
+        with TemporaryDirectory() as 临时:
+            路径 = Path(临时) / "产品.txt"
+            路径.write_bytes("0012\r\n\r\n书店 002\r\n".encode("utf-8-sig"))
+            示例.导入数据到表格(路径)
+            表 = 示例.超级列表框1
+            for 内容 in (b"\xff", b"\r\n", b"A\x00B"):
+                路径.write_bytes(内容)
+                示例.导入数据到表格(路径)
+                assert [表.取标题(i, 1) for i in range(表.取表项数())] == ["0012", "书店 002"]
+        for 错误数量 in ("", "0", "-1", "五", "1e999"):
+            示例.编辑框1.内容 = 错误数量
+            点击(示例.按钮2)
+            assert 示例.按钮1.IsEnabled() and "线程" in 示例.标签1.标题
+        示例.编辑框1.内容 = "1"
+        with patch.object(线程池, "投递任务", side_effect=RuntimeError("无法启动线程")):
+            点击(示例.按钮2)
+            assert 示例.按钮1.IsEnabled() and "线程" in 示例.标签1.标题
+        for _ in range(2):
+            点击(示例.按钮2)
+            assert not 示例.按钮1.IsEnabled() and not 示例.编辑框1.IsEnabled()
+            assert 表.取标题(0, 3) == "查询中" and not 表.取标题(1, 3)
+            点击(示例.按钮2)
+            assert 示例.按钮1.IsEnabled() and 示例.编辑框1.IsEnabled()
+            assert "停止" in 示例.标签1.标题 and 表.取标题(0, 3) == "已停止"
+        失败, 成功 = Future(), Future()
+        失败.set_exception(ValueError("无库存信息"))
+        成功.set_result(23)
+        with patch.object(线程池, "投递任务", side_effect=[失败, 成功]):
+            点击(示例.按钮2)
+            示例.刷新进度()
+            示例.刷新进度()
+            assert 表.取标题(0, 3) == "查询失败" and 表.取标题(1, 2) == "23"
+            assert 示例.按钮1.IsEnabled() and "100.00%" in 示例.标签1.标题
+    finally:
+        示例.Destroy()
 
 
 def 检查() -> None:
@@ -100,6 +145,7 @@ def 检查() -> None:
                     assert 表.取表项数() == 1 and 表.取标题(0, 0)
         finally:
             示例.Destroy()
+        _检查库存(目录, 点击)
     finally:
         窗口.Destroy()
         应用.Destroy()

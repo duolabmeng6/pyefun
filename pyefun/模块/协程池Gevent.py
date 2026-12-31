@@ -57,16 +57,23 @@ class 协程池:
         Returns:
             用 `get()` 读取结果，任务失败时会重新抛出异常。
         """
-        if not self.投递任务时阻塞:
-            return self.pool.spawn(任务函数, *args, **kwargs)
-        self.锁.acquire()
+        阻塞 = self.投递任务时阻塞
+        if 阻塞:
+            self.锁.acquire()
         try:
             job = self.pool.spawn(任务函数, *args, **kwargs)
         except BaseException:
-            self.锁.release()
+            if 阻塞:
+                self.锁.release()
             raise
-        job.rawlink(lambda _: self.锁.release())
+        # 即使用户不设回调，等待时也要让事件循环把结果写入 AsyncResult。
+        self._待回调.add(job)
+        job.rawlink(self._归还名额 if 阻塞 else self._待回调.discard)
         return job
+
+    def _归还名额(self, 任务: Any) -> None:
+        self._待回调.discard(任务)
+        self.锁.release()
 
     def 设置任务结束回调函数(self, future: Any, 回调函数: Callable) -> None:
         """成功时以返回值调用回调。

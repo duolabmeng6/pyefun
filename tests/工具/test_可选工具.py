@@ -1,6 +1,7 @@
 """选装后可离线复验的工具。未安装的扩展单独显示为跳过。"""
 
 import io
+import time
 from unittest.mock import Mock
 
 import pytest
@@ -56,6 +57,26 @@ def test_协程扩展():
         池.等待()
         assert 任务.get() == 3
         assert 结果 == [3]
+    finally:
+        池.关闭()
+
+
+@pytest.mark.parametrize("阻塞", [True, False])
+def test_协程池没有回调时等待后也能立即查看结果(阻塞):
+    gevent = pytest.importorskip("gevent")
+    from pyefun.模块.协程池Gevent import 协程池
+
+    池 = 协程池(1, 投递任务时阻塞=阻塞)
+    try:
+        with gevent.Timeout(5):
+            任务 = 池.投递任务(sum, [3, 5])
+            # 调用者稍后再查看，先让工作线程清空队列，不提前驱动 gevent 交付结果。
+            截止 = time.monotonic() + 3
+            while 池.已投递任务数量 and time.monotonic() < 截止:
+                time.sleep(0.001)
+            池.等待()
+            assert 任务.ready() and 任务.successful()
+            assert 任务.value == 8
     finally:
         池.关闭()
 

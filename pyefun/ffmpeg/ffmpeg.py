@@ -40,6 +40,8 @@ def _转码(*参数: str | Path) -> None:
     """在非交互模式下执行，避免等待用户确认覆盖。"""
     命令 = [_查找ffmpeg(), "-nostdin", "-n", *map(str, 参数)]
     目标 = 命令[-1]
+    if 目标.startswith("-") and 目标 != "-":
+        命令.insert(-1, "--")
     # 部分 FFmpeg 版本在 -n 拒绝写入时仍返回 0。旧接口约定抛出 CalledProcessError。
     if 目标 != "-" and os.path.lexists(目标):
         错误 = subprocess.CalledProcessError(errno.EEXIST, 命令)
@@ -417,6 +419,7 @@ def _探测数据(path: Path, *, 仅本地: bool = False) -> dict:
                 "stream=codec_type,codec_name,width,height,avg_frame_rate,duration,sample_rate,channels"
                 ":stream_disposition=attached_pic:format=duration",
                 *(["-protocol_whitelist", "file"] if 仅本地 else []),
+                "-i",
                 str(path),
             ]
         )

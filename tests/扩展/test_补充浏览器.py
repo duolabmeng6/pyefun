@@ -184,6 +184,20 @@ def test_双片顺序和补静音(命令):
     assert 参数[-5:] == ["-map", "[video]", "-map", "[audio]", "成品.mp4"]
 
 
+def test_横线开头的相对文件名仍按输入输出路径传递(命令):
+    命令.check_output.return_value = json.dumps(
+        {"streams": [{"codec_type": "video", "width": 16, "height": 16, "duration": "1"}]}
+    )
+    媒体.视频_合成单个("-正片.mp4", "--片头.mp4", "-回放 一.mp4")
+    assert [调用.args[0][-2:] for 调用 in 命令.check_output.call_args_list] == [
+        ["-i", "--片头.mp4"],
+        ["-i", "-正片.mp4"],
+    ]
+    参数 = 命令.run.call_args.args[0]
+    assert 参数[3:7] == ["-i", "--片头.mp4", "-i", "-正片.mp4"]
+    assert 参数[-2:] == ["--", "-回放 一.mp4"]
+
+
 def test_多片筛选排序及无视频异常(命令, tmp_path):
     目标 = tmp_path / "1.mp4"
     目标.touch()

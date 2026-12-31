@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re as _re
 import sys as _sys
 import time
 import warnings
@@ -13,6 +14,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
+from urllib.parse import urlsplit as _urlsplit
 
 if TYPE_CHECKING:
     from requests import Response
@@ -117,6 +119,12 @@ class ehttp响应类:
         return self.状态码 not in (200, 301, 302)
 
 
+# 只直接读取不会被标准库清理、规范化或检查方括号的常见网络位置。
+_常见网址 = _re.compile(
+    r"(?:[A-Za-z][A-Za-z0-9+.-]*+:)?//([A-Za-z0-9._~%:@\u4e00-\u9fff-]++)(?:[/?#]|\Z)"
+)
+
+
 def 网址_取域名(url: str) -> str:
     """返回 URL 的网络位置，包含显式端口和用户信息。相对地址返回空文本。
 
@@ -129,7 +137,14 @@ def 网址_取域名(url: str) -> str:
         assert 网址_取域名("https://example.org:8443/订单") == "example.org:8443"
         assert 网址_取域名("/订单") == ""
     """
-    return urlparse(url).netloc
+    if type(url) is not str:
+        return urlparse(url).netloc
+    # 标准库先移除换行和制表符，分开的两个斜杠可能因此相连。
+    if "//" not in url and "\n" not in url and "\r" not in url and "\t" not in url:
+        return ""
+    if 匹配 := _常见网址.match(url):
+        return 匹配[1]
+    return _urlsplit(url).netloc
 
 
 def 屏蔽Requests中的警告信息() -> None:

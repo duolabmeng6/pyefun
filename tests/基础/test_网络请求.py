@@ -70,6 +70,23 @@ def test_URL和警告():
         assert [str(记录.message) for 记录 in 日志] == ["TLS"]
 
 
+def test_域名保留完整网络位置():
+    assert 网址_取域名("//店员@例子.测试:8080/商品;页=2?查=水#第一条") == "店员@例子.测试:8080"
+    assert 网址_取域名("https://[::1]:8443/结算;本店") == "[::1]:8443"
+    assert 网址_取域名("https://店铺.测试?回调=//example.org/") == "店铺.测试"
+    assert 网址_取域名("//SHOP.test#第一条") == "SHOP.test"
+    assert 网址_取域名("//\t主\n机/订单") == "主机"
+    assert 网址_取域名("https:/\r/分店.测试/") == "分店.测试"
+    assert 网址_取域名("my+app://顾客@A-2.example:名称/") == "顾客@A-2.example:名称"
+    assert 网址_取域名("https://example.org;参数/") == "example.org;参数"
+    assert 网址_取域名("目录//example.org/") == ""
+    assert 网址_取域名("订单;页=2?地址=https://example.org/") == ""
+    with pytest.raises(ValueError):
+        网址_取域名("https://[::1/未闭合")
+    with pytest.raises(ValueError):
+        网址_取域名("https://主机：8080/全角冒号")
+
+
 def test_访问和响应属性(地址):
     with eRequests(访问失败重试次数=1, 全局头信息={"X-Test": "全局".encode().hex()}) as 客户端:
         客户端.设置全局HTTP代理("http://127.0.0.1:0")

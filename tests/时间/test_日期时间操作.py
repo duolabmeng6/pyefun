@@ -117,6 +117,9 @@ def test_语言包和相对时间():
         时间_设置语言包()
         assert "前" in 取现行时间().增减日期时间(days=-3).取友好时间()
         时间_设置语言包("en")
+        with pytest.raises(ValueError):
+            时间_设置语言包("zz")
+        assert 日期时间("2024-02-29").到文本("dddd") == "Thursday"
         assert "ago" in 取现行时间().增减日期时间(days=-3).取友好时间()
     finally:
         时间_设置语言包(原语言)

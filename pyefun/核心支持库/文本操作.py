@@ -184,10 +184,11 @@ def 到全角(欲变换的文本: str) -> str:
     """
     if type(欲变换的文本) is str and (长度 := len(欲变换的文本)) >= 16:
         if 欲变换的文本.isascii():
-            # 纯控制字符由 translate 直接复制更快。长日志可能以换行或制表符开头，
-            # 多看开头的几个字符来选择算法，两种路径都会处理全文。
-            if 欲变换的文本[0].isprintable() or (
-                长度 >= 4096 and any(map(str.isprintable, 欲变换的文本[:16]))
+            # 换行和空首列可能占前三位。抽样只用来选算法，两个分支都转换全文。
+            if (
+                欲变换的文本[0].isprintable()
+                or 欲变换的文本[3].isprintable()
+                or (长度 >= 4096 and any(map(str.isprintable, 欲变换的文本[1:16])))
             ):
                 return _按表解码(欲变换的文本.encode("ascii"), "strict", _ASCII转全角)[0]
         elif 长度 >= 4096:

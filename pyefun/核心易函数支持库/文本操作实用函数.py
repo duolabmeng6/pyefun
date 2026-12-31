@@ -373,13 +373,25 @@ def _筛选ASCII(原文: str, 删除: bytes) -> str:
     return 原文.encode("ascii", "ignore").translate(None, 删除).decode("ascii")
 
 
+def _检查文本块(原文: str) -> tuple[str, bytes]:
+    """取中段样本。含重音字母的西文清单只有整块都能无损转为 Latin-1 才按字节处理。"""
+    中点 = len(原文) // 2
+    样本 = 原文[中点 : 中点 + 128]
+    if not 样本.isascii() and len(样本.encode("latin-1", "ignore")) == len(样本):
+        数据 = 原文.encode("latin-1", "ignore")
+        if len(数据) == len(原文):
+            return 样本, 数据
+    return 样本, b""
+
+
 def _筛选数字块(原文: str, 删除: bytes) -> str:
     格式, 保留, _ = _十进制数字
     if 原文.isascii():
         return 原文.translate(保留)
+    样本, 数据 = _检查文本块(原文)
+    if 数据:
+        return 数据.translate(None, _非数字字节).decode("ascii")
     # 正文中数字稀疏或常用其他文字的数字时，直接按 Unicode 匹配。
-    中点 = len(原文) // 2
-    样本 = 原文[中点 : 中点 + 128]
     样本字节 = 样本.encode("ascii", "ignore")
     if len(样本字节.translate(None, 删除)) < 4 or _非ASCII十进制.search(样本):
         return "".join(格式.findall(原文))
@@ -388,20 +400,16 @@ def _筛选数字块(原文: str, 删除: bytes) -> str:
         if not _非ASCII十进制.search(原文):
             return _筛选ASCII(原文, 删除)
     else:
-        try:
-            数据 = 原文.encode("utf-8")
-        except UnicodeEncodeError:
-            pass  # 含孤立代理码点时保留原文。
-        else:
-            # 抽样只决定是否尝试加速。丢弃非 ASCII 字节前须检查整块的非 ASCII 字符。
-            if not 格式.search(数据.translate(None, _ASCII字节).decode("utf-8")):
-                return 数据.translate(None, _非数字字节).decode("ascii")
-            原文 = 数据.translate(None, 删除).decode("utf-8")
+        # 孤立代理码点不可能是数字。其他非 ASCII 字符仍须整块检查。
+        数据 = 原文.encode("utf-8", "ignore")
+        if not 格式.search(数据.translate(None, _ASCII字节).decode("utf-8")):
+            return 数据.translate(None, _非数字字节).decode("ascii")
+        原文 = 数据.translate(None, 删除).decode("utf-8")
     return "".join(格式.findall(原文))
 
 
 def _长文筛选宽字符(原文: str, 格式: re.Pattern[str]) -> str:
-    """汉字与码点大于 255 的字符都不含 ASCII，长文分块去掉这些字节。"""
+    """汉字与码点大于 255 的字符都不含 Latin-1。长文分块，限制临时内存。"""
     if 格式.fullmatch(原文):
         return 原文
     # 每段抽样 128 字符。取汉字仍需逐段匹配，仅在 ASCII 占多数时先去掉它们。
@@ -412,8 +420,10 @@ def _长文筛选宽字符(原文: str, 格式: re.Pattern[str]) -> str:
         片段 = 原文[i : i + 块长]
         if 片段.isascii():
             continue
-        中点 = len(片段) // 2
-        if len(片段[中点 : 中点 + 128].encode("ascii", "ignore")) >= 阈值:
+        样本, 数据 = _检查文本块(片段)
+        if 数据:
+            continue
+        if len(样本.encode("ascii", "ignore")) >= 阈值:
             try:
                 片段 = 片段.encode("utf-8").translate(None, _ASCII字节).decode("utf-8")
             except UnicodeEncodeError:

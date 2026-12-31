@@ -60,6 +60,32 @@ def test_协程扩展():
         池.关闭()
 
 
+@pytest.mark.parametrize("阻塞", [True, False])
+def test_协程池等待已完成任务的回调(阻塞):
+    gevent = pytest.importorskip("gevent")
+    from pyefun.模块.协程池Gevent import 协程池
+
+    池 = 协程池(2, 投递任务时阻塞=阻塞)
+    结果 = []
+    try:
+        with gevent.Timeout(5):
+            任务 = 池.投递任务(str, 1)
+            assert 任务.get() == "1"
+            # 队列已经空了，此时登记的回调要等事件循环再次运行才会触发。
+            池.设置任务结束回调函数(任务, 结果.append)
+            池.设置任务结束回调函数(任务, lambda 值: 结果.append(值 + "号"))
+            池.等待()
+            assert 结果 == ["1", "1号"]
+            失败 = 池.投递任务(int, "非数字")
+            池.设置任务结束回调函数(失败, 结果.append)
+            池.等待()
+            with pytest.raises(ValueError):
+                失败.get()
+            assert 结果 == ["1", "1号"]
+    finally:
+        池.关闭()
+
+
 def test_任务调度(monkeypatch):
     pytest.importorskip("apscheduler")
     from pyefun.模块.定时任务 import 时钟_一次性运行, 时钟_循环间隔模式

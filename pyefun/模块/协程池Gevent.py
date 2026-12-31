@@ -29,6 +29,7 @@ class 协程池:
         self.投递任务时阻塞 = 投递任务时阻塞
         self.最大线程数量 = 协程数量
         self.锁 = BoundedSemaphore(协程数量)
+        self._待回调: set = set()
 
     @property
     def 已投递任务数量(self) -> int:
@@ -74,10 +75,20 @@ class 协程池:
             future: 调用 `投递任务` 得到的 gevent 结果对象。
             回调函数: 接收一个成功结果的函数。任务失败时不调用。
         """
-        future.rawlink(lambda job: 回调函数(job.get()) if job.successful() else None)
+
+        def 交付(任务):
+            self._待回调.discard(任务)
+            if 任务.successful():
+                回调函数(任务.get())
+
+        future.rawlink(交付)
+        self._待回调.add(future)
 
     def 等待(self) -> None:
-        """等待所有任务完成。"""
+        """等待所有任务完成，并等已登记的成功回调执行完毕。"""
+        # 工作线程清空队列时，事件循环可能还没来得及交付结果。
+        while self._待回调:
+            self.等待协程完成任务(tuple(self._待回调))
         self.pool.join()
 
     def 关闭(self) -> None:

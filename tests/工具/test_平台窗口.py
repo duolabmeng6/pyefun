@@ -143,6 +143,16 @@ def test_剪贴板释放(视窗):
     assert 板.CloseClipboard.call_count == 板.OpenClipboard.call_count == 3
 
 
+def test_虚拟键码保留两组数字与旧键名(视窗):
+    for 字 in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789":
+        名称 = f"按键_{字}_" if 字.isdigit() else f"按键_{字}"
+        assert getattr(视窗, 名称) == ord(字)
+    assert [getattr(视窗, f"按键_{数}") for 数 in range(10)] == list(range(96, 106))
+    assert [getattr(视窗, f"按键_F{数}") for 数 in range(1, 13)] == list(range(112, 124))
+    assert (视窗.按键_向左, 视窗.按键_向上, 视窗.按键_向右, 视窗.按键_向下) == (37, 38, 39, 40)
+    assert (视窗.按键_小回车, 视窗.按键_停止, 视窗.按键_搜餐) == (108, 179, 171)
+
+
 def test_坐标键码(视窗):
     接口 = 视窗.win32api
     接口.GetSystemMetrics.side_effect = [1920, 1080]
@@ -150,7 +160,6 @@ def test_坐标键码(视窗):
     assert (视窗.取屏幕宽度(), 视窗.取屏幕高度()) == (1920, 1080)
     assert 接口.GetSystemMetrics.call_args_list == [call(0), call(1)]
     assert 视窗.取鼠标位置() == (10, 20)
-    assert 视窗.按键_向上 == 38 and 视窗.按键_向右 == 39
     视窗.鼠标_移动(7, 8)
     接口.SetCursorPos.assert_called_once_with((7, 8))
     视窗.鼠标_点击()

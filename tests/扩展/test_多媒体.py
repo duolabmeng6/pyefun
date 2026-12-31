@@ -58,7 +58,7 @@ def test_命令参数(monkeypatch):
     f.音频_截取("a.mp3", "00:01", "00:05", "b.mp3")
     assert run.call_args.args[0][-2] == "00:05"
     f.视频_音频_混合("a.mp3", "b.mp4", "c.mp4")
-    assert "1:v:0" in run.call_args.args[0]
+    assert "1:V:0" in run.call_args.args[0]
 
 
 def test_旧接口不依赖转码程序的重名返回码(tmp_path, monkeypatch):

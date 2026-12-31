@@ -240,7 +240,7 @@ def test_合成按顺序逐段匹配画面和音轨并补齐缺失的静音(片�
     顺序 = ""
     for i, (帧数, 有声) in enumerate(片段):
         视频 = next(行 for 行 in 滤镜 if 行.endswith(f"[v{i}]"))
-        assert 视频.startswith(f"[{i}:v:0]")
+        assert 视频.startswith(f"[{i}:V:0]")
         顺序 += f"[v{i}]"
         if 需音轨:
             音频 = next(行 for 行 in 滤镜 if 行.endswith(f"[a{i}]"))

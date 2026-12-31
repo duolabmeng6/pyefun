@@ -118,9 +118,13 @@ def test_封面不算画面且未知时长帧率不猜测(tmp_path, monkeypatch)
     assert 信息["宽度"] == 96 and 信息["帧率"] is 信息["时长"] is None
     assert 媒体.媒体_取时长(路径) is None
     assert 探测.call_args.args[0][-1] == str(路径)
+    探测.return_value = json.dumps({"streams": [封面, dict(视频, height=48, duration="2")]})
+    assert 实现._探测(路径) == (96, 48, 24, 2, False)
     探测.return_value = json.dumps({"streams": [封面, {"codec_type": "audio", "duration": "1.2"}]})
     信息 = 媒体.媒体_取信息(路径)
     assert not 信息["有视频"] and 信息["时长"] == 1.2
+    with pytest.raises(ValueError, match="找不到视频流"):
+        媒体.视频_合成单个(路径, 路径, tmp_path / "合成.mp4")
     with pytest.raises(FileNotFoundError):
         媒体.媒体_取信息(tmp_path / "缺失")
 

@@ -381,13 +381,13 @@ def 视频_音频_混合(音频地址: str, 视频地址: str, 保存地址: str
 
     Args:
         音频地址: 提供第一路音轨的本地媒体文件路径。
-        视频地址: 提供画面的本地视频路径。原视频中的音轨不会保留。
+        视频地址: 提供画面的本地视频路径。跳过内嵌封面，原视频中的音轨不会保留。
         保存地址: 新文件的保存路径，扩展名决定输出容器。请选择尚不存在的文件名。
 
     Raises:
         CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg 执行失败。
     """
-    _转码("-i", 音频地址, "-i", 视频地址, "-map", "1:v:0", "-map", "0:a:0", 保存地址)
+    _转码("-i", 音频地址, "-i", 视频地址, "-map", "1:V:0", "-map", "0:a:0", 保存地址)
 
 
 def 视频_合成(filelist: str, 保存文件名: str) -> None:
@@ -423,6 +423,20 @@ def _探测数据(path: Path, *, 仅本地: bool = False) -> dict:
     )
 
 
+def _选取音视频(数据: dict) -> tuple[dict, dict]:
+    """与转码时的 V:0、a:0 对应，跳过音频文件的内嵌封面。"""
+    视频, 音频 = {}, {}
+    for 项 in 数据.get("streams", ()):
+        类型 = 项.get("codec_type")
+        if not 视频 and 类型 == "video" and not 项.get("disposition", {}).get("attached_pic"):
+            视频 = 项
+        elif not 音频 and 类型 == "audio":
+            音频 = 项
+        if 视频 and 音频:
+            break
+    return 视频, 音频
+
+
 def _有效秒数(值: object) -> float | None:
     try:
         秒 = float(str(值))
@@ -452,16 +466,7 @@ def 媒体_取信息(输入文件: str | Path) -> dict[str, str | int | float | 
     if not 路径.is_file():
         raise FileNotFoundError(f"找不到本地输入文件 {路径}")
     数据 = _探测数据(路径, 仅本地=True)
-    流 = 数据.get("streams", [])
-    视频 = next(
-        (
-            项
-            for 项 in 流
-            if 项.get("codec_type") == "video" and not 项.get("disposition", {}).get("attached_pic")
-        ),
-        {},
-    )
-    音频 = next((项 for 项 in 流 if 项.get("codec_type") == "audio"), {})
+    视频, 音频 = _选取音视频(数据)
     时长 = _有效秒数(数据.get("format", {}).get("duration"))
     if 时长 is None:
         秒数 = (_有效秒数(项.get("duration")) for 项 in (视频, 音频))
@@ -505,19 +510,13 @@ def 媒体_取时长(输入文件: str | Path) -> float | None:
 def _探测(path: Path) -> tuple[int, int, float, float, bool]:
     """保留拼接使用的视频流时长优先规则和默认帧率。"""
     info = _探测数据(path)
-    video = next((x for x in info["streams"] if x["codec_type"] == "video"), None)
+    video, audio = _选取音视频(info)
     if not video:
         raise ValueError(f"找不到视频流 {path}")
     rate = video.get("avg_frame_rate", "0/0")
     fps = float(Fraction(rate)) if rate != "0/0" else 24.0
     duration = float(video.get("duration") or info["format"]["duration"])
-    return (
-        video["width"],
-        video["height"],
-        fps,
-        duration,
-        any(x["codec_type"] == "audio" for x in info["streams"]),
-    )
+    return video["width"], video["height"], fps, duration, bool(audio)
 
 
 def _拼接(paths: list[Path], dest: str, *, 双片: bool = False) -> None:
@@ -539,7 +538,7 @@ def _拼接(paths: list[Path], dest: str, *, 双片: bool = False) -> None:
     for i, (path, (_, _, _, duration, has_audio)) in enumerate(zip(paths, info, strict=True)):
         inputs.extend(["-i", str(path)])
         filters.append(
-            f"[{i}:v:0]setpts=PTS-STARTPTS,scale={width}:{height},setsar=1,fps={fps}[v{i}]"
+            f"[{i}:V:0]setpts=PTS-STARTPTS,scale={width}:{height},setsar=1,fps={fps}[v{i}]"
         )
         streams.append(f"[v{i}]")
         if audio:
@@ -567,7 +566,7 @@ def 视频_合成多个(合成文件夹: str, 保存地址: str) -> None:
         保存地址: 新文件的保存路径，扩展名决定输出容器。请使用新文件名，扫描时会排除该路径。
 
     Raises:
-        ValueError: 目录中没有可合成的 MP4，或某个文件没有视频流。
+        ValueError: 目录中没有可合成的 MP4，或某个文件没有视频流。内嵌封面不算视频流。
         FileNotFoundError: 系统找不到 ffprobe，请确认可执行文件在 PATH 中。
         CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg、ffprobe 执行失败。
     """
@@ -597,7 +596,7 @@ def 视频_合成单个(视频1: str, 视频2: str, 保存地址: str) -> None:
         保存地址: 新文件的保存路径，扩展名决定输出容器。请选择尚不存在的文件名。
 
     Raises:
-        ValueError: 输入文件中找不到视频流。
+        ValueError: 输入文件中找不到视频流。内嵌封面不算视频流。
         FileNotFoundError: 系统找不到 ffprobe，请确认可执行文件在 PATH 中。
         CalledProcessError: 目标已存在（未转码，返回码为 errno.EEXIST）或 FFmpeg、ffprobe 执行失败。
     """

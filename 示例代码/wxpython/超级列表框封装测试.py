@@ -1,317 +1,227 @@
-"""历史 wxefun 示例，演示超级列表框封装测试。运行条件见示例目录的 README。"""
+"""超级列表框的报表、勾选、图标和增删示例。运行条件见示例目录的 README。"""
 
 
-def main() -> None:
-    """仅在显式运行时加载单独维护的 wxefun 和启动桌面程序。"""
+def 创建窗口():
+    """在已有的 wx 应用中创建示例窗口。"""
     from pathlib import Path
 
     import wxefun as wx
 
+    样式 = wx.超级列表框样式
     图标目录 = Path(__file__).resolve().with_name("resources")
+    组件名称 = (
+        "指针 按钮 编辑框 标签 单选框 选择框 图片框 组合框 列表框 选择列表框 横向滚动条 "
+        "纵向滚动条 进度条 滑块条 日期框 日历框 时间框 颜色选择器 图形按钮 动画框 排序列表框 "
+        "引导按钮 超级列表框 分组单选框 超级链接框 整数微调框 小数微调框 属性表格 选择夹"
+    ).split()
+
+    def 编号图标(编号, 大小):
+        图标 = wx.Bitmap(大小, 大小)
+        画布 = wx.MemoryDC(图标)
+        画布.SetBackground(wx.Brush("#E1EFFA"))
+        画布.Clear()
+        画布.SetTextForeground("#174F7A")
+        画布.SetFont(wx.Font(wx.FontInfo(wx.Size(0, 大小 // 2)).Bold()))
+        画布.DrawLabel(f"{编号:02d}", wx.Rect(0, 0, 大小, 大小), wx.ALIGN_CENTER)
+        画布.SelectObject(wx.NullBitmap)
+        return 图标
 
     class 窗口1(wx.窗口):
         def __init__(self):
-            self.初始化界面()
-
-        def 初始化界面(self):
-            wx.窗口.__init__(
-                self,
-                None,
-                title="易函数视窗编程系统",
-                size=(765, 536),
-                name="frame",
-                style=wx.窗口边框.普通可调边框 & ~(wx.MAXIMIZE_BOX),
-            )
-            self.容器 = wx.容器(self)
-            self.Centre()
+            super().__init__(None, title="易函数视窗编程系统", name="frame", size=(860, 540))
             self.窗口1 = self
+            self.容器 = wx.容器(self)
+            self.CreateStatusBar().SetMinHeight(self.GetCharHeight() + 12)
+            self.绑定事件(wx.EVT_SHOW, self.窗口1_创建完毕)
+            self.列表区 = wx.BoxSizer(wx.VERTICAL)
+            操作栏 = wx.BoxSizer(wx.HORIZONTAL)
+            模式栏 = wx.BoxSizer(wx.VERTICAL)
+            模式栏.Add(wx.标签(self.容器, label="显示方式"), 0, wx.ALL, 6)
 
-            self.绑定事件(wx.事件.创建完毕, self.窗口1_创建完毕)
-            self.超级列表框1 = wx.超级列表框(
-                self.容器,
-                size=(617, 327),
-                pos=(14, 13),
-                style=wx.超级列表框样式.普通列表框 | wx.超级列表框样式.图标顶部对齐,
-            )
-            self.超级列表框1.绑定事件(wx.事件.当前表项被改变, self.超级列表框1_当前表项被改变)
-            self.按钮1 = wx.按钮(self.容器, size=(125, 35), pos=(33, 359), label="增加")
-            self.按钮1.绑定事件(wx.事件.被单击, self.按钮1_被单击)
-            self.按钮2 = wx.按钮(self.容器, size=(125, 35), pos=(172, 359), label="删除")
-            self.按钮2.绑定事件(wx.事件.被单击, self.按钮2_被单击)
-            self.按钮3 = wx.按钮(self.容器, size=(125, 35), pos=(315, 359), label="设置行高")
-            self.按钮3.字体 = wx.Font(18, 74, 90, 700, False, "微软雅黑", 28)
-            self.按钮3.绑定事件(wx.事件.被单击, self.按钮3_被单击)
-            self.按钮4 = wx.按钮(self.容器, size=(125, 35), pos=(455, 359), label="遍历")
-            self.按钮4.绑定事件(wx.事件.被单击, self.按钮4_被单击)
-            self.按钮6 = wx.按钮(self.容器, size=(108, 38), pos=(638, 21), label="报表模式用法")
-            self.按钮6.绑定事件(wx.事件.被单击, self.按钮6_被单击)
-            self.按钮7 = wx.按钮(self.容器, size=(108, 38), pos=(638, 74), label="大图标列表框用法")
-            self.按钮7.绑定事件(wx.事件.被单击, self.按钮7_被单击)
-            self.按钮8 = wx.按钮(
-                self.容器, size=(108, 38), pos=(638, 128), label="小图标列表框用法"
-            )
-            self.按钮8.绑定事件(wx.事件.被单击, self.按钮8_被单击)
-            self.按钮9 = wx.按钮(self.容器, size=(108, 38), pos=(638, 182), label="普通列表框用法")
-            self.按钮9.绑定事件(wx.事件.被单击, self.按钮9_被单击)
-            self.按钮10 = wx.按钮(
-                self.容器, size=(108, 38), pos=(638, 235), label="带有选择框的列表"
-            )
-            self.按钮10.绑定事件(wx.事件.被单击, self.按钮10_被单击)
-            self.按钮11 = wx.按钮(self.容器, size=(108, 38), pos=(638, 289), label="取现行选中项")
-            self.按钮11.绑定事件(wx.事件.被单击, self.按钮11_被单击)
-            self.按钮12 = wx.按钮(self.容器, size=(108, 38), pos=(638, 350), label="取选中的项目")
-            self.按钮12.绑定事件(wx.事件.被单击, self.按钮12_被单击)
-            self.按钮13 = wx.按钮(self.容器, size=(118, 32), pos=(34, 425), label="选择项目")
-            self.按钮13.绑定事件(wx.事件.被单击, self.按钮13_被单击)
-            self.按钮14 = wx.按钮(self.容器, size=(108, 38), pos=(637, 411), label="单列带图标")
-            self.按钮14.绑定事件(wx.事件.被单击, self.按钮14_被单击)
-            self.按钮10_被单击(self)
+            def 按钮(布局, 标题, 处理):
+                控件 = wx.按钮(self.容器, label=标题)
+                控件.绑定事件(wx.EVT_BUTTON, 处理)
+                布局.Add(控件, 1 if 布局 is 操作栏 else 0, wx.EXPAND | wx.ALL, 3)
+                return 控件
 
-        def 按钮1_被单击(self, event):
-            print("按钮1_被单击")
-            self.超级列表框1.取表项数()
+            self.按钮6 = 按钮(模式栏, "报表模式用法", self.按钮6_被单击)
+            self.按钮10 = 按钮(模式栏, "带有选择框的列表", self.按钮10_被单击)
+            self.按钮3 = 按钮(模式栏, "设置行高", self.按钮3_被单击)
+            self.按钮7 = 按钮(模式栏, "大图标列表框用法", self.按钮7_被单击)
+            self.按钮8 = 按钮(模式栏, "小图标列表框用法", self.按钮8_被单击)
+            self.按钮9 = 按钮(模式栏, "普通列表框用法", self.按钮9_被单击)
+            self.按钮14 = 按钮(模式栏, "单列带图标", self.按钮14_被单击)
+            模式栏.Add(wx.标签(self.容器, label="输出到终端"), 0, wx.ALL, 6)
+            self.按钮11 = 按钮(模式栏, "取现行选中项", self.按钮11_被单击)
+            self.按钮12 = 按钮(模式栏, "取勾选的项目", self.按钮12_被单击)
+            self.按钮4 = 按钮(模式栏, "遍历", self.按钮4_被单击)
+            self.按钮1 = 按钮(操作栏, "增加", self.按钮1_被单击)
+            self.按钮2 = 按钮(操作栏, "删除选中行", self.按钮2_被单击)
+            self.按钮13 = 按钮(操作栏, "选择项目", self.按钮13_被单击)
+            self.按钮5 = 按钮(操作栏, "清空", self.按钮5_被单击)
+
+            主区 = wx.BoxSizer(wx.VERTICAL)
+            主区.Add(self.列表区, 1, wx.EXPAND | wx.ALL, 3)
+            主区.Add(操作栏, 0, wx.EXPAND)
+            布局 = wx.BoxSizer(wx.HORIZONTAL)
+            布局.Add(主区, 1, wx.EXPAND | wx.ALL, 8)
+            布局.Add(模式栏, 0, wx.EXPAND | wx.ALL, 8)
+            self.容器.SetSizer(布局)
+            self.显示报表(勾选=True)
+            self.SetMinClientSize(布局.GetMinSize())
+            self.Centre()
+
+        def 切换列表(self, 模式, 勾选=False):
+            self.列表区.Clear(delete_windows=True)
+            列表 = self.超级列表框1 = wx.超级列表框(
+                self.容器, style=模式 | (0 if 勾选 else 样式.单一选择)
+            )
+            列表.绑定事件(wx.事件.当前表项被改变, self.超级列表框1_当前表项被改变)
+            self.列表区.Add(列表, 1, wx.EXPAND)
+            self.容器.Layout()
+            self.按钮12.Disable()
+            self.下一编号 = 0
+            return 列表
+
+        def 追加项目(self, 标题=None, 图标=-1):
+            列表 = self.超级列表框1
+            编号 = self.下一编号
+            self.下一编号 += 1
+            行 = 列表.插入表项(列表.取表项数(), 标题 or f"第0列{编号}", 图标)
+            if self.列数 > 1:
+                for 列 in range(1, self.列数):
+                    列表.置标题(行, 列, f"第{列}列{编号}")
+                if 行 % 2 == 0:
+                    列表.设置项目背景颜色(行, (240, 240, 240))
+                    列表.设置项目文本颜色(行, (0, 0, 255))
+            return 行
+
+        def 显示报表(self, 行数=100, 勾选=False, 行高=0):
+            列表 = self.切换列表(样式.报表列表框, 勾选)
+            if 勾选:
+                self.按钮12.Enable(列表.启用选择框(True))
+            if 行高:
+                # GTK 需要实际的图片才能按图片高度排版。用透明占位图撑开行距。
+                图片组 = wx.图片组类(1, 行高)
+                图片组.加入(wx.Bitmap.FromRGBA(1, 行高, 0, 0, 0, 0))
+                列表.置图片组(图片组, wx.IMAGE_LIST_SMALL)
+            self.列数 = 5
+            for 列 in range(self.列数):
+                列表.插入列(列, f"第{列}列")
+                列表.置列宽(列, 124 if 列 == 0 else 102)
+            for _ in range(行数):
+                self.追加项目()
+            self.SetStatusText(f"报表共 {行数} 行，可选择行后操作。切换显示方式会重新加载示例。")
+
+        def 显示组件图标(self, 模式, 大小):
+            列表 = self.切换列表(模式)
+            self.列数 = 1
+            if 列表.InReportView():
+                列表.插入列(0, "基本组件")
+                列表.置列宽(0, 200)
+            self.图片组 = wx.图片组类(大小, 大小, True)
+            类型 = wx.IMAGE_LIST_NORMAL if 模式 == 样式.大图标列表框 else wx.IMAGE_LIST_SMALL
+            for 编号, 名称 in enumerate(组件名称, 1):
+                文件 = 图标目录 / f"{名称}.png"
+                if 文件.is_file():
+                    self.图片组.加入图片(str(文件), 大小, 大小)
+                else:
+                    self.图片组.加入(编号图标(编号, 大小))
+            列表.置图片组(self.图片组, 类型)
+            for 索引, 名称 in enumerate(组件名称):
+                self.追加项目(名称, 索引)
+            self.SetStatusText(f"基本组件共 {列表.取表项数()} 项。切换显示方式会重新加载示例。")
 
         def 窗口1_创建完毕(self, event):
-            print("窗口1_创建完毕")
-
-        def 按钮2_被单击(self, event):
-            print("按钮2_被单击")
-            self.超级列表框1.清空()
-
-        def 按钮6_被单击(self, event):
-            print("按钮6_被单击")
-            self.超级列表框1.销毁()
-            self.超级列表框1 = wx.超级列表框(
-                self.容器,
-                size=(617, 327),
-                pos=(14, 13),
-                style=wx.超级列表框样式.报表列表框
-                | wx.超级列表框样式.图标顶部对齐
-                | wx.超级列表框样式.单一选择,
-            )
-            self.超级列表框1.插入列(0, "第0列")
-            self.超级列表框1.插入列(1, "第1列")
-            self.超级列表框1.插入列(2, "第2列")
-            self.超级列表框1.插入列(3, "第3列")
-            self.超级列表框1.插入列(4, "第4列")
-            for i in range(100):
-                self.超级列表框1.插入表项(i, "{}{}".format("第0列", i))
-                self.超级列表框1.置标题(i, 1, "{}{}".format("第1列", i))
-                self.超级列表框1.置标题(i, 2, "{}{}".format("第2列", i))
-                self.超级列表框1.置标题(i, 3, "{}{}".format("第3列", i))
-                self.超级列表框1.置标题(i, 4, "{}{}".format("第4列", i))
-                if i % 2 == 0:
-                    self.超级列表框1.设置项目背景颜色(i, (240, 240, 240))
-                    self.超级列表框1.设置项目文本颜色(i, (0, 0, 255))
-
-        def 显示组件图标(self, 大小, 样式):
-            self.超级列表框1.插入列(0, heading="基本组件")
-            self.超级列表框1.置列宽(0, 130)
-            组件名称列表 = [
-                "指针",
-                "按钮",
-                "编辑框",
-                "标签",
-                "单选框",
-                "选择框",
-                "图片框",
-                "组合框",
-                "列表框",
-                "选择列表框",
-                "横向滚动条",
-                "纵向滚动条",
-                "进度条",
-                "滑块条",
-                "日期框",
-                "日历框",
-                "时间框",
-                "颜色选择器",
-                "图形按钮",
-                "动画框",
-                "排序列表框",
-                "引导按钮",
-                "超级列表框",
-                "分组单选框",
-                "超级链接框",
-                "整数微调框",
-                "小数微调框",
-                "属性表格",
-                "选择夹",
-            ]
-            self.图片组 = wx.图片组类(大小, 大小, True)
-            for 名称 in 组件名称列表:
-                图标 = 图标目录 / f"{名称}.png"
-                if not 图标.is_file():
-                    图标 = 图标目录 / "addvideo.png"
-                self.图片组.加入图片(str(图标))
-            self.超级列表框1.置图片组(self.图片组, 样式)
-            for 编号, 名称 in enumerate(组件名称列表):
-                self.超级列表框1.插入项目(编号, 名称, 编号)
-
-        def 按钮7_被单击(self, event):
-            print("按钮7_被单击")
-            self.超级列表框1.销毁()
-            self.超级列表框1 = wx.超级列表框(
-                self.容器,
-                size=(617, 327),
-                pos=(13, 13),
-                style=wx.超级列表框样式.大图标列表框
-                | wx.超级列表框样式.图标顶部对齐
-                | wx.超级列表框样式.单一选择,
-            )
-            self.显示组件图标(64, wx.IMAGE_LIST_NORMAL)
-
-        def 按钮8_被单击(self, event):
-            print("按钮8_被单击")
-            self.超级列表框1.销毁()
-            self.超级列表框1 = wx.超级列表框(
-                self.容器,
-                size=(617, 327),
-                pos=(13, 13),
-                style=wx.超级列表框样式.小图标列表框
-                | wx.超级列表框样式.图标顶部对齐
-                | wx.超级列表框样式.单一选择,
-            )
-            self.显示组件图标(64, wx.IMAGE_LIST_SMALL)
-
-        def 按钮9_被单击(self, event):
-            print("按钮9_被单击")
-            self.超级列表框1.销毁()
-            self.超级列表框1 = wx.超级列表框(
-                self.容器,
-                size=(617, 327),
-                pos=(14, 13),
-                style=wx.超级列表框样式.普通列表框
-                | wx.超级列表框样式.图标顶部对齐
-                | wx.超级列表框样式.单一选择,
-            )
-            self.显示组件图标(64, wx.IMAGE_LIST_SMALL)
-
-        def 按钮4_被单击(self, event):
-            print("按钮4_被单击")
-            print("self.超级列表框1.取表项数()", self.超级列表框1.取表项数())
-            for i in range(self.超级列表框1.取表项数()):
-                print(
-                    "{} {} {} {}".format(
-                        self.超级列表框1.取标题(i, 0),
-                        self.超级列表框1.取标题(i, 1),
-                        self.超级列表框1.取标题(i, 2),
-                        self.超级列表框1.取标题(i, 3),
-                    )
-                )
-
-        def 按钮3_被单击(self, event):
-            print("按钮3_被单击")
-
-            self.超级列表框1.销毁()
-            self.超级列表框1 = wx.超级列表框(
-                self.容器,
-                size=(617, 327),
-                pos=(14, 13),
-                style=wx.超级列表框样式.报表列表框
-                | wx.超级列表框样式.图标顶部对齐
-                | wx.超级列表框样式.单一选择,
-            )
-            self.超级列表框1.插入列(0, "第0列")
-            self.超级列表框1.插入列(1, "第1列")
-            self.超级列表框1.插入列(2, "第2列")
-            self.超级列表框1.插入列(3, "第3列")
-            self.超级列表框1.插入列(4, "第4列")
-            self.超级列表框1.行高 = 100
-
-            for i in range(10):
-                self.超级列表框1.插入表项(i, "{}{}".format("第0列", i))
-                self.超级列表框1.置标题(i, 1, "{}{}".format("第1列", i))
-                self.超级列表框1.置标题(i, 2, "{}{}".format("第2列", i))
-                self.超级列表框1.置标题(i, 3, "{}{}".format("第3列", i))
-                self.超级列表框1.置标题(i, 4, "{}{}".format("第4列", i))
-                if i % 2 == 0:
-                    self.超级列表框1.设置项目背景颜色(i, (240, 240, 240))
-                    self.超级列表框1.设置项目文本颜色(i, (0, 0, 255))
-
-        def 按钮10_被单击(self, event):
-            print("按钮6_被单击")
-            self.超级列表框1.销毁()
-            self.超级列表框1 = wx.超级列表框(
-                self.容器,
-                size=(617, 327),
-                pos=(14, 13),
-                style=wx.超级列表框样式.报表列表框 | wx.超级列表框样式.图标顶部对齐,
-            )
-            self.超级列表框1.启用选择框(True)
-            self.超级列表框1.插入列(0, "第0列")
-            self.超级列表框1.插入列(1, "第1列")
-            self.超级列表框1.插入列(2, "第2列")
-            self.超级列表框1.插入列(3, "第3列")
-            self.超级列表框1.插入列(4, "第4列")
-            for i in range(100):
-                self.超级列表框1.插入表项(i, "{}{}".format("第0列", i))
-                self.超级列表框1.置单元格文本(i, 1, "{}{}".format("第1列", i))
-                self.超级列表框1.置单元格文本(i, 2, "{}{}".format("第2列", i))
-                self.超级列表框1.置单元格文本(i, 3, "{}{}".format("第3列", i))
-                self.超级列表框1.置单元格文本(i, 4, "{}{}".format("第4列", i))
-                if i % 2 == 0:
-                    self.超级列表框1.设置项目背景颜色(i, (240, 240, 240))
-                    self.超级列表框1.设置项目文本颜色(i, (0, 0, 255))
+            if event.IsShown():
+                print("窗口1_创建完毕")
+            event.Skip()
 
         def 超级列表框1_当前表项被改变(self, event):
             print("超级列表框1_当前表项被改变")
+            行 = event.GetIndex()
+            self.SetStatusText(f"已选第 {行 + 1} 项  {self.超级列表框1.取标题(行, 0)}")
 
-        def 按钮11_被单击(self, event):
-            print("按钮11_被单击")
-            print(self.超级列表框1.取现行选中项(), "self.超级列表框1.取现行选中项()")
-            print(self.超级列表框1.取选中项目数量(), "self.超级列表框1.取选中项目数量()")
-            print(self.超级列表框1.取选中的项目索引(), "self.超级列表框1.取选中的项目索引()")
-            for i in self.超级列表框1.取选中的项目索引():
-                print(
-                    "{} {} {} {}".format(
-                        self.超级列表框1.取标题(i, 0),
-                        self.超级列表框1.取标题(i, 1),
-                        self.超级列表框1.取标题(i, 2),
-                        self.超级列表框1.取标题(i, 3),
-                    )
-                )
+        def 按钮1_被单击(self, event):
+            标题 = f"新增项目{self.下一编号 + 1}" if self.列数 == 1 else None
+            行 = self.追加项目(标题)
+            self.超级列表框1.保证显示(行)
+            self.SetStatusText(f"已增加第 {行 + 1} 项")
 
-        def 按钮12_被单击(self, event):
-            print("按钮12_被单击")
-            print("选择框取选中项目索引", self.超级列表框1.选择框取选中项目索引())
-            for i in self.超级列表框1.选择框取选中项目索引():
-                print(
-                    "{} {} {} {}".format(
-                        self.超级列表框1.取标题(i, 0),
-                        self.超级列表框1.取标题(i, 1),
-                        self.超级列表框1.取标题(i, 2),
-                        self.超级列表框1.取标题(i, 3),
-                    )
-                )
+        def 按钮2_被单击(self, event):
+            列表 = self.超级列表框1
+            选中 = 列表.取选中的项目索引()
+            for 行 in reversed(选中):
+                列表.删除指定行(行)
+            self.SetStatusText(f"已删除 {len(选中)} 项" if 选中 else "请先选中要删除的行")
 
-        def 按钮13_被单击(self, event):
-            print("按钮13_被单击")
-            self.超级列表框1.选择(50)
-            self.超级列表框1.保证显示(50)
+        def 按钮5_被单击(self, event):
+            self.超级列表框1.删除所有行()
+            self.下一编号 = 0
+            self.SetStatusText("已清空，点击“增加”重新添加项目")
+
+        def 按钮3_被单击(self, event):
+            self.显示报表(10, 行高=100)
+
+        def 按钮6_被单击(self, event):
+            self.显示报表()
+
+        def 按钮7_被单击(self, event):
+            self.显示组件图标(样式.大图标列表框, 64)
+
+        def 按钮8_被单击(self, event):
+            self.显示组件图标(样式.小图标列表框, 24)
+
+        def 按钮9_被单击(self, event):
+            self.显示组件图标(样式.普通列表框, 24)
+
+        def 按钮10_被单击(self, event):
+            self.显示报表(勾选=True)
 
         def 按钮14_被单击(self, event):
-            print("按钮14_被单击")
+            self.显示组件图标(样式.报表列表框 | 样式.图标左边对齐, 24)
 
-            self.超级列表框1.销毁()
-            self.超级列表框1 = wx.超级列表框(
-                self.容器,
-                size=(617, 327),
-                pos=(13, 13),
-                style=wx.超级列表框样式.报表列表框
-                | wx.超级列表框样式.图标左边对齐
-                | wx.超级列表框样式.单一选择,
-            )
-            self.显示组件图标(24, wx.图片组样式.小图标)
+        def 输出项目(self, 行号):
+            for 行 in 行号:
+                print(*(self.超级列表框1.取标题(行, 列) for 列 in range(self.列数)))
+            self.SetStatusText(f"已向终端输出 {len(行号)} 项")
 
-    class 应用(wx.App):
-        def OnInit(self):
-            self.窗口1 = 窗口1()
-            self.窗口1.Show(True)
-            return True
+        def 按钮4_被单击(self, event):
+            数量 = self.超级列表框1.取表项数()
+            print("表项数", 数量)
+            self.输出项目(range(数量))
 
-    app = 应用()
-    app.MainLoop()
+        def 按钮11_被单击(self, event):
+            选中 = self.超级列表框1.取选中的项目索引()
+            print("选中项目数量", len(选中), "选中行索引", 选中)
+            self.输出项目(选中)
+
+        def 按钮12_被单击(self, event):
+            勾选 = self.超级列表框1.选择框取选中项目索引()
+            print("选择框取选中项目索引", 勾选)
+            self.输出项目(勾选)
+
+        def 按钮13_被单击(self, event):
+            列表 = self.超级列表框1
+            行数 = 列表.取表项数()
+            if not 行数:
+                self.SetStatusText("当前列表为空，请先增加项目")
+                return
+            行 = min(50, 行数 - 1)
+            列表.选择(行)
+            列表.保证显示(行)
+
+    return 窗口1()
+
+
+def main() -> None:
+    """仅在显式运行时启动桌面程序。"""
+    import wxefun as wx
+
+    应用 = wx.App()
+    窗口 = 创建窗口()
+    窗口.Show()
+    应用.MainLoop()
 
 
 if __name__ == "__main__":

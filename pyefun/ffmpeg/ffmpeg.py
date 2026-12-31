@@ -494,7 +494,14 @@ def _探测(path: Path) -> tuple[int, int, float, float, bool]:
 
 def _拼接(paths: list[Path], dest: str, *, 双片: bool = False) -> None:
     """统一视频规格，若至少一段有音轨则为无音轨的片段补齐静音。"""
-    info = [_探测(path) for path in paths]
+    if len(paths) < 4:
+        info = [_探测(path) for path in paths]
+    else:
+        from concurrent.futures import ThreadPoolExecutor
+
+        # map 按输入顺序取回结果和异常，避免慢素材改变首片规格或报错顺序。
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            info = list(pool.map(_探测, paths))
     width, height, rate, _, _ = info[-1] if 双片 else info[0]
     fps = rate if 双片 else 24
     audio = any(x[-1] for x in info)
@@ -524,7 +531,8 @@ def _拼接(paths: list[Path], dest: str, *, 双片: bool = False) -> None:
 def 视频_合成多个(合成文件夹: str, 保存地址: str) -> None:
     """递归合成 MP4。数字文件名按数值优先排序，统一为首片尺寸和每秒 24 帧。
 
-    需要 ffprobe 读取各片段信息。只要有一段带音轨，其余无音轨片段会补上静音。
+    需要 ffprobe 读取各片段信息，达到 4 段时最多同时读取 4 段。
+    只要有一段带音轨，其余无音轨片段会补上静音。
 
     Args:
         合成文件夹: 要递归扫描的目录。纯数字文件名优先，其余文件按完整路径排序。

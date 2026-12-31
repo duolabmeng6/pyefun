@@ -2,6 +2,7 @@
 
 import shutil
 import subprocess
+from threading import Event
 from unittest.mock import Mock
 
 import pytest
@@ -58,6 +59,38 @@ def test_命令参数(monkeypatch):
     assert run.call_args.args[0][-2] == "00:05"
     f.视频_音频_混合("a.mp3", "b.mp4", "c.mp4")
     assert "1:v:0" in run.call_args.args[0]
+
+
+@pytest.mark.parametrize("损坏", [True, False])
+def test_并发读取素材时按编号拼接或报告首个错误(tmp_path, monkeypatch, 损坏):
+    后片已读 = Event()
+    素材 = [tmp_path / f"{编号}.mp4" for 编号 in (1, 2, 3, 10)]
+    for 片段 in reversed(素材):
+        片段.touch()
+
+    def 读取(路径):
+        if 路径 == 素材[0]:
+            assert 后片已读.wait(5)
+        else:
+            后片已读.set()
+        if 损坏:
+            raise ValueError(f"找不到视频流 {路径}")
+        return int(路径.stem) * 32, 16, 24, 1, False
+
+    转码 = Mock()
+    monkeypatch.setattr(f, "_探测", 读取)
+    monkeypatch.setattr(f, "_转码", 转码)
+    目标 = tmp_path / "成片.mp4"
+    if 损坏:
+        with pytest.raises(ValueError) as 错误:
+            f.视频_合成多个(tmp_path, 目标)
+        assert str(错误.value) == f"找不到视频流 {素材[0]}"
+        转码.assert_not_called()
+    else:
+        f.视频_合成多个(tmp_path, 目标)
+        参数 = 转码.call_args.args
+        assert list(参数[1:8:2]) == list(map(str, 素材))
+        assert 参数[参数.index("-filter_complex") + 1].count("scale=32:16") == 4
 
 
 @pytest.mark.skipif(

@@ -72,6 +72,47 @@ def test_只读模式每次至多打开一次工作表():
         表.关闭()
 
 
+def test_无尺寸清单首次读取行或列时只解压一次(tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    from pyefun.excel.excel_openpyxl2 import 表格
+
+    路径 = tmp_path / "库存清单.xlsx"
+    订单 = openpyxl.Workbook(write_only=True)
+    for 名称 in ("按列", "按行", "空行", "缺列"):
+        页 = 订单.create_sheet(名称)
+        for 行 in ([], ["商品", "库存"], [], ["青梅", 0], ["茶", "=2+3", False], [], []):
+            页.append(行)
+    订单.save(路径)
+
+    表 = 表格()
+    表.读取_工作簿对象(路径, 只读=True)
+    try:
+        for 名称, 读取, 序号, 预期 in (
+            ("按列", 表.获取_某列的所有值, 2, [None, "库存", None, 0, "=2+3"]),
+            ("按行", 表.获取_某行所有值, 2, ["商品", "库存", None]),
+            ("空行", 表.取某行的所有内容, 3, [None] * 3),
+            ("缺列", 表.取某列的所有内容, 7, [None] * 5),
+        ):
+            表.选择表(名称)
+            with patch.object(ZipFile, "open", autospec=True, side_effect=ZipFile.open) as 打开:
+                assert 读取(序号) == 预期
+                assert (表.取行数(), 表.取列数()) == (5, 3)
+                assert 打开.call_count == 1
+    finally:
+        表.退出()
+
+    class 预览表(表格):
+        def 取行数(self):
+            return 2
+
+    预览 = 预览表()
+    预览.读取_工作簿对象(路径, 只读=True)
+    try:
+        assert 预览.取某列的所有内容(2) == [None, "库存"]
+    finally:
+        预览.退出()
+
+
 def test_自定义工作表只需提供原有的逐格接口():
     pytest.importorskip("openpyxl")
     from pyefun.excel import Excel

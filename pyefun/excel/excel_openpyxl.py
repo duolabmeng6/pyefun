@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import ExitStack
 from datetime import datetime, timezone
 from io import BytesIO
+from itertools import repeat as _重复
 from os import PathLike
 from typing import Any
 from weakref import ref
@@ -32,21 +33,35 @@ def _可流式读取(对象: Excel, 序号: int) -> bool:
 
 
 def _取行列值(对象: Excel, 序号: int, *, 按行: bool) -> list[Any]:
-    """沿工作表的一行或一列读取，范围已知的只读工作表只扫描一次。"""
-    长度 = 对象.取列数() if 按行 else 对象.取行数()
-    if not 长度 or not _可流式读取(对象, 序号):
+    """只读表首次测量范围时顺带取值，避免再次解压。"""
+    流式 = _可流式读取(对象, 序号)
+    内容 = None
+    if (
+        流式
+        and (表 := 对象.st) is not None
+        and 表.max_column is None
+        and 表.max_row is None
+        and type(对象).取列数 is Excel.取列数
+        and type(对象).取行数 is Excel.取行数
+    ):
+        行数, 列数, 内容 = 对象._测量范围(序号, 按行=按行)
+        长度 = 列数 if 按行 else 行数
+    else:
+        长度 = 对象.取列数() if 按行 else 对象.取行数()
+    if not 长度 or not 流式:
         if 按行:
             return [对象.st.cell(row=序号, column=i).value for i in range(1, 长度 + 1)]
         return [对象.st.cell(row=i, column=序号).value for i in range(1, 长度 + 1)]
 
-    首行, 末行 = (序号, 序号) if 按行 else (1, 长度)
-    首列, 末列 = (1, 长度) if 按行 else (序号, 序号)
-    区域 = 对象.st.iter_rows(
-        min_row=首行, max_row=末行, min_col=首列, max_col=末列, values_only=True
-    )
-    内容 = [值 for 行 in 区域 for 值 in 行]
+    if 内容 is None:
+        首行, 末行 = (序号, 序号) if 按行 else (1, 长度)
+        首列, 末列 = (1, 长度) if 按行 else (序号, 序号)
+        区域 = 对象.st.iter_rows(
+            min_row=首行, max_row=末行, min_col=首列, max_col=末列, values_only=True
+        )
+        内容 = [值 for 行 in 区域 for 值 in 行]
     # 只读模式可能跳过未写入文件的尾部空行。
-    内容.extend([None] * (长度 - len(内容)))
+    内容.extend(_重复(None, 长度 - len(内容)))
     return 内容
 
 
@@ -213,17 +228,27 @@ class Excel:
 
     _已测表 = None
 
-    def _测量范围(self) -> tuple[int, int]:
-        """流式导出的只读表可能未标注范围。只记录尺寸，不缓存数据或保留旧工作簿。"""
-        if self._已测表 is None or self._已测表() is not self.st:
-            行数 = 列数 = 1
-            for 序号, 行 in enumerate(self.st.iter_rows(values_only=True), 1):
-                if 行:
-                    行数 = 序号
-                    列数 = max(列数, len(行))
-            self._范围 = 行数, 列数
-            self._已测表 = ref(self.st)
-        return self._范围
+    def _测量范围(self, 序号: int = 0, *, 按行: bool = False) -> tuple[int, int, list[Any] | None]:
+        """只缓存尺寸。第三项是本次扫描顺带读出的数据，沿用已知尺寸时为 None。"""
+        if self._已测表 is not None and self._已测表() is self.st:
+            return *self._范围, None
+        行数 = 列数 = 1
+        内容 = []
+        for 行号, 行 in enumerate(self.st.iter_rows(values_only=True), 1):
+            if not 行:
+                continue
+            行数 = 行号
+            列数 = max(列数, len(行))
+            if 按行 and 行号 == 序号:
+                内容.extend(行)
+            elif 序号 and not 按行:
+                # 见到后续数据才补中间空行，工作表末尾的空行不计入范围。
+                if 空行数 := 行号 - 1 - len(内容):
+                    内容.extend(_重复(None, 空行数))
+                内容.append(行[序号 - 1] if 序号 <= len(行) else None)
+        self._范围 = 行数, 列数
+        self._已测表 = ref(self.st)
+        return 行数, 列数, 内容
 
     def 取行数(self) -> int:
         """返回已使用的最大行号。"""

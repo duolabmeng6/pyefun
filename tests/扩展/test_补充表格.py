@@ -9,15 +9,6 @@ from zipfile import ZipFile
 import pytest
 
 
-@pytest.fixture
-def xls():
-    for 模块 in ("openpyxl", "xlwt", "xlrd", "xlutils"):
-        pytest.importorskip(模块)
-    from pyefun.excel import excel_xlwr
-
-    return excel_xlwr
-
-
 @pytest.mark.parametrize("全部隐藏", [False, True])
 def test_xlsx_活动页越界时选择可见数据表并保存(tmp_path, 全部隐藏):
     表格库 = pytest.importorskip("openpyxl")

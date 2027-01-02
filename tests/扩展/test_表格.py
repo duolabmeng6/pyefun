@@ -48,11 +48,7 @@ def test_xlsx(tmp_path):
     legacy.退出()
 
 
-def test_xls(tmp_path):
-    for package in ["openpyxl", "xlwt", "xlrd", "xlutils"]:
-        pytest.importorskip(package)
-    from pyefun.excel import excel_xlwr as xls
-
+def test_xls(tmp_path, xls):
     a, b = xls.创建Excel空工作簿(), xls.创建Excel空工作簿()
     path = str(tmp_path / "表.xls")
     assert a.wb is not b.wb
@@ -107,11 +103,7 @@ def test_旧表格入口与插图(tmp_path, capsys):
         assert "xl/media/image1.png" in contents.namelist()
 
 
-def test_XLS字体与样式():
-    for package in ["openpyxl", "xlwt", "xlrd", "xlutils"]:
-        pytest.importorskip(package)
-    from pyefun.excel import excel_xlwr as xls
-
+def test_XLS字体与样式(xls):
     font = xls.创建Excel字体(字体名称="字体", 大小=8, 下划线=True, 颜色=2, 删除线=True)
     assert font.字体名称 == "字体" and font.大小 == 160
     assert font.下划线 and font.删除线 and font.颜色 == 2

@@ -45,11 +45,8 @@ def test_XLSX按任意顺序删除工作表总有可读的当前表(顺序):
 
 
 @given(颜色=st.integers(1, 63), 行=st.integers(0, 15), 列=st.integers(0, 15))
-def test_XLS同名表的数据与默认字体互相独立(颜色, 行, 列):
-    xlrd = pytest.importorskip("xlrd")
-    for 包名 in ("openpyxl", "xlwt", "xlutils"):
-        pytest.importorskip(包名)
-    from pyefun.excel import excel_xlwr as xls
+def test_XLS同名表的数据与默认字体互相独立(xls, 颜色, 行, 列):
+    import xlrd
 
     甲, 乙 = xls.创建Excel空工作簿(), xls.创建Excel空工作簿()
     彩色, 默认 = xls.创建Excel样式(), xls.创建Excel样式()

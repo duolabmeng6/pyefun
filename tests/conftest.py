@@ -1,8 +1,18 @@
-"""在 GitHub 检查页标出失败的测试位置，避免把凭据或配置值写入注解。"""
+"""共享测试依赖。在 GitHub 检查页标出失败位置，避免把凭据或配置值写入注解。"""
 
 import os
 
 import pytest
+
+
+@pytest.fixture(scope="module")
+def xls():
+    """把首次导入放在 Hypothesis 的单样本计时之外。各样本自行创建工作簿。"""
+    for 模块 in ("openpyxl", "xlwt", "xlrd", "xlutils"):
+        pytest.importorskip(模块)
+    from pyefun.excel import excel_xlwr
+
+    return excel_xlwr
 
 
 def _注解(位置: str, 行号: int, 内容: str) -> None:

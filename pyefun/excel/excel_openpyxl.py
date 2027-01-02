@@ -365,21 +365,25 @@ class Excel:
         self.st.cell(row=行, column=列).border = border
 
     def 删除当前sheet(self, sheet名称: str | None = None) -> None:
-        """删除指定表或当前表，移除最后一张工作表时抛出 ValueError。
+        """删除指定表或当前表，保留最后一张数据表和至少一个可见页。
 
         Args:
-            sheet名称: 要删除的工作表名。省略时删除当前表，删除当前表后切换到剩余的第一张表。
+            sheet名称: 要删除的工作表名。省略时删除当前表，删除当前表后优先切换到剩余的第一张数据表。
 
         Raises:
             KeyError: 工作簿中没有指定名称的表。
-            ValueError: 尝试删除最后一张工作表。
+            ValueError: 尝试删除最后一张数据表或唯一可见页。独立图表页不能代替数据表。
         """
-        target = self.st if sheet名称 is None else self.wb[sheet名称]
-        if len(self.wb.sheetnames) == 1:
+        目标 = self.st if sheet名称 is None else self.wb[sheet名称]
+        数据表 = self.wb.worksheets
+        其余页 = [页 for 页 in 数据表 + self.wb.chartsheets if 页 is not 目标]
+        if not 其余页 or 数据表 == [目标]:
             raise ValueError("工作簿必须至少保留一张工作表")
-        self.wb.remove(target)
-        if self.st is target:
-            self.st = self.wb.worksheets[0]
+        if not any(页.sheet_state == "visible" for 页 in 其余页):
+            raise ValueError("工作簿必须至少保留一个可见页")
+        self.wb.remove(目标)
+        if self.st is 目标:
+            self.置当前sheet(其余页[0].title)
 
     def 关闭(self) -> None:
         """释放工作簿资源，关闭前应自行保存。"""

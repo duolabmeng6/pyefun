@@ -18,6 +18,67 @@ def xls():
     return excel_xlwr
 
 
+def test_xlsx_独立图表页不能替代最后的数据表(tmp_path):
+    pytest.importorskip("openpyxl")
+    from openpyxl.chart import BarChart, Reference
+
+    from pyefun.excel import Excel
+
+    路径 = tmp_path / "库存和图表.xlsx"
+    表 = Excel()
+    表.创建空白工作簿()
+    表.置当前sheet名称("库存")
+    表.置内容(1, 1, 12)
+    图 = BarChart()
+    图.add_data(Reference(表.取当前sheet对象(), min_col=1, min_row=1, max_row=1))
+    表.wb.create_chartsheet("看板").add_chart(图)
+    表.保存(路径)
+    表.关闭()
+
+    表.打开Excel(路径)
+    try:
+        for 当前 in ("库存", "看板"):
+            表.置当前sheet(当前)
+            with pytest.raises(ValueError, match="至少保留一张工作表"):
+                表.删除当前sheet("库存")
+            assert 表.取所有sheet名称() == ["库存", "看板"]
+            assert 表.取当前sheet名称() == 当前
+        表.保存(路径)
+    finally:
+        表.关闭()
+
+    表.打开Excel(路径)
+    try:
+        assert 表.取所有sheet名称() == ["库存", "看板"]
+        表.置当前sheet("看板")
+        表.删除当前sheet()
+        assert 表.取当前sheet名称() == "库存"
+        assert 表.取内容(1, 1) == 12
+    finally:
+        表.关闭()
+
+
+def test_xlsx_删除唯一可见页前先检查其他工作表(tmp_path):
+    pytest.importorskip("openpyxl")
+    from pyefun.excel.excel_openpyxl2 import 表格
+
+    表 = 表格()
+    表.创建空白工作簿()
+    try:
+        表.置当前sheet名称("明细")
+        表.取当前sheet对象().sheet_state = "veryHidden"
+        表.创建Sheet("汇总")
+        with pytest.raises(ValueError, match="可见"):
+            表.删除_当前工作表()
+        assert 表.取当前sheet名称() == "汇总"
+        assert 表.取所有sheet名称() == ["明细", "汇总"]
+        表.保存(tmp_path / "汇总.xlsx")
+        表.删除_当前工作表("明细")
+        assert 表.取所有sheet名称() == ["汇总"]
+    finally:
+        表.关闭()
+
+
 def test_xlsx_实际保存的样式与图片位置(tmp_path):
     pytest.importorskip("openpyxl")
     图片 = pytest.importorskip("PIL.Image")

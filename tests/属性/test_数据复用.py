@@ -125,7 +125,7 @@ def test_自定义工作表只需提供原有的逐格接口():
     assert 对象.取某列的所有内容(3) == [(1, 3), (2, 3)]
 
 
-def test_流式订单只查序号不预读整表(tmp_path, monkeypatch):
+def test_流式订单查序号或按表头读取时不预读整表(tmp_path, monkeypatch):
     openpyxl = pytest.importorskip("openpyxl")
     from pyefun.excel.excel_openpyxl2 import 表格
 
@@ -154,6 +154,10 @@ def test_流式订单只查序号不预读整表(tmp_path, monkeypatch):
         assert 表.获取_关键字_行内容("甲", 1, 只取id=True) == 4
         assert 表.获取_关键字_列内容("数量", 2, 只取id=True) == 3
         assert 扫描 == [4, 1]
+        assert 表.获取_关键字_列内容("缺货", 2) == "没有查询数据"
+        assert 扫描[-1] == 1
+        assert 表.获取_关键字_列内容("数量", 2) == [None, "数量", None, 0, None, None]
+        assert 扫描 == [4, 1, 1, 1, 6]
         assert 表.获取_关键字_行内容(0, 3, True) == 4
         assert 表.获取_关键字_列内容("乙", 6, True) == 2
         assert 表.获取_关键字_行内容("甲", 8, True) == "没有查询数据"

@@ -146,8 +146,9 @@ class 表格(Excel):
         Returns:
             首个匹配列的值列表，或从 1 开始的列号。未找到时返回字符串“没有查询数据”。
         """
-        if 只取id is True and (位置 := self._直接查序号(关键字, 关键列, 横向=True)) is not None:
-            return 位置
+        # 先只查表头。列名不存在时，无需为补齐表头尾部的空位扫描所有订单。
+        if (位置 := self._直接查序号(关键字, 关键列, 横向=True)) is not None:
+            return 位置 if isinstance(位置, str) or 只取id else self.获取_某列的所有值(位置)
         for i, value in enumerate(self.取某行的所有内容(关键列), 1):
             if value == 关键字:
                 return i if 只取id else self.获取_某列的所有值(i)

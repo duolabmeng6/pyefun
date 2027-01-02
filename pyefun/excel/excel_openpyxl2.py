@@ -5,9 +5,9 @@ from itertools import chain
 from os import PathLike
 from typing import Any
 
-from openpyxl import load_workbook
+from openpyxl import load_workbook as load_workbook
 
-from .excel_openpyxl import Excel, _可流式读取
+from .excel_openpyxl import Excel, _可流式读取, _读取工作簿
 
 
 class 表格(Excel):
@@ -59,13 +59,15 @@ class 表格(Excel):
         self.st = self.wb.create_sheet(工作表名称, 位置)
 
     def 读取_工作簿对象(self, path: str | PathLike[str], 只读: bool = False) -> None:
-        """载入工作簿并选中第一张表。只读模式下不支持修改。
+        """载入工作簿并选中第一张数据表。只读模式下不支持修改。
+
+        普通和只读模式均保留独立图表页的隐藏状态。
 
         Args:
             path: 已有 .xlsx 工作簿的路径。
             只读: 设为 True 时仅读取数据。读取结束后调用 `退出()` 释放文件。
         """
-        self.wb = load_workbook(path, read_only=只读)
+        self.wb = _读取工作簿(path, 只读)
         self.设置_默认工作表对象()
 
     def 设置_默认工作表对象(self) -> None:

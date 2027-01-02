@@ -11,13 +11,31 @@ from typing import Any
 from weakref import ref
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
+from openpyxl import load_workbook as load_workbook
 from openpyxl.drawing.image import Image
+from openpyxl.reader.excel import ExcelReader as _ExcelReader
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.worksheet.worksheet import Worksheet
 from openpyxl.writer.excel import ExcelWriter
 
 from pyefun.核心支持库._安全写入 import _安全覆盖
+
+
+def _读取工作簿(路径: str | PathLike[str], 只读: bool = False) -> Workbook:
+    """openpyxl 3.1 读入图表页时遗漏了可见性，复用已解析的工作簿目录补齐。"""
+    读取器 = _ExcelReader(路径, read_only=只读)
+    try:
+        读取器.read()
+        if 图表页 := 读取器.wb.chartsheets:
+            按名称 = {页.title: 页 for 页 in 图表页}
+            for 记录 in 读取器.parser.sheets:
+                if 记录.name in 按名称 and 记录.state is not None:
+                    按名称[记录.name].sheet_state = 记录.state
+        return 读取器.wb
+    except BaseException:
+        读取器.archive.close()
+        raise
 
 
 def _可流式读取(对象: Excel, 序号: int) -> bool:
@@ -71,6 +89,7 @@ class Excel:
         """载入工作簿并选择活动工作表。
 
         活动页编号越界时，优先选中第一张可见数据表，其次选中可见图表页。
+        载入和另存时保留独立图表页的隐藏状态。
         若当前是独立图表页，读写单元格前请用 `置当前sheet` 切到数据表。
 
         Args:
@@ -80,7 +99,7 @@ class Excel:
             FileNotFoundError: 指定路径没有文件。
             ValueError: 活动页编号越界且没有可见页。
         """
-        工作簿 = load_workbook(filename=文件路径)
+        工作簿 = _读取工作簿(文件路径)
         if 工作簿.active is None:
             for 页 in 工作簿.worksheets + 工作簿.chartsheets:
                 if 页.sheet_state == "visible":

@@ -65,13 +65,39 @@ def test_xlsx_活动页越界时选择可见数据表并保存(tmp_path, 全部�
         读回.close()
 
 
-def test_xlsx_独立图表页不能替代最后的数据表(tmp_path):
+def test_xlsx_读到损坏的工作簿时关闭归档并保留原表(tmp_path, monkeypatch):
+    读取 = pytest.importorskip("openpyxl.reader.excel")
+    from pyefun.excel import Excel
+
+    路径 = tmp_path / "缺少目录.xlsx"
+    with ZipFile(路径, "w") as 包:
+        包.writestr("说明.txt", "不是工作簿")
+    归档 = []
+
+    def 记录文件(*args, **kwargs):
+        归档.append(ZipFile(*args, **kwargs))
+        return 归档[-1]
+
+    monkeypatch.setattr(读取, "ZipFile", 记录文件)
+    表 = Excel()
+    表.创建空白工作簿()
+    try:
+        表.置内容(1, 1, 12)
+        with pytest.raises(KeyError, match="Content_Types"):
+            表.打开Excel(路径)
+        assert 表.取内容(1, 1) == 12
+        assert 归档 and all(包.fp is None for 包 in 归档)
+    finally:
+        表.关闭()
+
+
+@pytest.fixture
+def 库存与图表():
     pytest.importorskip("openpyxl")
     from openpyxl.chart import BarChart, Reference
 
     from pyefun.excel import Excel
 
-    路径 = tmp_path / "库存和图表.xlsx"
     表 = Excel()
     表.创建空白工作簿()
     表.置当前sheet名称("库存")
@@ -79,6 +105,45 @@ def test_xlsx_独立图表页不能替代最后的数据表(tmp_path):
     图 = BarChart()
     图.add_data(Reference(表.取当前sheet对象(), min_col=1, min_row=1, max_row=1))
     表.wb.create_chartsheet("看板").add_chart(图)
+    yield 表
+    表.关闭()
+
+
+@pytest.mark.parametrize("状态", ["hidden", "veryHidden"])
+def test_xlsx_保留隐藏图表页并保护唯一可见页(tmp_path, 库存与图表, 状态):
+    from pyefun.excel.excel_openpyxl2 import 表格
+
+    原件 = tmp_path / "原件.xlsx"
+    副本 = tmp_path / "副本.xlsx"
+    表 = 库存与图表
+    表.wb["看板"].sheet_state = 状态
+    表.wb.create_sheet("底稿").sheet_state = "hidden"
+    表.保存(原件)
+
+    簿 = 表格()
+    for 只读 in (True, False):
+        簿.读取_工作簿对象(原件, 只读=只读)
+        try:
+            assert 簿.wb["看板"].sheet_state == 状态
+        finally:
+            簿.退出()
+    表.打开Excel(原件)
+    assert 表.wb["看板"].sheet_state == 状态
+    with pytest.raises(ValueError, match="可见"):
+        表.删除当前sheet("库存")
+    表.保存(副本)
+    with ZipFile(副本) as 包:
+        根 = ElementTree.fromstring(包.read("xl/workbook.xml"))
+        assert {页.get("name"): 页.get("state") for 页 in 根.findall(".//{*}sheet")} == {
+            "库存": "visible",
+            "看板": 状态,
+            "底稿": "hidden",
+        }
+
+
+def test_xlsx_独立图表页不能替代最后的数据表(tmp_path, 库存与图表):
+    路径 = tmp_path / "库存和图表.xlsx"
+    表 = 库存与图表
     表.wb.active = 表.wb["看板"]
     表.保存(路径)
     表.关闭()

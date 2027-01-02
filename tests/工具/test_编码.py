@@ -3,6 +3,7 @@
 import binascii
 import os
 import zlib
+from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
@@ -84,6 +85,35 @@ def test_目录和前缀(tmp_path):
         assert 压缩包.namelist() == ["a"]
     assert 编码.zip压缩(包, 包) is False
     assert 编码.zip压缩(包, 目标 / "不存在") is False
+
+
+def test_打包时跳过旧包和硬链接且不随文件数重复查询输出(tmp_path, monkeypatch):
+    源 = tmp_path / "收据"
+    源.mkdir()
+    包 = 源 / "汇总.zip"
+    旧件 = 源 / "上次.zip"
+    原状态 = Path.stat
+    查询 = []
+
+    def 记录(文件, *args, **kwargs):
+        if 文件 == 包:
+            查询[-1] += 1
+        return 原状态(文件, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", 记录)
+    for 数量 in (1, 12):
+        查询.append(0)
+        包.write_bytes(b"old")
+        旧件.hardlink_to(包)
+        名称 = [f"{i:02}.txt" for i in range(数量)]
+        for 文件名 in 名称:
+            (源 / 文件名).write_text(文件名, encoding="utf-8")
+        assert 编码.zip压缩(包, 源)
+        with ZipFile(包) as 归档:
+            assert 归档.namelist() == [f"收据/{文件名}" for 文件名 in 名称]
+        assert 旧件.read_bytes() == b"old"
+        旧件.unlink()
+    assert 查询[0] == 查询[1]
 
 
 @pytest.mark.parametrize("名称", ["../其他", "/越界", "D:/路径", "a\\..\\越界"])

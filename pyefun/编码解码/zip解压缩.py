@@ -13,22 +13,29 @@ from pyefun.核心支持库._安全写入 import _安全覆盖
 from pyefun.核心支持库.公用函数 import 异常处理返回类型逻辑型
 
 
-def _写入(归档: ZipFile, 根: Path, 路径: Path, 保留空目录: bool, 排除: list[Path]) -> None:
-    """按根目录的上级计算归档名。链接只保存目标文本，不读取目标文件。"""
-    名称 = 路径.relative_to(根.parent).as_posix()
-    if 路径.is_symlink():
+def _写入(
+    归档: ZipFile, 路径: str, 名称: str, 保留空目录: bool, 排除: list[os.stat_result]
+) -> None:
+    """沿用父条目的归档名。链接只保存目标文本，不读取目标文件。"""
+    属性 = os.lstat(路径)
+    if stat.S_ISLNK(属性.st_mode):
         信息 = ZipInfo(名称)
         信息.create_system = 3
-        信息.external_attr = 路径.lstat().st_mode << 16
+        信息.external_attr = 属性.st_mode << 16
         归档.writestr(信息, os.fsencode(os.readlink(路径)))
-    elif 路径.is_dir():
+        return
+    # Windows 目录联接沿用原来的跟随行为。
+    if getattr(属性, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        属性 = os.stat(路径)
+    if any(os.path.samestat(属性, 项) for 项 in 排除):
+        return
+    if stat.S_ISDIR(属性.st_mode):
         if 保留空目录:
             归档.write(路径, 名称)
-        for 子项 in sorted(路径.iterdir()):
-            if not 子项.is_symlink() and any(子项.samefile(项) for 项 in 排除):
-                continue
-            _写入(归档, 根, 子项, 保留空目录, 排除)
-    elif 路径.is_file():
+        for 子项 in sorted(os.listdir(路径), key=Path if os.name == "nt" else None):
+            条目名 = f"{名称}/{子项}" if 名称 else 子项
+            _写入(归档, os.path.join(路径, 子项), 条目名, 保留空目录, 排除)
+    elif stat.S_ISREG(属性.st_mode):
         归档.write(路径, 名称, ZIP_DEFLATED)
     else:
         raise ValueError(f"不支持的归档条目 {路径}")
@@ -37,15 +44,16 @@ def _写入(归档: ZipFile, 根: Path, 路径: Path, 保留空目录: bool, 排
 def _压缩(目标: str, 来源: str, mode: str, 保留空目录: bool) -> bool:
     """在打开输出文件前检查输入，避免把源文件截断。"""
     根 = Path(来源).absolute()
-    if not 根.exists() or (Path(目标).exists() and 根.samefile(目标)):
-        return False
     输出 = Path(目标)
+    if not 根.exists() or (输出.exists() and 根.samefile(输出)):
+        return False
     with _安全覆盖(目标) if mode == "w" else nullcontext(目标) as 实际:
         with ZipFile(实际, mode=mode) as 归档:
-            排除 = [输出] if 输出.exists() else []
+            # 缓存输出和临时目录的状态，按文件身份排除硬链接。
+            排除 = [输出.stat()] if 输出.exists() else []
             if mode == "w":
-                排除.append(实际.parent)
-            _写入(归档, 根, 根, 保留空目录, 排除)
+                排除.append(实际.parent.stat())
+            _写入(归档, str(根), 根.name, 保留空目录, 排除)
     return True
 
 

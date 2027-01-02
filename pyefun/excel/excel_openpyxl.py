@@ -38,9 +38,8 @@ def _取行列值(对象: Excel, 序号: int, *, 按行: bool) -> list[Any]:
     内容 = None
     if (
         流式
-        and (表 := 对象.st) is not None
-        and 表.max_column is None
-        and 表.max_row is None
+        and 对象.st.max_column is None
+        and 对象.st.max_row is None
         and type(对象).取列数 is Excel.取列数
         and type(对象).取行数 is Excel.取行数
     ):
@@ -71,19 +70,32 @@ class Excel:
     def 打开Excel(self, 文件路径: str | PathLike[str]) -> None:
         """载入工作簿并选择活动工作表。
 
+        活动页编号越界时，优先选中第一张可见数据表，其次选中可见图表页。
+        若当前是独立图表页，读写单元格前请用 `置当前sheet` 切到数据表。
+
         Args:
             文件路径: 已有 .xlsx 工作簿的路径。若要保留当前工作簿的修改，请先保存。
 
         Raises:
             FileNotFoundError: 指定路径没有文件。
+            ValueError: 活动页编号越界且没有可见页。
         """
-        self.wb = load_workbook(filename=文件路径)
-        self.st = self.wb.active
+        工作簿 = load_workbook(filename=文件路径)
+        if 工作簿.active is None:
+            for 页 in 工作簿.worksheets + 工作簿.chartsheets:
+                if 页.sheet_state == "visible":
+                    工作簿.active = 页
+                    break
+        当前页 = 工作簿.active
+        if 当前页 is None:
+            工作簿.close()
+            raise ValueError("工作簿没有可见页")
+        self.wb, self.st = 工作簿, 当前页
 
     def 创建空白工作簿(self) -> None:
         """创建带一张工作表的内存工作簿。"""
         self.wb = Workbook()
-        self.st = self.wb.active
+        self.st = self.wb.worksheets[0]
 
     def 置当前sheet名称(self, 名称: str) -> None:
         """修改当前工作表的标题。

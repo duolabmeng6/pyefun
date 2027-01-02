@@ -18,6 +18,53 @@ def xls():
     return excel_xlwr
 
 
+@pytest.mark.parametrize("全部隐藏", [False, True])
+def test_xlsx_活动页越界时选择可见数据表并保存(tmp_path, 全部隐藏):
+    表格库 = pytest.importorskip("openpyxl")
+    from pyefun.excel import Excel
+
+    原件 = tmp_path / "原件.xlsx"
+    路径 = tmp_path / "旧页码.xlsx"
+    簿 = 表格库.Workbook()
+    簿.active.title = "上季"
+    簿.active.sheet_state = "hidden"
+    簿.create_sheet("本季")["A1"] = 12
+    簿.active = 簿.create_sheet("下季")
+    簿.save(原件)
+    簿.close()
+    # 模拟第三方导出文件中保留了已删除页面的编号。
+    with ZipFile(原件) as 来源, ZipFile(路径, "w") as 输出:
+        for 名称 in 来源.namelist():
+            内容 = 来源.read(名称)
+            if 名称 == "xl/workbook.xml":
+                内容 = 内容.replace(b'activeTab="2"', b'activeTab="7"')
+                if 全部隐藏:
+                    内容 = 内容.replace(b'state="visible"', b'state="hidden"')
+            输出.writestr(名称, 内容)
+
+    表 = Excel()
+    表.打开Excel(原件)
+    try:
+        assert 表.取当前sheet名称() == "下季"
+        if 全部隐藏:
+            with pytest.raises(ValueError, match="没有可见页"):
+                表.打开Excel(路径)
+            assert 表.取当前sheet名称() == "下季"
+            return
+        表.打开Excel(路径)
+        assert 表.取当前sheet名称() == "本季"
+        assert 表.取内容(1, 1) == 12
+        表.保存(路径)
+    finally:
+        表.关闭()
+    读回 = 表格库.load_workbook(路径)
+    try:
+        assert 读回.active.title == "本季"
+        assert 读回["上季"].sheet_state == "hidden"
+    finally:
+        读回.close()
+
+
 def test_xlsx_独立图表页不能替代最后的数据表(tmp_path):
     pytest.importorskip("openpyxl")
     from openpyxl.chart import BarChart, Reference
@@ -32,11 +79,13 @@ def test_xlsx_独立图表页不能替代最后的数据表(tmp_path):
     图 = BarChart()
     图.add_data(Reference(表.取当前sheet对象(), min_col=1, min_row=1, max_row=1))
     表.wb.create_chartsheet("看板").add_chart(图)
+    表.wb.active = 表.wb["看板"]
     表.保存(路径)
     表.关闭()
 
     表.打开Excel(路径)
     try:
+        assert 表.取当前sheet名称() == "看板"
         for 当前 in ("库存", "看板"):
             表.置当前sheet(当前)
             with pytest.raises(ValueError, match="至少保留一张工作表"):

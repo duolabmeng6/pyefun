@@ -72,15 +72,15 @@ def test_只读模式每次至多打开一次工作表():
         表.关闭()
 
 
-def test_无尺寸清单首次读取行或列时只解压一次(tmp_path):
+def test_无尺寸清单首次读取行列或按货号查整行只解压一次(tmp_path):
     openpyxl = pytest.importorskip("openpyxl")
     from pyefun.excel.excel_openpyxl2 import 表格
 
     路径 = tmp_path / "库存清单.xlsx"
     订单 = openpyxl.Workbook(write_only=True)
-    for 名称 in ("按列", "按行", "空行", "缺列"):
+    for 名称 in ("按列", "按行", "空行", "缺列", "查首条", "缺货", "查零值"):
         页 = 订单.create_sheet(名称)
-        for 行 in ([], ["商品", "库存"], [], ["青梅", 0], ["茶", "=2+3", False], [], []):
+        for 行 in ([], ["商品", "库存"], [], ["青梅", 0], ["青梅", "=2+3", False], [], []):
             页.append(行)
     订单.save(路径)
 
@@ -92,6 +92,9 @@ def test_无尺寸清单首次读取行或列时只解压一次(tmp_path):
             ("按行", 表.获取_某行所有值, 2, ["商品", "库存", None]),
             ("空行", 表.取某行的所有内容, 3, [None] * 3),
             ("缺列", 表.取某列的所有内容, 7, [None] * 5),
+            ("查首条", lambda 列: 表.获取_关键字_行内容("青梅", 列), 1, ["青梅", 0, None]),
+            ("缺货", lambda 列: 表.获取_关键字_行内容("茶", 列), 1, "没有查询数据"),
+            ("查零值", lambda 列: 表.获取_关键字_行内容(0, 列), 2, ["青梅", 0, None]),
         ):
             表.选择表(名称)
             with patch.object(ZipFile, "open", autospec=True, side_effect=ZipFile.open) as 打开:

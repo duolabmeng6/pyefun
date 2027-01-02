@@ -228,8 +228,10 @@ class Excel:
 
     _已测表 = None
 
-    def _测量范围(self, 序号: int = 0, *, 按行: bool = False) -> tuple[int, int, list[Any] | None]:
-        """只缓存尺寸。第三项是本次扫描顺带读出的数据，沿用已知尺寸时为 None。"""
+    def _测量范围(
+        self, 序号: int = 0, *, 按行: bool = False, 关键字: Any = None
+    ) -> tuple[int, int, list[Any] | None]:
+        """顺带读取指定行列，或在指定列找首个匹配行。复用尺寸时第三项为 None。"""
         if self._已测表 is not None and self._已测表() is self.st:
             return *self._范围, None
         行数 = 列数 = 1
@@ -239,7 +241,10 @@ class Excel:
                 continue
             行数 = 行号
             列数 = max(列数, len(行))
-            if 按行 and 行号 == 序号:
+            if 关键字 is not None:
+                if not 内容 and 序号 <= len(行) and 行[序号 - 1] == 关键字:
+                    内容.extend(行)
+            elif 按行 and 行号 == 序号:
                 内容.extend(行)
             elif 序号 and not 按行:
                 # 见到后续数据才补中间空行，工作表末尾的空行不计入范围。
